@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sound desk</title>
+<style>
+  body { margin: 0; padding: 20px; background: #0a2560; color: #eaf8ff; font: 16px/1.4 system-ui, sans-serif; }
+  h1 { font-size: 24px; margin: 0 0 4px; } h2 { font-size: 16px; margin: 20px 0 8px; color: #38e8ff; }
+  button { min-height: 44px; margin: 0 6px 6px 0; padding: 0 14px; border: 0; border-radius: 12px; background: #1487cf; color: #fff; font: inherit; }
+  button:active { background: #ff6420; } button:focus-visible { outline: 3px solid #ffe23a; }
+  label { display: inline-grid; margin: 0 20px 8px 0; } select, input { font-size: 16px; min-height: 32px; }
+  pre { white-space: pre-wrap; background: #050a26; padding: 12px; border-radius: 12px; }
+</style>
+</head>
+<body>
+<h1>Sound desk</h1>
+<p>Tap <b>Start</b>, then listen to the music, the things that happen in a swim, and every single sound.</p>
+<button id="start">Start</button><button id="music">Music on or off</button><button id="effects">Effects on or off</button><button id="pause">Pause or go on</button><button id="measure">Measure</button>
+<h2>The swim</h2>
+<div id="swim"></div>
+<h2>What happens in a swim, as the game plays it</h2>
+<div id="events"></div>
+<h2>Screens</h2>
+<div id="screens"></div>
+<h2>Every sound by itself</h2>
+<div id="sounds"></div>
+<pre id="out" aria-live="polite"></pre>
+<script type="module" src="./audio.ts"></script>
+</body>
+</html>

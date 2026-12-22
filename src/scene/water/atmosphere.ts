@@ -1,0 +1,77 @@
+/** Sets the colors of light and water for one frame: from the city's three moments, the gloom, the depth and the mix of two seas. */
+import { Color } from "three";
+import type { CityLook, Ground, Light, Water } from "../cities/look.ts";
+import { clamp, mix, smooth } from "../ease.ts";
+import type { Frame } from "../parts.ts";
+import { groundColors } from "./floor.ts";
+import { sea, TILE_WRAP } from "./sea.ts";
+
+const PARTS = ["top", "mid", "low", "sun", "skyTop", "skyLow", "above", "below", "key"] as const;
+type Part = (typeof PARTS)[number];
+type Mixed = Record<Part, Color>;
+type Ready = { moments: [Mixed, Mixed, Mixed]; ground: Record<"sand" | "rock" | "nightSand" | "nightRock" | "dustA" | "dustB", Color> };
+
+const TARGET: Record<Part, Color> = {
+  top: sea.top.value, mid: sea.mid.value, low: sea.low.value, sun: sea.sunGlow.value, skyTop: sea.skyTop.value, skyLow: sea.skyLow.value,
+  above: sea.lightTop.value, below: sea.lightLow.value, key: sea.lightKey.value,
+};
+
+const lit = ([hex, strength]: Light) => new Color(hex).multiplyScalar(strength);
+const convert = (w: Water) => Object.fromEntries(PARTS.map((p) => [p, lit(w[p])])) as Mixed;
+const convertGround = (g: Ground) => ({
+  sand: new Color(g.sand), rock: new Color(g.rock), nightSand: new Color(g.nightSand), nightRock: new Color(g.nightRock),
+  dustA: new Color(g.dust[0]), dustB: new Color(g.dust[1]),
+});
+
+const cache = new Map<CityLook, Ready>();
+function ready(look: CityLook) {
+  let r = cache.get(look);
+  if (!r) {
+    const { sunny, dusk, deep } = look.water;
+    cache.set(look, (r = { moments: [convert(sunny), convert(dusk), convert(deep)], ground: convertGround(look.ground) }));
+  }
+  return r;
+}
+
+/** Haze per metre: at 55 m about half of a thing is left. */
+const HAZE = 0.0155;
+
+const a = new Color(), b = new Color();
+function moment(out: Color, r: Ready, part: Part, gloom: number) {
+  const [sunny, dusk, deep] = r.moments;
+  return gloom < 0.5 ? out.lerpColors(sunny[part], dusk[part], gloom * 2) : out.lerpColors(dusk[part], deep[part], gloom * 2 - 1);
+}
+
+/** `darkness` is the gloom to show. `veil` from 0 to 1 closes the haze until only water color is left. */
+export function setAtmosphere(frame: Frame, look: CityLook, next: CityLook, share: number, darkness: number, veil: number) {
+  const { swim } = frame, gloom = clamp(darkness), one = ready(look), two = ready(next);
+  sea.time.value = frame.time % 3600;
+  sea.gloom.value = gloom;
+  sea.travel.value = ((frame.z % TILE_WRAP) + TILE_WRAP) % TILE_WRAP;
+  sea.fog.value.x = HAZE * (1 + veil * veil * 30);
+  sea.me.value.set(frame.x, frame.y, 0);
+  for (const part of PARTS) {
+    moment(a, one, part, gloom);
+    if (share > 0) a.lerp(moment(b, two, part, gloom), share);
+    TARGET[part].copy(a);
+  }
+  // Water swallows light on the way down. In the deep it is dark already.
+  const down = Math.exp(Math.min(frame.camera.position.y, 0) * mix(0.028, 0.012, gloom));
+  for (const c of [sea.top.value, sea.mid.value, sea.low.value]) c.multiplyScalar(down);
+
+  for (const [name, day, night] of [["sand", "sand", "nightSand"], ["rock", "rock", "nightRock"], ["dustA", "dustA", "dustA"], ["dustB", "dustB", "dustB"]] as const) {
+    a.lerpColors(one.ground[day], one.ground[night], smooth(0.02, 0.38, gloom));
+    if (share > 0) a.lerp(b.lerpColors(two.ground[day], two.ground[night], smooth(0.02, 0.38, gloom)), share);
+    groundColors[name].value.copy(a);
+  }
+  groundColors.shore.value.lerpColors(one.ground.sand, two.ground.sand, share);
+  groundColors.ripples.value = mix(look.ground.ripples, next.ground.ripples, share);
+
+  sea.rim.value = smooth(0.15, 0.75, gloom) * 0.85;
+  sea.caustics.value = 1 - smooth(0.1, 0.72, gloom);
+  const lamp = smooth(0.35, 0.7, gloom);
+  sea.lamp.value.set(frame.x, frame.y + 0.25, -0.9, lamp * 1.9);
+  // The lamp looks where the swimmer goes.
+  const { me } = swim;
+  sea.lampDir.value.set(clamp(me.vx * 0.02, -0.25, 0.25), clamp(me.vy * 0.02, -0.3, 0.2) - 0.2, -1).normalize();
+}

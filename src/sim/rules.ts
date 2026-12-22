@@ -1,0 +1,84 @@
+/** The numbers of the game. Every other rule file reads them from here. */
+import type { SwimSetup } from "../contract.ts";
+import { clamp } from "./maths.ts";
+
+export const HEARTS = 3;
+export const SPEED = 11;
+/** Seconds of safety after a hit. */
+export const SAFE = 1.5;
+
+/** Half sizes of the swimmer against dangers. Smaller than the picture, so that a graze feels lucky. */
+export const BODY = { x: 0.45, y: 0.32, z: 0.8 };
+/** How near treasure must be. Larger than the picture, so that it never slips past. */
+export const GRAB = { coin: 1.15, chest: 1.9, heart: 1.5, clam: 3.2 };
+/** Extra reach for popping a trapped animal with the body. */
+export const POP_REACH = 0.9;
+
+export const TRAP_TIME = 5;
+/** A bubble flies past something trapped this short ago, so that a quick double shot does not spoil a chain. */
+export const FRESH_TIME = 0.4;
+/** The last part of the trapped time, in which the bubble shakes. */
+export const WOBBLE_TIME = 1.3;
+export const ANGRY_TIME = 2.8;
+/** A trapped animal floats along slowly, so there is time to reach it. */
+export const TRAP_DRIFT = 3.5;
+/** Nothing breaks out nearer than this. It would be a surprise in the face. */
+export const ESCAPE_ROOM = 10;
+/** A pop sets off trapped animals this near, one after the other. */
+export const CHAIN_REACH = 4.6;
+/** How many times its pay each animal in a chain brings. The set-up is worth far more than single pops. */
+export const CHAIN_PAY = [1, 2, 8, 18, 32, 48, 64, 80];
+
+/**
+ * empty: breath that is needed again after running out. wait: seconds after a bubble before breath comes back.
+ * heldRefill: breath a second while the button stays down, almost nothing. Letting go is part of shooting well.
+ */
+export const BUBBLE = { speed: 34, life: 1.5, empty: 0.4, wait: 0.3, heldRefill: 0.03 };
+export const SHARK_NEED = 3;
+
+export const PAY = {
+  coin: 1, chest: 8, fish: 2, shark: 10,
+  /** The pearl of a song with two shells, and for each shell more. */
+  clam: 60, clamMore: 20,
+  /** A weakness that was used, on a small animal and on a shark. */
+  trick: 8, sharkTrick: 30,
+  /** A solved token and gate puzzle, for each level. */
+  riddle: [45, 60, 75],
+  stage: 5, boss: 15,
+};
+
+/**
+ * Quiet help after losses, at help = -1: calmer water and fewer boss hits. From `heartFrom` on also a heart back
+ * after each stage of a boss, and hearts on the way at these shares of it.
+ */
+export const HELP = { easier: 0.3, harder: 0.15, bossHits: 0.3, heartFrom: -0.5, heartsAt: [0.4, 0.62, 0.82] };
+
+/** What the upgrades give one swimmer. */
+export type Kit = {
+  /** Stiffness of the follow spring, and its top speed in m/s. */
+  follow: number; top: number;
+  speed: number;
+  bubbleR: number; every: number;
+  /** Breath for one bubble, and breath back in a second. */
+  cost: number; refill: number;
+  power: number; trapTime: number;
+  /** How strongly a bubble bends toward an animal, in m/s sideways. */
+  bend: number;
+};
+
+export function kitFor(setup: SwimSetup, citySpeed = SPEED): Kit {
+  const f = clamp(setup.upgrades.flippers, 0, 3);
+  const b = clamp(setup.upgrades.bubbles, 0, 3);
+  return {
+    follow: 15 + f * 1.8,
+    top: 16 + f * 2.5,
+    speed: citySpeed + f * 0.2,
+    bubbleR: 0.45 + b * 0.1,
+    every: 0.22 - b * 0.02,
+    cost: 0.11 - b * 0.012,
+    refill: 0.5 + b * 0.07,
+    power: b >= 2 ? 1.5 : 1,
+    trapTime: TRAP_TIME + b * 0.5,
+    bend: 5 + b * 0.8,
+  };
+}

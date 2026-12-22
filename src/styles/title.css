@@ -1,0 +1,21 @@
+.title { background: radial-gradient(70% 90% at 22% 42%, rgba(5, 40, 120, .38), transparent); }
+.title-side {
+  position: absolute; left: var(--left); top: var(--top); bottom: var(--bottom); width: 54%;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4cqh;
+}
+.title .logo { width: min(100%, 96cqh); filter: drop-shadow(0 1.6cqh 1.2cqh rgba(3, 12, 50, .4)); animation: drop-in .8s var(--spring) both; }
+.title .float { animation: pulse 1.8s ease-in-out infinite; font-size: calc(13 * var(--u)); padding: 0 1.7em; }
+.logo-fish { animation: logo-fish 3.4s ease-in-out infinite; }
+.logo-wave { animation: logo-wave 2.6s linear infinite; }
+.logo-wave.slow { animation: logo-wave-slow 4.2s linear infinite; }
+@keyframes drop-in { from { transform: translateY(-30%) scale(.7); opacity: 0; } }
+@keyframes logo-fish { 0%, 100% { transform: translate(1px, -3px) rotate(-4deg); } 50% { transform: translate(-1px, 4px) rotate(5deg); } }
+@keyframes logo-wave { to { transform: translateX(60px); } }
+@keyframes logo-wave-slow { to { transform: translateX(80px); } }
+
+.sorry { background: linear-gradient(var(--mid), var(--deep) 60%, var(--abyss)); display: flex; align-items: center; justify-content: center; gap: 5%; padding: var(--top) var(--right) var(--bottom) var(--left); }
+.sorry .logo { width: 40%; }
+.sorry-side { width: 46%; display: grid; justify-items: center; gap: calc(3.5 * var(--u)); text-align: center; }
+.sorry .critter { width: calc(50 * var(--u)); animation: bob 3.4s ease-in-out infinite; }
+.sorry h1 { font-size: var(--t-head); text-shadow: var(--edge); }
+.grown-up { font: 500 max(13px, calc(3 * var(--u)))/1.35 system-ui, sans-serif; color: #C9E8FF; max-width: 34em; }

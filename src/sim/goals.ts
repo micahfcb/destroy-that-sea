@@ -1,0 +1,43 @@
+/**
+ * Three picture goals for each swim. The first is always the city. The other two belong to the city and not to the
+ * seed, because the stars on the map must keep their meaning. Mixed seas take one from each of their worlds.
+ */
+import type { Goal, SwimSetup } from "../contract.ts";
+import { CITIES } from "./cities/index.ts";
+import { emit, type Sea } from "./state.ts";
+
+const FALLBACK = [{ id: "chain", need: 4 }, { id: "clam", need: 1 }] as const;
+
+export function goalsFor(setup: SwimSetup): Goal[] {
+  const goal = (g: { id: Goal["id"]; need: number }): Goal => ({ id: g.id, need: g.need, have: 0, done: false });
+  const of = (i: number): readonly { id: Goal["id"]; need: number }[] => CITIES[setup.themes[i]]?.goals ?? FALLBACK;
+  if (setup.themes.length < 2) return [{ id: "arrive", need: 1 } as const, ...of(0)].map(goal);
+  const one = of(0)[setup.level % 2];
+  const two = of(1).find((g) => g.id !== one.id) ?? FALLBACK.find((g) => g.id !== one.id)!;
+  return [{ id: "arrive", need: 1 } as const, one, two].map(goal);
+}
+
+export function watchGoals(sea: Sea): void {
+  if (sea.ghost) return;
+  for (let i = 0; i < sea.goals.length; i++) {
+    const g = sea.goals[i];
+    if (g.done) continue;
+    g.have = Math.min(g.need, haveOf(sea, g));
+    if (g.have < g.need) continue;
+    g.done = true;
+    emit(sea, { type: "goal", index: i });
+  }
+}
+
+function haveOf(sea: Sea, g: Goal): number {
+  switch (g.id) {
+    case "arrive": return sea.arrived ? 1 : 0;
+    case "chain": return sea.bestChain;
+    case "clam": return sea.clams;
+    case "clever": return sea.clevers;
+    case "chests": return sea.chests;
+    // The boss at the first try, and hearts left at the end of a swim without a second try.
+    case "boss": return sea.phase === "bossOut" && sea.retries > 0 ? 1 : 0;
+    case "hearts": return sea.arrived && sea.retries > 0 ? sea.me.hearts : 0;
+  }
+}

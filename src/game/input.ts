@@ -1,0 +1,147 @@
+/**
+ * Fingers and keys become one SwimInput for each fixed step.
+ *
+ * Steering is relative: only the movement of a finger counts, never its place, so a finger can land
+ * anywhere without a jump. `createInput` has no DOM, so tests can play every order of fingers.
+ */
+import { STEP, type SwimInput } from "../contract.ts";
+import { toStage, type Turn } from "./turn.ts";
+
+/** Swimmer metres for each metre that the finger covers on the picture. */
+export const GAIN = 1.3;
+/** A thumb still counts this far from the middle of the bubble button, in button radii. */
+export const BUTTON_REACH = 1.45;
+/** Metres a second while an arrow key is down, and the time to reach it. */
+const KEY_SPEED = 13;
+const KEY_RAMP = 0.12;
+/** A short tap on an arrow moves at least this far, also when it starts and ends between two steps. */
+const KEY_NUDGE = 0.3;
+
+export type Circle = { x: number; y: number; r: number };
+type Finger = { id: number; job: "steer" | "shoot"; x: number; y: number };
+type Way = "left" | "right" | "up" | "down";
+
+export type InputOptions = {
+  /** The bubble button in client pixels, or null when it is not on the screen. */
+  button(): Circle | null;
+  metresPerPixel(): number;
+  turn(): Turn;
+};
+
+export function createInput(options: InputOptions) {
+  let fingers: Finger[] = [];
+  const keys = new Set<Way>();
+  let keyShoot = false;
+  /** A tap can start and end between two steps. It must still give one bubble. */
+  let tapped = false;
+  let dx = 0, dy = 0;
+  let keyX = 0, keyY = 0;
+
+  const onButton = (x: number, y: number) => {
+    const button = options.button();
+    return !!button && Math.hypot(x - button.x, y - button.y) <= button.r * BUTTON_REACH;
+  };
+  const steering = () => fingers.find((finger) => finger.job === "steer");
+  const ramp = (now: number, goal: number) => {
+    const most = (KEY_SPEED / KEY_RAMP) * STEP;
+    // Letting go stops at once: a slide after the key would feel like ice.
+    return goal === 0 ? 0 : now + Math.max(-most, Math.min(most, goal - now));
+  };
+
+  return {
+    down(id: number, x: number, y: number, first = false) {
+      // The browser calls a touch "primary" only when no other touch is down.
+      // Then every finger that we still know has left without telling us.
+      if (first) fingers = [];
+      fingers = fingers.filter((finger) => finger.id !== id);
+      const job = onButton(x, y) ? "shoot" : "steer";
+      if (job === "shoot") tapped = true;
+      fingers.push({ id, job, x, y });
+    },
+    move(id: number, x: number, y: number) {
+      const finger = fingers.find((one) => one.id === id);
+      if (!finger) return;
+      // The oldest steering finger leads. A resting palm keeps its place, so that it can take over without a jump.
+      if (finger === steering()) {
+        const move = toStage({ x: x - finger.x, y: y - finger.y }, options.turn());
+        const metres = options.metresPerPixel() * GAIN;
+        dx += move.x * metres;
+        dy -= move.y * metres;
+      }
+      finger.x = x;
+      finger.y = y;
+    },
+    up(id: number) {
+      fingers = fingers.filter((finger) => finger.id !== id);
+    },
+    key(code: string, down: boolean): boolean {
+      const way = KEYS[code];
+      if (!way) return false;
+      if (way === "shoot") {
+        if (down && !keyShoot) tapped = true;
+        keyShoot = down;
+      } else if (down) {
+        keys.add(way);
+        dx += way === "right" ? KEY_NUDGE : way === "left" ? -KEY_NUDGE : 0;
+        dy += way === "up" ? KEY_NUDGE : way === "down" ? -KEY_NUDGE : 0;
+      } else keys.delete(way);
+      return true;
+    },
+    /** Forgets every finger and key: app switch, pause, a new swim. */
+    clear() {
+      fingers = [];
+      keys.clear();
+      keyShoot = tapped = false;
+      dx = dy = keyX = keyY = 0;
+    },
+    shooting: () => keyShoot || tapped || fingers.some((finger) => finger.job === "shoot"),
+    /** Call once for each fixed step. A finger movement is handed out once and never lost. */
+    take(): SwimInput {
+      keyX = ramp(keyX, KEY_SPEED * (Number(keys.has("right")) - Number(keys.has("left"))));
+      keyY = ramp(keyY, KEY_SPEED * (Number(keys.has("up")) - Number(keys.has("down"))));
+      const shoot = this.shooting();
+      const input = { dx: dx + keyX * STEP, dy: dy + keyY * STEP, shoot };
+      dx = dy = 0;
+      tapped = false;
+      return input;
+    },
+  };
+}
+export type Input = ReturnType<typeof createInput>;
+
+const KEYS: Record<string, Way | "shoot" | undefined> = {
+  ArrowLeft: "left", KeyA: "left", ArrowRight: "right", KeyD: "right",
+  ArrowUp: "up", KeyW: "up", ArrowDown: "down", KeyS: "down", Space: "shoot",
+};
+
+/** Connects one play area to the input. Returns the disconnect function. */
+export function bindInput(area: HTMLElement, input: Input): () => void {
+  const off = new AbortController();
+  const listen = <K extends keyof HTMLElementEventMap>(type: K, run: (event: HTMLElementEventMap[K]) => void) =>
+    area.addEventListener(type, run, { signal: off.signal, passive: false });
+
+  listen("pointerdown", (event) => {
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    // The finger keeps talking to us when it leaves the area or the edge of the glass.
+    try { area.setPointerCapture(event.pointerId); } catch { /* it has gone already */ }
+    input.down(event.pointerId, event.clientX, event.clientY, event.isPrimary);
+  });
+  // The browser joins several moves into one event for each frame. Only the sum matters for a relative
+  // drag, and the last place already holds it, so the single moves inside bring nothing.
+  listen("pointermove", (event) => input.move(event.pointerId, event.clientX, event.clientY));
+  for (const type of ["pointerup", "pointercancel", "lostpointercapture"] as const) {
+    listen(type, (event) => input.up(event.pointerId));
+  }
+  // Stops the swipe back, pull to refresh and the magnifier of iOS on the play area.
+  listen("touchstart", (event) => event.preventDefault());
+  listen("touchmove", (event) => event.preventDefault());
+  listen("contextmenu", (event) => event.preventDefault());
+
+  const key = (event: KeyboardEvent) => {
+    if (event.repeat || event.metaKey || event.ctrlKey) return;
+    if (input.key(event.code, event.type === "keydown")) event.preventDefault();
+  };
+  addEventListener("keydown", key, { signal: off.signal });
+  addEventListener("keyup", key, { signal: off.signal });
+  return () => { off.abort(); input.clear(); };
+}

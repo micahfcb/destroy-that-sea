@@ -1,0 +1,104 @@
+@font-face {
+  font-family: "Titan One";
+  src: url("./fonts/titan-one.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: dark;
+  /* The water of the game, from the surface to the bottom. */
+  --shallow: #35D6E0;
+  --mid: #1487CF;
+  --deep: #0A2560;
+  --abyss: #050A26;
+  --ink: #071A45;
+  --foam: #E9FCFF;
+  --orange: #FF6420;
+  --gold: #FFC414;
+  --red: #FF4460;
+  --glow: #38E8FF;
+  --pink: #FF62D8;
+
+  /* One size for everything. It grows with the stage, but slower, so that a tablet also shows more sea. */
+  --u: calc(1.6px + 0.6 * min(1cqh, 0.56cqw));
+  --t-small: calc(4.7 * var(--u));
+  --t-body: calc(6.2 * var(--u));
+  --t-head: calc(10 * var(--u));
+  --t-huge: calc(14.5 * var(--u));
+  --tap: max(64px, calc(16.5 * var(--u)));
+  --pad: max(12px, calc(3.4 * var(--u)));
+
+  --top: max(var(--pad), env(safe-area-inset-top));
+  --right: max(var(--pad), env(safe-area-inset-right));
+  --bottom: max(var(--pad), env(safe-area-inset-bottom));
+  --left: max(var(--pad), env(safe-area-inset-left));
+
+  --spring: cubic-bezier(.3, 1.7, .5, 1);
+  --out: cubic-bezier(.2, .8, .2, 1);
+  /* Lettering with a dark edge, readable on bright and dark water. */
+  --edge: 0 .06em 0 var(--ink), .05em .03em 0 var(--ink), -.05em .03em 0 var(--ink), 0 -.04em 0 var(--ink), .04em .1em 0 var(--ink), -.04em .1em 0 var(--ink), 0 .13em 0 var(--ink);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html {
+  -webkit-text-size-adjust: 100%;
+  overscroll-behavior: none;
+  overflow: hidden;
+}
+html, body { margin: 0; height: 100%; background: var(--deep); }
+body {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  color: #fff;
+  font: 400 16px/1.1 "Titan One", ui-rounded, "Arial Rounded MT Bold", system-ui, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: manipulation;
+}
+h1, p, ol { margin: 0; padding: 0; font-weight: 400; }
+ol { list-style: none; }
+b, strong { font-weight: 400; }
+button { font: inherit; color: inherit; border: 0; padding: 0; background: none; cursor: pointer; touch-action: manipulation; }
+:focus { outline: none; }
+:focus-visible { outline: 4px solid #fff; outline-offset: 4px; }
+svg { display: block; }
+.defs { position: absolute; }
+
+/* The stage. Everything inside measures itself against it, never against the window. */
+#root {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  container: stage / size;
+  background: linear-gradient(#7FE9F2 0, var(--shallow) 18%, var(--mid) 58%, var(--deep));
+}
+/* Held upright: the whole game lies on its side. game/turn.ts turns the finger movement to match. */
+html[data-turn] #root {
+  inset: 0 auto auto 0;
+  width: 100vh; width: 100dvh;
+  height: 100vw; height: 100dvw;
+  transform-origin: 0 0;
+}
+html[data-turn="90"] #root { transform: translateX(100vw) rotate(90deg); }
+html[data-turn="-90"] #root { transform: translateY(100vh) rotate(-90deg); transform: translateY(100dvh) rotate(-90deg); }
+html[data-turn="90"] {
+  --top: max(var(--pad), env(safe-area-inset-right)); --right: max(var(--pad), env(safe-area-inset-bottom));
+  --bottom: max(var(--pad), env(safe-area-inset-left)); --left: max(var(--pad), env(safe-area-inset-top));
+}
+html[data-turn="-90"] {
+  --top: max(var(--pad), env(safe-area-inset-left)); --right: max(var(--pad), env(safe-area-inset-top));
+  --bottom: max(var(--pad), env(safe-area-inset-right)); --left: max(var(--pad), env(safe-area-inset-bottom));
+}
+
+.picture { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.screen { position: absolute; inset: 0; overflow: hidden; font-size: var(--t-body); }
+/* A dimmed sea behind words. */
+.over { background: radial-gradient(120% 100% at 50% 40%, rgba(8, 40, 110, .55), rgba(5, 10, 38, .9)); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}

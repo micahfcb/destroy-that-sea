@@ -1,0 +1,54 @@
+.map { --m: min(1cqh, 6.4px); --gap: calc(64 * var(--m)); background: #0B2C7A; }
+.chart { position: absolute; inset: 0; overflow-x: auto; overflow-y: hidden; touch-action: pan-x; overscroll-behavior: contain; scrollbar-width: none; }
+html[data-turn] .chart { touch-action: pan-x pan-y; }
+.chart::-webkit-scrollbar { display: none; }
+/* The same descent as in a swim: sunny water on the left, the glowing deep on the right. */
+.chart-sea {
+  position: relative; width: calc(10 * var(--gap)); height: 100%; overflow: hidden;
+  background:
+    linear-gradient(rgba(255, 255, 255, .22), transparent 26%, transparent 70%, rgba(4, 10, 40, .45)),
+    linear-gradient(90deg, #58E4E6 0, #29B6DE 14%, #1484D0 30%, #10519F 48%, #0C2F78 66%, #0A1C55 82%, #1A0F4D);
+}
+/* Light from above on the left, glowing water on the right. */
+.chart-sea::before { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 2%, rgba(255, 255, 255, .2) 4% 7%, transparent 9% 12%, rgba(255, 255, 255, .13) 14% 16%, transparent 19% 24%, rgba(255, 255, 255, .08) 26% 29%, transparent 32%), radial-gradient(ellipse 9% 46% at 66% 76%, rgba(56, 232, 255, .34), transparent), radial-gradient(ellipse 9% 52% at 82% 30%, rgba(255, 98, 216, .26), transparent), radial-gradient(ellipse 9% 52% at 95% 74%, rgba(56, 232, 255, .3), transparent); }
+.chart-life { position: absolute; inset: 0; }
+.shadow { position: absolute; width: calc(var(--gap) * var(--size)); translate: -50% -50%; opacity: .2; animation: drift 9s ease-in-out infinite; }
+.shadow .critter { filter: brightness(0); }
+@keyframes drift { 50% { transform: translate(-7%, 4%); } }
+.bed { position: absolute; bottom: 0; width: calc(10% + 1px); height: max(17cqh, calc(26 * var(--m))); overflow: visible; }
+.plants { fill: none; stroke-width: 9; stroke-linecap: round; opacity: .75; }
+.route { position: absolute; inset: 0; width: 100%; height: 100%; }
+.route path { fill: none; vector-effect: non-scaling-stroke; stroke-linecap: round; }
+.route-far { stroke: rgba(205, 243, 255, .5); stroke-width: 7px; stroke-dasharray: .1 19; }
+.route-done { stroke: var(--gold); stroke-width: 9px; stroke-dasharray: .1 19; }
+
+.chart-sea ol { position: absolute; inset: 0; display: flex; }
+.chart-sea li { position: relative; width: var(--gap); height: 100%; }
+.island { position: absolute; left: 50%; width: calc(46 * var(--m)); transform: translate(-50%, -46%); display: grid; justify-items: center; }
+.island-art { position: relative; width: 100%; transition: transform .2s var(--spring); }
+.island:active .island-art { transform: scale(.94); transition: none; }
+.island .city { width: 100%; }
+/* A locked city is only a dark shape with a cold edge. The guess is half of the fun. */
+.buy .city, .far .city, .next.locked .city { filter: brightness(0) invert(.13) sepia(1) hue-rotate(190deg) saturate(5.5) drop-shadow(0 0 1px #7FE9FF) drop-shadow(0 0 4px rgba(56, 232, 255, .8)); }
+.far .city { opacity: .72; }
+.island-lock { position: absolute; left: 50%; top: 48%; width: 23%; transform: translate(-50%, -50%); }
+.badge { position: absolute; left: 50%; bottom: -3%; width: 26%; aspect-ratio: 1; margin-left: -13%; display: grid; place-items: center; border-radius: 50%; border: calc(.7 * var(--u)) solid #fff; background: radial-gradient(circle at 34% 24%, #D8FBFF 0 7%, #62D6FF 24%, #1C7FDA 62%, #0B3E9A); box-shadow: 0 0 0 calc(.7 * var(--u)) var(--ink), 0 calc(1.4 * var(--u)) 0 calc(.7 * var(--u)) var(--ink); }
+.badge .icon { width: 58%; margin-left: 8%; }
+.now .badge { width: 34%; margin-left: -17%; background: radial-gradient(circle at 34% 24%, #FFE0A8 0 8%, #FF9A3D 26%, #FF6420 60%, #D93A06); animation: pulse 1.5s ease-in-out infinite; }
+.tag { margin-top: calc(1.6 * var(--u)); padding: .28em .75em .34em; font-size: var(--t-body); white-space: nowrap; text-shadow: var(--edge); border-radius: 9em; background: rgba(6, 22, 70, .78); }
+.now .tag, .won .tag { margin-top: calc(3.2 * var(--u)); }
+.island .medals { margin-top: calc(1.6 * var(--u)); gap: calc(1.6 * var(--u)); }
+.island .medal { width: calc(10 * var(--u)); }
+.soon { color: #BFD6F5; }
+.price { position: relative; overflow: hidden; border: calc(.5 * var(--u)) solid rgba(150, 210, 255, .4); color: #BFD6F5; }
+.price .coins { position: relative; z-index: 1; }
+.price .saved { position: absolute; inset: 0; background: linear-gradient(#3FA3F2, #1C62C4); transform-origin: 0 0; transform: scaleX(var(--part)); }
+.price.can { color: #fff; border-color: #FFF3B0; animation: pulse 1.1s ease-in-out infinite; }
+.price.can .saved { background: linear-gradient(#FFDE59, #F59A00); }
+.island.can-open .island-art { animation: bob 1.6s ease-in-out infinite; }
+.new-city { font-size: var(--t-head); color: #FFF3A6; text-shadow: var(--edge); white-space: nowrap; }
+.island .new-city { position: absolute; top: -4%; animation: pop-in .6s var(--spring) .15s both; }
+.opened .city { animation: reveal .9s var(--spring) both; }
+@keyframes reveal { 0% { transform: scale(.6); filter: brightness(4); } 45% { filter: brightness(1.8); } 100% { filter: none; } }
+.you { position: absolute; width: calc(14 * var(--m)); margin: calc(-9 * var(--m)) 0 0 calc(17 * var(--m)); pointer-events: none; animation: bob 2s ease-in-out infinite; filter: drop-shadow(0 4px 3px rgba(3, 12, 50, .5)); }
+.map .rising i { bottom: -40px; }

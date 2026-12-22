@@ -1,0 +1,97 @@
+/* The big float: a swim float of glossy plastic with two white bands. */
+.float {
+  position: relative;
+  display: inline-flex; align-items: center; justify-content: center; gap: .3em;
+  min-height: max(64px, calc(18 * var(--u)));
+  padding: 0 1.35em;
+  font-size: calc(8 * var(--u));
+  white-space: nowrap;
+  text-shadow: var(--edge);
+  border-radius: 99em;
+  --light: #FFB44E; --main: #FF6A1C; --dark: #E93A06; --lip: #8F2403;
+  background:
+    linear-gradient(90deg, transparent .55em, #fff .55em .86em, transparent .86em calc(100% - .86em), #fff calc(100% - .86em) calc(100% - .55em), transparent calc(100% - .55em)),
+    linear-gradient(var(--light), var(--main) 50%, var(--dark));
+  box-shadow: inset 0 .1em 0 rgba(255, 255, 255, .55), inset 0 -.18em 0 rgba(110, 20, 0, .3), 0 0 0 .13em var(--ink), 0 .2em 0 .13em var(--lip), 0 .24em 0 .16em var(--ink), 0 .5em .7em rgba(3, 10, 40, .45);
+  transition: transform .22s var(--spring);
+}
+.float::before { content: ""; position: absolute; left: 1.1em; right: 1.1em; top: .16em; height: .2em; border-radius: 9em; background: rgba(255, 255, 255, .6); }
+.float .icon { width: 1.05em; height: 1.05em; }
+.float:active { transform: translateY(.14em) scale(.97); transition: none; }
+.float.huge { font-size: calc(11 * var(--u)); min-height: max(72px, calc(23 * var(--u))); }
+.float.gold { --light: #FFF08A; --main: #FFC414; --dark: #F28B00; --lip: #8A4A00; }
+.float > span { display: inline-flex; align-items: center; gap: .3em; }
+.float .coins { gap: .15em; }
+
+.round {
+  position: relative; flex: none;
+  width: var(--tap); height: var(--tap);
+  display: grid; place-items: center;
+  border-radius: 50%;
+  border: calc(.7 * var(--u)) solid rgba(255, 255, 255, .92);
+  background: radial-gradient(circle at 34% 24%, #D8FBFF 0 7%, rgba(98, 214, 255, .95) 24%, #1C7FDA 62%, #0B3E9A);
+  box-shadow: 0 0 0 calc(.7 * var(--u)) var(--ink), 0 calc(1.3 * var(--u)) 0 calc(.7 * var(--u)) var(--ink), 0 calc(2.4 * var(--u)) calc(3 * var(--u)) rgba(3, 10, 40, .4);
+  transition: transform .22s var(--spring);
+}
+.round .icon { width: 56%; height: 56%; }
+.round:active { transform: translateY(3px) scale(.93); transition: none; }
+.at-top-right { position: absolute; top: var(--top); right: var(--right); }
+
+.coins { display: inline-flex; align-items: center; gap: .22em; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.coins .icon { width: 1.2em; height: 1.2em; }
+.purse {
+  height: calc(12 * var(--u)); padding: 0 .75em 0 .35em;
+  font-size: calc(7 * var(--u)); text-shadow: var(--edge);
+  border-radius: 9em; background: rgba(6, 22, 70, .82); border: calc(.6 * var(--u)) solid rgba(150, 235, 255, .55);
+}
+.bar { position: absolute; top: var(--top); left: var(--left); right: var(--right); display: flex; align-items: center; gap: calc(4 * var(--u)); pointer-events: none; }
+.bar > * { pointer-events: auto; }
+.bar .space { flex: 1; pointer-events: none; }
+.row { display: flex; align-items: center; gap: calc(6 * var(--u)); }
+
+.card {
+  position: relative;
+  border-radius: calc(9 * var(--u));
+  background: linear-gradient(165deg, #2272D0, #0F3E94 46%, #0A2560);
+  border: calc(.8 * var(--u)) solid #8FE9FF;
+  box-shadow: 0 0 0 calc(1 * var(--u)) var(--ink), 0 0 calc(12 * var(--u)) rgba(56, 232, 255, .45), inset 0 calc(1 * var(--u)) 0 rgba(255, 255, 255, .35);
+}
+.need { display: inline-flex; align-items: center; gap: .35em; color: #FFE9A0; }
+
+/* A goal: a dark coin that turns gold when it is reached. */
+.medal { position: relative; flex: none; display: grid; place-items: center; width: calc(13 * var(--u)); aspect-ratio: 1; border-radius: 50%; background: rgba(8, 32, 92, .85); box-shadow: inset 0 0 0 calc(.6 * var(--u)) rgba(143, 200, 255, .55); text-shadow: var(--edge); }
+.medal > svg:first-child { width: 66%; opacity: .62; filter: saturate(.45); }
+.medal > b { position: absolute; right: -10%; bottom: -12%; min-width: 1.35em; padding: .12em .2em .18em; border-radius: 9em; background: var(--ink); box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .75); line-height: 1; text-align: center; font-size: calc(4.6 * var(--u)); }
+.medal-star { position: absolute; left: -12%; top: -16%; width: 46%; opacity: 0; }
+.medal.done { background: radial-gradient(circle at 36% 26%, #FFF6B8, #FFC414 48%, #E98A00); box-shadow: inset 0 0 0 calc(.6 * var(--u)) #FFF3B0, 0 0 0 calc(.5 * var(--u)) var(--ink); }
+.medal.done > svg:first-child { opacity: 1; filter: none; }
+.medal.done .medal-star { opacity: 1; }
+.medals { display: flex; align-items: flex-start; gap: calc(3 * var(--u)); }
+.medals.with-words { gap: calc(4 * var(--u)); }
+.medals.with-words > span { display: grid; justify-items: center; gap: calc(2.4 * var(--u)); width: calc(25 * var(--u)); text-align: center; }
+.medals.with-words .medal { width: calc(17 * var(--u)); }
+.medals em { font-style: normal; font-size: var(--t-small); text-shadow: var(--edge); }
+
+.rising { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.rising i {
+  position: absolute; bottom: -40px; aspect-ratio: 1; border-radius: 50%;
+  border: 2px solid rgba(233, 252, 255, .55); background: radial-gradient(circle at 34% 28%, rgba(255, 255, 255, .75) 0 10%, rgba(120, 230, 255, .18) 34%);
+  animation: rise 10s linear infinite;
+}
+@keyframes rise { to { transform: translate(14px, -115cqh); } }
+
+/* The wave between two screens: up to full cover in the first 40%, then on and away. */
+.wave { position: absolute; left: -5%; width: 110%; top: 0; height: 175%; pointer-events: none; animation: roll .7s cubic-bezier(.45, .1, .5, .95) both; }
+.wave svg { width: 100%; height: 100%; }
+@keyframes roll { 0% { transform: translateY(60%); } 40%, 48% { transform: translateY(-20%); } 100% { transform: translateY(-104%); visibility: hidden; } }
+
+@keyframes shake { 20% { transform: translateX(-6%) rotate(-3deg); } 45% { transform: translateX(5%) rotate(3deg); } 70% { transform: translateX(-3%); } }
+.shake { animation: shake .4s; }
+@keyframes pulse { 50% { transform: scale(1.07); } }
+@keyframes bob { 50% { transform: translateY(-5%) rotate(1.5deg); } }
+@keyframes pop-in { 0% { transform: scale(0); } 70% { transform: scale(1.12); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .wave { animation: veil .5s linear both !important; }
+  @keyframes veil { 0%, 100% { opacity: 0; transform: translateY(-20%); } 40%, 60% { opacity: 1; transform: translateY(-20%); } 100% { visibility: hidden; } }
+}

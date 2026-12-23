@@ -44,9 +44,17 @@ const BOSS_TIP: Record<BossId, string> = {
   eel: "Shoot the crack above it", roboshark: "Shoot the blue rockets", gummywhale: "Shoot the open heart",
 };
 
-/** What to do about the thing that won. What fits best comes first: an empty breath explains more than the animal does. */
+export const hitObstacle = (end: Pick<End, "by" | "boss">): boolean => !end.boss && (end.by === "hazard" || end.by === "gate");
+const OBSTACLE_TIP: Readonly<Record<string, string>> = {
+  crack: "Use the gap", split: "Use the gap", crust: "Use the gap", slider: "Use the gap",
+  wreck: "Use the hole", wafer: "Use the hole",
+  geyser: "Go around the steam", laser: "Wait, then swim", barrel: "Wait for the swing", rotor: "Swim between the blades",
+};
+
+/** What to do about the thing that won. */
 export function tipFor({ by, skin, breathless, boss }: Pick<End, "by" | "skin" | "breathless" | "boss">): string {
   if (boss) return BOSS_TIP[boss.id];
+  if (hitObstacle({ by, boss })) return OBSTACLE_TIP[skin] ?? "Go around";
   if (breathless) return "Save your bubbles for later";
   if (skin === "tiger") return "Shoot its side";
   if (by === "shark") return "Lead it into the rocks";

@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { FLOOR, HALF_WIDTH, STEP, SURFACE, type BossId, type SwimEvent } from "../src/contract.ts";
-import { strike } from "../src/sim/boss.ts";
+import { bossCheckpoint, strike } from "../src/sim/boss.ts";
 import { BOSSES } from "../src/sim/bosses/index.ts";
 import { pilot, skipTo, stepSwim, type Skill } from "../src/sim/index.ts";
 import { BODY } from "../src/sim/rules.ts";
@@ -206,5 +206,30 @@ test("two bosses of a mixed sea take turns", () => {
   } finally {
     if (before) BOSSES[second] = before;
     else delete BOSSES[second];
+  }
+});
+
+test("a mixed boss retry keeps the exact turn, its short intro and the shared bar", () => {
+  for (const level of [0, 2]) {
+    const stages = [level === 0 ? 0 : 1, level === 0 ? 0 : 1, 2, 2];
+    for (const [turn, stage] of stages.entries()) {
+      const setup = { bosses: ["eel", "walrus"] as BossId[], level, atBoss: turn };
+      const sea = newSea(setup);
+      const id = setup.bosses[turn % 2];
+      const left = 1 - turn / stages.length;
+      assert.deepEqual([sea.boss?.id, sea.boss?.stage, sea.boss?.left], [id, stage, left]);
+
+      while (sea.phase === "bossIntro" && sea.time < 2.1) stepSwim(sea, REST, STEP);
+      assert.equal(sea.phase, "boss");
+      assert.ok(sea.time <= 2.1 && sea.boss?.left === left);
+      sea.me.hearts = 0;
+      for (let i = 0; i < 120; i++) stepSwim(sea, REST, STEP);
+      assert.equal(sea.phase, "lost");
+      assert.deepEqual(bossCheckpoint(sea), { id, turn });
+
+      const retry = newSea({ ...setup, atBoss: bossCheckpoint(sea)!.turn });
+      assert.deepEqual([retry.boss?.id, retry.boss?.left, retry.me.hearts], [id, left, 3]);
+      assert.ok(Math.abs(retry.progress - (0.86 + 0.08 * (1 - left))) < 0.001);
+    }
   }
 });

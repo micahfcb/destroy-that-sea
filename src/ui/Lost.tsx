@@ -3,12 +3,21 @@ import type { Game } from "../game/game.ts";
 import type { End } from "../game/state.ts";
 import { Coins, CountUp, Go, Lit, Round, Thing } from "./kit.tsx";
 import { cityLine, Sign } from "./Sign.tsx";
-import { culprit, lostWords, tipFor } from "./words.ts";
+import { culprit, hitObstacle, lostWords, tipFor } from "./words.ts";
+
+function Ridge() {
+  return <>
+    <Thing name="ridge" className="who" />
+    <svg className="who ridge-tip" viewBox="0 0 160 160">
+      <path d="M54 140C-5 119 7 51 44 36m-22-5 23 3-8 21" fill="none" stroke="#ffd369" strokeWidth="8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  </>;
+}
 
 export function Lost({ game, end }: { game: Game; end: End }) {
   return (
     <section className={`screen veil lost ${end.boss ? "at-boss" : ""}`}>
-      <div className="culprit" aria-hidden="true"><Thing name={culprit(end)} className="who" /><Thing name="bubble" className="around" /></div>
+      <div className="culprit" aria-hidden="true">{hitObstacle(end) ? <Ridge /> : <Thing name={culprit(end)} className="who" />}<Thing name="bubble" className="around" /></div>
       <div className="lost-side">
         <Lit>{lostWords(end)}</Lit>
         <p className="tip">{tipFor(end)}</p>

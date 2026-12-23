@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { STEP, type CityId, type Progress } from "../src/contract.ts";
-import { afterLoss, afterWin, canOpen, cityPrice, cleanProgress, freshProgress, nextCity, openCity, ROUTE, setupFor } from "../src/game/progress.ts";
+import { afterLoss, afterWin, canOpen, cityPrice, cleanProgress, freshProgress, nextCity, openCity, ROUTE, setupFor, shoreTreasure } from "../src/game/progress.ts";
 import { buy, BUBBLE_LOOK_IDS, ITEMS, LOOK_IDS, owned, priceOf, wear, type Item } from "../src/game/shop.ts";
 import { BUBBLE_LOOKS, FIRST_BUBBLE, FIRST_LOOK, LOOKS } from "../src/scene/creatures/looks.ts";
 import { createSwim, pilot, stepSwim } from "../src/sim/index.ts";
@@ -150,4 +150,19 @@ test("saved data that is missing, old or broken is repaired", () => {
   });
   const good = buy(afterWin(rich(), "beach" as CityId, 300), item("bubbleLook", "gold"));
   assert.deepEqual(cleanProgress(JSON.parse(JSON.stringify(good))), good);
+});
+
+test("the first win in a city always pays for the next one", () => {
+  let p = freshProgress();
+  assert.equal(shoreTreasure(p, "beach", 86), 320 - 86);
+  for (const city of ROUTE.slice(0, -1)) {
+    const next = ROUTE[ROUTE.indexOf(city) + 1], coins = shoreTreasure(p, city, 5);
+    assert.ok(coins >= 40);
+    p = afterWin(p, city, 5 + coins);
+    assert.ok(canOpen(p, next), next);
+    assert.equal(shoreTreasure(p, city, 5), 0, "only the first win has a treasure");
+    p = openCity(p, next);
+  }
+  assert.equal(shoreTreasure(p, "crazy", 5), 0);
+  assert.ok(shoreTreasure({ ...freshProgress(), money: 900 }, "beach", 5) === 40);
 });

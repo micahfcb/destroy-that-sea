@@ -1,6 +1,7 @@
 /** The game behind the screens: which screen shows, one swim after the other, money and saving. */
 import type { CityId, GameAudio, GameScene, LookId, Progress, SwimSetup } from "../contract.ts";
 import { createAudio } from "../audio/index.ts";
+import { bossCheckpoint } from "../sim/boss.ts";
 import { goalsFor } from "../sim/index.ts";
 import { canSwim } from "./finished.ts";
 import { prefersReducedMotion } from "../shell.js";
@@ -9,7 +10,7 @@ import { keepAwake, onEveryTouch } from "./awake.ts";
 import { createInput, type Circle } from "./input.ts";
 import { createMeter, runLoop } from "./loop.ts";
 import { readParams } from "./params.ts";
-import { afterLoss, afterWin, cleanProgress, freshProgress, openCity, setupFor, themesOf } from "./progress.ts";
+import { afterLoss, afterWin, cleanProgress, freshProgress, openCity, setupFor, shoreTreasure, themesOf } from "./progress.ts";
 import { createRun, type Frame, type Run } from "./run.ts";
 import { buy, wear, type Item } from "./shop.ts";
 import { createState, type Screen } from "./state.ts";
@@ -109,12 +110,13 @@ export function createGame() {
           input.clear();
           void keepAwake(false);
           const { progress } = box.get();
-          save(how === "arrival" ? afterWin(progress, setup.city, swim.money, swim.goals, swim.songScore, swim.puzzleScore) : afterLoss(progress, swim.money, setup.city, swim.goals, swim.songScore, swim.puzzleScore));
+          const treasure = how === "arrival" ? shoreTreasure(progress, setup.city, swim.money) : 0;
+          save(how === "arrival" ? afterWin(progress, setup.city, swim.money + treasure, swim.goals, swim.songScore, swim.puzzleScore) : afterLoss(progress, swim.money, setup.city, swim.goals, swim.songScore, swim.puzzleScore));
           box.set({
             screen: how,
             end: {
-              city: setup.city, money: swim.money, far: swim.progress, bestChain: swim.bestChain, goals: swim.goals, breathless,
-              boss: how === "lost" && swim.boss ? { id: swim.boss.id, stage: swim.boss.stage } : null,
+              city: setup.city, money: swim.money, treasure, far: swim.progress, bestChain: swim.bestChain, goals: swim.goals, breathless,
+              boss: how === "lost" ? bossCheckpoint(swim) : null,
               by: last.type === "lost" ? last.by : "fish", skin: last.type === "lost" ? last.skin : "",
             },
           });
@@ -240,9 +242,9 @@ export function createGame() {
     again() {
       const { setup, progress, end } = box.get();
       if (!setup) return;
-      // Whoever has reached the boss starts at the boss, in the stage that was reached, as often as it takes.
+      // Whoever has reached the boss can retry the same turn as often as it takes.
       const next = setupFor(progress, setup.city, setup.seed);
-      void swimTo(end?.boss ? { ...next, atBoss: end.boss.stage } : next);
+      void swimTo(end?.boss ? { ...next, atBoss: end.boss.turn } : next);
     },
     go(screen: Screen) {
       if (changing) return;
@@ -327,7 +329,7 @@ export function createGame() {
       if (to === "lost" || to === "arrival") {
         const setup = (!city && box.get().setup) || setupFor(box.get().progress, city ?? "beach", 1);
         const goals = goalsFor(setup).map((goal, i) => ({ ...goal, done: i < 2 }));
-        box.set({ setup, end: { city: setup.city, money: 86, far: 0.7, bestChain: 3, goals, breathless: false, boss: null, by: "shark", skin: "blue" } });
+        box.set({ setup, end: { city: setup.city, money: 86, treasure: 234, far: 0.7, bestChain: 3, goals, breathless: false, boss: null, by: "shark", skin: "blue" } });
       }
       box.set({ screen: to, paused: false, ...(to === "map" && city && { opened: city }) });
     },

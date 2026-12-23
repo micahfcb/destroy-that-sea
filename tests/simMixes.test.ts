@@ -81,17 +81,18 @@ test("a song that wants the reverse order opens only backwards", () => {
   }
 });
 
-test("another try against two bosses starts with the half that was reached", () => {
-  for (const [atBoss, level, turn, stage] of [[0, 0, 0, 0], [2, 0, 2, 2], [1, 3, 0, 1], [2, 3, 2, 2]]) {
-    const sea = newSea({ bosses: ["puffer", "walrus"], seed: 2, atBoss, level });
-    assert.deepEqual([sea.phase, sea.fight!.turn, sea.boss!.id, sea.boss!.stage, sea.me.hearts], ["bossIntro", turn, "puffer", stage, 3]);
+test("another try against two bosses only plays the remaining turns", () => {
+  const order = ["puffer", "walrus", "puffer", "walrus"] as const;
+  for (const [turn, level, stage] of [[0, 0, 0], [1, 0, 0], [2, 0, 2], [3, 0, 2], [0, 3, 1], [1, 3, 1], [2, 3, 2], [3, 3, 2]]) {
+    const sea = newSea({ bosses: ["puffer", "walrus"], seed: 2, atBoss: turn, level });
+    assert.deepEqual([sea.phase, sea.fight!.turn, sea.boss!.id, sea.boss!.stage, sea.me.hearts], ["bossIntro", turn, order[turn], stage, 3]);
     const met: string[] = [];
     while (!sea.arrived && sea.phase !== "lost" && sea.time < 400) {
       stepSwim(sea, pilot(sea, "strong"), STEP);
       for (const e of sea.events) if (e.type === "bossStage") met.push(e.boss);
       sea.events.length = 0;
     }
-    assert.deepEqual(met, ["puffer", "walrus", "puffer", "walrus"].slice(turn));
+    assert.deepEqual(met, order.slice(turn));
   }
 });
 

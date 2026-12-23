@@ -15,7 +15,56 @@ const AHEAD = 20;
 
 /** A boss with an open part in front of the swimmer: the shot will go in. */
 function opens({ me, boss }: Swim) {
+  if (boss?.id === "eel" && boss.act === "weave") return undefined;
   return boss?.parts.find((p) => p.state === "open" && Math.abs(boss.x + p.x - me.x) < p.r + 0.3 && Math.abs(boss.y + p.y - me.y) < p.r + 0.6);
+}
+
+/** Put a solid rim around the live crack and shade the others, even without bloom or extra lights. */
+function eelCrackMarks(group: Group, geometry: BufferGeometry) {
+  const marks = Array.from({ length: 3 }, () => {
+    const material = new ShaderMaterial({
+      uniforms: { uOpen: { value: 0 } },
+      transparent: true, depthWrite: false,
+      vertexShader: /* glsl */ `
+        varying vec2 vAt;
+        void main() {
+          vAt = position.xy;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }`,
+      fragmentShader: /* glsl */ `
+        uniform float uOpen;
+        varying vec2 vAt;
+        void main() {
+          float r = length(vAt);
+          if (uOpen > 0.5) {
+            float rim = 1.0 - smoothstep(0.025, 0.075, abs(r - 0.78));
+            gl_FragColor = vec4(1.0, 0.94, 0.58, rim);
+          } else {
+            gl_FragColor = vec4(0.045, 0.025, 0.09, 0.75 * (1.0 - smoothstep(0.55, 1.0, r)));
+          }
+        }`,
+    });
+    const mark = new Mesh(geometry, material);
+    mark.visible = false;
+    mark.renderOrder = 22;
+    group.add(mark);
+    return mark;
+  });
+  return {
+    update({ swim, show, z }: Frame) {
+      const boss = swim.boss;
+      const weave = !show && swim.phase === "boss" && boss?.id === "eel" && boss.act === "weave";
+      marks.forEach((mark, i) => {
+        const crack = weave ? boss.parts[i + 1] : undefined;
+        mark.visible = !!crack && crack.state !== "gone";
+        if (!crack || !boss) return;
+        mark.position.set(boss.x + crack.x, boss.y + crack.y, z - boss.z - crack.z + 1.2);
+        mark.scale.setScalar(crack.r * 1.55);
+        mark.material.uniforms.uOpen.value = Number(crack.state === "open");
+      });
+    },
+    dispose() { marks.forEach((mark) => mark.material.dispose()); },
+  };
 }
 
 export function createMarks() {
@@ -51,11 +100,13 @@ export function createMarks() {
   ring.renderOrder = 21;
   group.name = "marks";
   group.add(ring);
+  const cracks = eelCrackMarks(group, g);
   let hold = 0, seen = 0, ringX = 0, ringY = -3, ringZ = AHEAD, ringR = 1.15;
 
   return {
     group,
     update(frame: Frame) {
+      cracks.update(frame);
       const { swim, show, dt, x, y, z, lead } = frame, plays = !show && (swim.phase === "swim" || swim.phase === "boss" || swim.phase === "bossIntro");
       const { aim, boss } = swim, goal = plays && aim?.id ? swim.things.find((t) => t.id === aim.id) : undefined, part = plays && boss ? opens(swim) : undefined;
       hold = toward(hold, goal || part ? 1 : 0, 14, dt);
@@ -91,6 +142,6 @@ export function createMarks() {
         }
       }
     },
-    dispose() { g.dispose(); material.dispose(); },
+    dispose() { cracks.dispose(); g.dispose(); material.dispose(); },
   };
 }

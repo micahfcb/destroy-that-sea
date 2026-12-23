@@ -52,7 +52,7 @@
 /* Who it was, caught in a bubble of light on the left. The way on, on the right. */
 .lost { display: grid; grid-template-columns: 43cqw 1fr; align-items: center; padding-right: var(--right); background: linear-gradient(90deg, rgba(2, 11, 28, .42), rgba(2, 11, 28, .74) 45%, rgba(2, 11, 28, .84)); }
 .culprit { position: relative; justify-self: center; width: min(37cqw, 74cqh); aspect-ratio: 1; animation: drift-in 1.5s var(--rise) both; }
-.culprit .thing { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.culprit .thing, .culprit .ridge-tip { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .culprit .who { inset: 15%; width: 70%; height: 70%; animation: bob 5s ease-in-out infinite; }
 .culprit .around { animation: bob 5s ease-in-out -.6s infinite; }
 @keyframes drift-in { from { opacity: 0; transform: translateX(-16%) scale(.86) rotate(-7deg); } }
@@ -90,6 +90,21 @@
 .harvest { position: absolute; left: var(--left); right: var(--right); bottom: var(--bottom); height: calc(18 * var(--u)); display: flex; align-items: center; gap: calc(3.4 * var(--u)); }
 .harvest > * { animation: arrive .7s var(--rise) both; }
 .haul { font-size: calc(11 * var(--u)); color: var(--gold); text-shadow: 0 0 .5em rgba(2, 14, 34, .8); }
+.shore-chest { position: absolute; left: 50%; bottom: calc(var(--bottom) + 20 * var(--u)); width: min(42cqh, 42 * var(--u)); aspect-ratio: 1; translate: -50% 0; animation: arrive .5s var(--rise) both; }
+.shore-chest .thing, .shore-chest svg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.shore-chest:not(.open) .thing { clip-path: inset(56% 0 0); }
+.shore-chest.open .thing { animation: shore-open .45s var(--settle) both; }
+.shore.ready-to-go .shore-chest { left: var(--left); width: min(24 * var(--u), 16cqw); translate: none; pointer-events: none; }
+.shore-coins { position: absolute; left: 50%; bottom: calc(var(--bottom) + 38 * var(--u)); pointer-events: none; }
+.shore-coins span { position: absolute; width: calc(8 * var(--u)); animation: shore-coin .85s var(--rise) calc(var(--n) * 90ms) both; }
+.shore-coins .thing { width: 100%; }
+@keyframes shore-open { from { transform: scale(.86); filter: brightness(1.6); } }
+@keyframes shore-coin {
+  0% { transform: scale(.65); opacity: 0; }
+  32% { transform: translate(calc(var(--spread) * 7 * var(--u)), calc(-8 * var(--u))) scale(1.1); opacity: 1; }
+  88%, 100% { transform: translate(calc(var(--left) - 50cqw), calc(29 * var(--u))) scale(.5); }
+  100% { opacity: 0; }
+}
 .to-go { display: grid; justify-items: end; line-height: 1.2; margin-right: calc(1.5 * var(--u)); font-size: max(20px, calc(5.2 * var(--u))); font-weight: 700; white-space: nowrap; text-shadow: 0 0 .5em rgba(2, 14, 34, .9); }
 .to-go b { color: var(--gold); }
 .to-go span { display: flex; align-items: center; gap: .35em; }

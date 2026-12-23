@@ -2,7 +2,7 @@
  * The frame around every boss: arrival with a safe demonstration, stages, swaps in mixed seas, the end.
  * What a boss does lives in its own file in bosses/.
  */
-import type { Boss } from "../contract.ts";
+import type { Boss, Swim } from "../contract.ts";
 import { BOSSES } from "./bosses/index.ts";
 import type { Act, BossRules } from "./bosses/types.ts";
 import { clamp } from "./maths.ts";
@@ -29,16 +29,22 @@ export function bossTurnStages(mixed: boolean, level: number): readonly number[]
   return mixed ? [first, first, 2, 2] : [0, 1, 2];
 }
 
+/** The current turn is saved on a loss; the same stage can belong to either boss. */
+export function bossCheckpoint(swim: Swim) {
+  const { fight } = swim as Sea;
+  const current = fight?.turns[fight.turn];
+  return fight && current ? { id: current.rules.id, turn: fight.turn } : null;
+}
+
 export function createFight(sea: Sea): Fight {
   const { bosses, level, atBoss } = sea.setup;
   const rules = bosses.map((id) => BOSSES[id]).filter((r): r is BossRules => !!r);
   if (!rules.length) throw new Error(`No rules for boss ${bosses.join(", ")}`);
   const [one, two] = rules;
   const turns = bossTurnStages(!!two, level).map((stage, i) => ({ rules: two && i % 2 === 1 ? two : one, stage }));
-  // Another try goes on in the stage that was reached. Of two bosses, the half that was won stays won.
-  const turn = atBoss === undefined ? 0 : turns.findIndex((t) => t.stage >= clamp(Math.floor(atBoss) || 0, 0, 2));
-  // Tricks that were seen are not shown again. In the first half the second boss may not have come yet.
-  const shown = atBoss === undefined ? [] : turn ? [...bosses] : [one.id];
+  const turn = clamp(Math.floor(atBoss ?? 0) || 0, 0, turns.length - 1);
+  // A retry skips the tricks of the current boss and every boss already met.
+  const shown = atBoss === undefined ? [] : turns.slice(0, turn + 1).map((entry) => entry.rules.id);
   return { turns, turn, mode: "demo", rules: one, now: null, used: false, act: 0, need: 1, hits: 1, shown, onlyArrive: false, swapT: 0, queue: [], part: "", mem: [] };
 }
 
@@ -158,6 +164,8 @@ function stageBeaten(sea: Sea, fight: Fight, boss: Boss): void {
 
 /** One step of the fight. Says when the intro is over and when the boss has left. */
 export function stepFight(sea: Sea, fight: Fight, boss: Boss, dt: number): "" | "ready" | "beaten" | "left" {
+  // The loss screen is shown after the last hit. In-flight bubbles must not advance its checkpoint.
+  if (sea.phase === "lost") return "";
   boss.actT += dt;
   boss.hurtT += dt;
   let news: "" | "ready" | "beaten" | "left" = "";

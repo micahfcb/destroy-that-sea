@@ -8,14 +8,15 @@
  * hide (into a side hole, harmless), dizzy, leave.
  * data: 0 and 1 the lane, x and y. 2 how bright the lane glows 0 to 1. 3 is 1 when the lane stays where it is. 4 tunnel around
  * the swimmer 0 to 1. 5, 6, 7 the three cracks: 0 whole, then seconds since it broke (the rocks land after FALL).
- * 8 the crack under which it stops now, 0 to 2, -1 on the way to the next one.
- * Parts: "head" (open only while it is stunned), "crack0" to "crack2" (open while it weaves, gone when broken).
+ * 8 the crack a bubble can reach in time, or -1 when there is no target.
+ * Parts: "head" (open while stunned), "crack0" to "crack2" (one open when a shot can count, gone when broken).
  * Thrown things have the skin "spark". Behind the swimmer boss.z is smaller than the swimmer's z.
  */
 import type { Boss } from "../../contract.ts";
 import { endAct, interrupt, strike } from "../boss.ts";
 import { throwAt } from "../bubbles.ts";
 import { clamp, ease } from "../maths.ts";
+import { BUBBLE } from "../rules.ts";
 import type { Sea } from "../state.ts";
 import { hold, turnTo } from "./moves.ts";
 import type { Act, BossRules } from "./types.ts";
@@ -30,15 +31,18 @@ const CRACK_X = [-5, 0, 5];
 const CRACK_Y = -0.9;
 /** Seconds from the bubble at the crack to the rocks on the eel. */
 const FALL = 0.35;
+/** Allow the full distance to the roof so the cue closes before a new shot would arrive too late. */
+const SHOT_FLIGHT = AHEAD / BUBBLE.speed;
 /** It stops this long under a crack, for each stage, and needs this long to the next one. */
-const STOPS = [1.9, 1.75, 1.5];
+const STOPS = [2.8, 2.6, 2.4];
 const WAY = 0.55;
 const MOST_HITS = 3;
 const FLIGHT = 1.5;
+const CRACK_ORDER = [0, 1, 2, 1];
 
 const follow: Act = { name: "follow", long: 2.1, tell: true };
 const lunge: Act = { name: "lunge", long: 0.8, attack: true };
-const weave: Act = { name: "weave", long: 8, chance: true };
+const weave: Act = { name: "weave", long: 10, chance: true };
 const hide: Act = { name: "hide", long: 0.9 };
 const fallen: Act[] = [{ name: "rockFall", long: 0.6 }, { name: "stunned", long: 2.7, open: true }, hide];
 const sparks: Act[] = [{ name: "glowUp", long: 1.5, tell: true }, { name: "sparks", long: 1.55, attack: true }];
@@ -69,14 +73,23 @@ function throwSparks(boss: Boss, sea: Sea): void {
   }
 }
 
-/** Its way from crack to crack: stop, go on, stop. */
+/** The crack above the eel, if it can still drop rocks in this weave. */
+function crackUnder(boss: Boss, time: number): number {
+  const stop = STOPS[boss.stage], beat = stop + WAY, step = Math.floor(time / beat);
+  const rest = time - step * beat;
+  if (rest < 0.35 || rest >= stop || time + FALL >= boss.actLong) return -1;
+  return CRACK_ORDER[(step + boss.data[10]) % CRACK_ORDER.length];
+}
+
+/** Its way from crack to crack: stop, go on, stop. Stay under a crack once the rocks start falling. */
 function weaveOn(boss: Boss, sea: Sea, dt: number): void {
-  const { data } = boss, stop = STOPS[boss.stage], beat = stop + WAY;
-  const step = Math.floor(boss.actT / beat), rest = boss.actT - step * beat;
-  // The order of the cracks: left, middle, right, middle, and it begins at another one each time.
-  const at = [0, 1, 2, 1][(step + data[10]) % 4];
-  data[8] = rest > 0.35 && rest < stop ? at : -1;
-  hold(boss, sea, CRACK_X[at], -4.6 + 0.5 * Math.sin(boss.actT * 5), AHEAD, 4.5, dt);
+  const { actT, data, stage } = boss;
+  const falling = CRACK_X.findIndex((_, i) => data[5 + i] > 0 && data[5 + i] < FALL);
+  const step = Math.floor(actT / (STOPS[stage] + WAY));
+  const next = CRACK_ORDER[(step + data[10]) % CRACK_ORDER.length];
+  const target = crackUnder(boss, actT);
+  data[8] = falling < 0 && target >= 0 && target === crackUnder(boss, actT + SHOT_FLIGHT) ? target : -1;
+  hold(boss, sea, CRACK_X[falling < 0 ? next : falling], -4.6 + 0.5 * Math.sin(actT * 5), AHEAD, 4.5, dt);
 }
 
 /** Rocks from broken cracks land on whatever is below. */
@@ -99,7 +112,7 @@ export const eel: BossRules = {
   demo: [{ name: "arrive", long: 2.4 }, follow, lunge, { ...weave, long: 2.4 }, hide],
   stages, other,
   again: [{ name: "stunned", long: 2.2, open: true }],
-  hits: [4, 5, 7],
+  hits: [3, 4, 6],
   leave: [{ name: "leave", long: 3.4 }],
 
   create: (sea) => ({
@@ -185,18 +198,19 @@ export const eel: BossRules = {
       crack.x = CRACK_X[i] - boss.x;
       crack.y = CRACK_Y - boss.y;
       crack.z = me.z + AHEAD - boss.z;
-      crack.state = data[5 + i] > 0 ? "gone" : act === "weave" ? "open" : "shut";
+      crack.state = data[5 + i] > 0 ? "gone" : act === "weave" && data[8] === i ? "open" : "shut";
     }
   },
 
   bubble(boss, sea, shot) {
     if (boss.act === "weave" && sea.fight!.mode === "stage") {
-      for (let i = 0; i < 3; i++) {
+      const i = crackUnder(boss, boss.actT);
+      if (i >= 0 && !boss.data[5 + i] && Math.abs(boss.x - CRACK_X[i]) < 2.1) {
         const crack = boss.parts[i + 1];
-        if (crack.state !== "open" || Math.abs(shot.z - boss.z - crack.z) > 0.9) continue;
-        if (Math.hypot(shot.x - boss.x - crack.x, shot.y - boss.y - crack.y) > crack.r + shot.r) continue;
-        boss.data[5 + i] = 1e-3;
-        return "eaten";
+        if (Math.abs(shot.z - boss.z - crack.z) <= 0.9 && Math.hypot(shot.x - CRACK_X[i], shot.y - CRACK_Y) <= crack.r + shot.r) {
+          boss.data[5 + i] = 1e-3;
+          return "eaten";
+        }
       }
     }
     const { act } = boss;

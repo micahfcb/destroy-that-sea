@@ -123,6 +123,14 @@ export function openCity(p: Progress, city: CityId): Progress {
   return canOpen(p, city) ? { ...p, money: p.money - PRICES[city], open: [...p.open, city] } : p;
 }
 
+/** The treasure on the shore after a first win: it always pays for the next city, and in the first one for flippers too. */
+const SMALLEST_TREASURE = 40, FIRST_EXTRA = 120;
+export function shoreTreasure(p: Progress, city: CityId, money: number): number {
+  const next = ROUTE[ROUTE.indexOf(city) + 1];
+  if (!next || p.won.includes(city) || p.open.includes(next)) return 0;
+  return Math.max(SMALLEST_TREASURE, PRICES[next] + (city === "beach" ? FIRST_EXTRA : 0) - p.money - whole(money, 1e6));
+}
+
 /** Quiet help: easier after losses in a row, a little harder after many wins in a row. */
 export function helpFor(losses: number, wins: number): number {
   if (losses >= 3) return -1;

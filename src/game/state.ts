@@ -7,14 +7,16 @@ export type Screen = "title" | "map" | "shop" | "settings" | "ready" | "play" | 
 export type End = {
   city: CityId;
   money: number;
+  /** Coins from the treasure on the shore, on top of `money`. 0 when there is none: only a first win has it. */
+  treasure: number;
   /** Share of the way, 0 to 1. */
   far: number;
   bestChain: number;
   goals: readonly Goal[];
   /** The swimmer had no breath left when the last hits came. */
   breathless: boolean;
-  /** The boss that was there at the end, and its stage: the next try starts at that place. */
-  boss: { id: BossId; stage: number } | null;
+  /** The boss and exact fight turn where the next try starts. */
+  boss: { id: BossId; turn: number } | null;
   by: Kind | "boss";
   skin: string;
 };

@@ -47,7 +47,7 @@ export type SwimSetup = {
   puzzles?: PuzzleLevels;
   /** Nothing was won yet: a milder sea with fewer hunters and more room. */
   first?: boolean;
-  /** Another try after a loss at the boss: the swim starts there, in this stage (0, 1, 2), with full hearts. Missing: from the beach. */
+  /** Another try after a boss loss: start with full hearts at this fight turn (0–2 for one boss, 0–3 for two). Missing means from the beach. */
   atBoss?: number;
 };
 

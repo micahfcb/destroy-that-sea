@@ -5,7 +5,7 @@
 import { useEffect, useRef } from "react";
 import type { Goal, Progress, SwimSetup } from "../contract.ts";
 import type { Game } from "../game/game.ts";
-import { isOpen } from "../game/hints.ts";
+import { isOpen, SONG_GAP } from "../game/hints.ts";
 import { bindInput } from "../game/input.ts";
 import type { Frame } from "../game/run.ts";
 import { bossTurnStages } from "../sim/boss.ts";
@@ -37,6 +37,9 @@ function connect(root: HTMLElement) {
   const foeName = find("foe-name");
   const goalRow = find("wanted"), medals = [...find("medals").children] as HTMLElement[];
   const hints = [...find("hints").children] as HTMLElement[];
+  const beats = [...root.querySelectorAll<HTMLElement>(".song-beats i")];
+  const shells = [...root.querySelectorAll<HTMLElement>(".shells > span")];
+  let beat = 0, lastNote = -Infinity;
   const last = { hearts: 3, money: -1, way: -1, air: -1, boss: -1, hint: "", shooting: false, fight: "", spent: false, goals: 0, tired: false, now: false, call: false };
 
   const cheer = (words: string, thing = "") => {
@@ -133,6 +136,14 @@ function connect(root: HTMLElement) {
         chain.innerHTML = `<b>${event.chain}</b><span>${CHEERS[Math.min(event.chain, CHEERS.length) - 1]}</span>`;
         chain.style.setProperty("--n", String(Math.min(6, event.chain)));
         replay(chain, "on");
+      } else if (event.type === "song" && event.what === "sing") {
+        if (swim.time - lastNote >= SONG_GAP) beat = 0;
+        lastNote = swim.time;
+        const slot = beats[beat++ % beats.length];
+        slot.dataset.tone = String(event.tone);
+        replay(slot, "beat-lit");
+        const shell = shells[event.tone];
+        if (shell) replay(shell, "beat-lit");
       } else if (event.type === "song" && event.what === "open") cheer("The clam opens");
       else if (event.type === "clever") cheer(event.trick === "bait" ? "Crash!" : "Smart trick", "goal-clever");
       else if (event.type === "puzzle" && event.what === "right") cheer("Yes");
@@ -179,7 +190,7 @@ export function Play({ game, setup, goals, progress, frozen }: { game: Game; set
       <span className="let-go"><Sign name="hand" /></span>
       <strong className="chain" data-hud="chain" />
       <PuzzleView />
-      <div className="hints" data-hud="hints">{HINTS.map((id) => <HintPicture key={id} id={id} />)}</div>
+      <div className="hints" data-hud="hints">{HINTS.map((id) => <HintPicture key={id} id={id} shells={setup.shells ?? 2} />)}</div>
     </section>
   );
 }

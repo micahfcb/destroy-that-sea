@@ -10,7 +10,10 @@ export const HINTS: readonly HintId[] = ["steer", "shoot", "pop", "dive", "chain
 const Hand = <span className="hint-hand"><Sign name="hand" /></span>;
 const Path = ({ d, className = "" }: { d: string; className?: string }) => <svg className={`hint-path ${className}`} viewBox="0 0 160 90" aria-hidden="true"><path d={d} /></svg>;
 const Caught = ({ className }: { className: string }) => <span className={`caught ${className}`}><Thing name="fish-clown" /><Thing name="bubble" /></span>;
-const Shells = <span className="shells">{[0, 1, 2].map((i) => <span key={i}><Thing name={`shell-tone${i}`} /></span>)}</span>;
+const Shells = ({ count }: { count: number }) => <>
+  <span className="shells">{Array.from({ length: count }, (_, i) => <span key={i} data-tone={i}><Thing name={`shell-tone${i}`} /></span>)}</span>
+  <span className="song-beats">{Array.from({ length: Math.max(3, count) }, (_, i) => <i key={i} />)}</span>
+</>;
 
 const Everywhere = <><Path d="M22 45h116M34 34 22 45l12 11M126 34l12 11-12 11M80 8v74M69 19 80 8l11 11M69 71l11 11 11-11" />{Hand}</>;
 const Tap = <><i className="tap-ring" />{Hand}</>;
@@ -26,8 +29,8 @@ const PICTURES: Record<HintId, [words: string, picture: ReactNode]> = {
   dive: ["Dive", <><Path d="M80 6v74M66 66l14 14 14-14" />{Hand}</>],
   chain: ["One pop gets both", <><Path d="M46 45h68" className="link" /><Caught className="first" /><Caught className="second" />{Hand}</>],
   fork: ["Pick a side", <><Path d="M70 86C68 52 44 48 34 24M24 36l10-12 14 7" className="fork-left" /><Path d="M90 86c2-34 26-38 36-62M112 31l14-7 10 12" className="fork-right" /><Thing name="coin" className="few" /><span className="more"><Thing name="coin" /><Thing name="coin" /><Thing name="coin" /></span></>],
-  listen: ["Listen", Shells],
-  song: ["Same order", <>{Shells}{Hand}</>],
+  listen: ["Listen", null],
+  song: ["Copy me", Hand],
   dodge: ["Dodge!", Everywhere],
   now: ["Shoot!", Tap],
   hide: ["Hide from the shark", <><Thing name="shark-blue" className="hint-left" /><Path d="M96 78c-8-24 0-48 14-54 18-2 28 26 24 54z" className="hint-solid" /></>],
@@ -50,6 +53,6 @@ const PICTURES: Record<HintId, [words: string, picture: ReactNode]> = {
   rocket: ["Shoot the blue rockets", <><Path d="M92 28c-16 0-28 7-36 17 8 10 20 17 36 17l-7-17zM98 38l14-8M98 52l14 8" className="hint-solid hint-cold" /><i className="tap-ring" /></>],
 };
 
-export const HintPicture = ({ id }: { id: HintId }) => (
-  <div className={`hint hint-${id}`}><span className="hint-art">{PICTURES[id][1]}</span><b>{PICTURES[id][0]}</b></div>
+export const HintPicture = ({ id, shells }: { id: HintId; shells: number }) => (
+  <div className={`hint hint-${id}`}><span className="hint-art">{id === "listen" ? <Shells count={shells} /> : PICTURES[id][1]}</span><b>{PICTURES[id][0]}</b></div>
 );

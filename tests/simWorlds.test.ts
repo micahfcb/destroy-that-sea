@@ -191,6 +191,7 @@ test("eel: leaving the glowing lane is enough, and rocks from the crack above it
   assert.equal(sea.me.hearts, 3);
   until(sea, () => boss.data[8] >= 0, 3);
   const crack = boss.parts[1 + boss.data[8]];
+  assert.deepEqual(boss.parts.filter((part) => part.state === "open"), [crack]);
   at(sea, boss.x + crack.x, boss.y + crack.y);
   stepSwim(sea, { ...REST, shoot: true }, STEP);
   until(sea, () => boss.act === "stunned", 3);
@@ -199,6 +200,19 @@ test("eel: leaving the glowing lane is enough, and rocks from the crack above it
   const slow = duel("eel", "follow");
   until(slow, () => slow.boss!.act === "weave", 4);
   assert.equal(slow.me.hearts, 2, "who stays in the lane is hit");
+});
+
+test("eel: an inactive crack stays shut and the cue goes dark before the eel moves", () => {
+  const sea = duel("eel", "weave");
+  const boss = sea.boss!;
+  until(sea, () => boss.data[8] >= 0, 1);
+  const inactive = boss.parts.find((part) => part.name.startsWith("crack") && part.state === "shut")!;
+  at(sea, boss.x + inactive.x, boss.y + inactive.y);
+  stepSwim(sea, { ...REST, shoot: true }, STEP);
+  until(sea, () => boss.data[8] < 0, 3);
+  assert.equal(boss.act, "weave");
+  assert.ok(boss.actT > 2 && boss.actT < 2.8);
+  assert.ok(boss.parts.slice(1).every((part) => part.state === "shut"));
 });
 
 test("eel: every second time the sparks are a net: a window for who stays calm, and a wall for who always moves", () => {

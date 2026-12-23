@@ -26,7 +26,8 @@ const READ_FORK = 2.5;
 /** A shorter ridge is a lone rock, with nothing to choose. */
 const LONG_RIDGE = 5;
 /** The song goes on this long after the last shell that sang. */
-const STILL_SINGING = 1.3;
+export const SONG_GAP = 1.3;
+const COPY_TIME = 1.5;
 /** Acts of the bosses in which only moving helps. Acts in which a bubble does something as well are left out. */
 const MOVE: ReadonlySet<string> = new Set([
   "puffUp", "spikes", "curl", "roll", "bellow", "icicles", "inkUp", "ink", "glowUp", "sparks",
@@ -74,8 +75,8 @@ export function createHints(seen: readonly string[]) {
   const trick = (id: TrickHint) => ({ phase, boss }: Swim) => phase === "boss" && !!boss && TRICKS[boss.act] === id && (!hit || (boss.missed ?? 0) >= DRY);
   const matters: Record<HintId, (swim: Swim) => boolean> = {
     steer: (swim) => swim.phase === "swim" || (swim.phase === "start" && swim.phaseT > 0.9),
-    listen: () => !done.has("song") && sangAgo < STILL_SINGING,
-    song: () => answering && sangAgo >= STILL_SINGING,
+    listen: (swim) => swim.phase === "swim" && answering && sangAgo < SONG_GAP,
+    song: (swim) => swim.phase === "swim" && answering && sangAgo >= SONG_GAP && sangAgo < SONG_GAP + COPY_TIME,
     chain: (swim) => done.has("pop") && linked(swim),
     pop: (swim) => swim.things.some((thing) => thing.mood === "trapped" && ahead(swim, thing, 0, 45)),
     fork: (swim) => swim.things.some((thing) => thing.skin === "ridge" && thing.hz > LONG_RIDGE && ahead(swim, thing, 15, 75)),
@@ -124,8 +125,11 @@ export function createHints(seen: readonly string[]) {
       calm += dt;
       if (now === "fork" && shown > READ_FORK) done.add("fork");
       if (now && shown > READ_NEW && TOLD_ONCE.has(now)) done.add(now);
-      // These two cannot wait for the picture that shows.
-      const sooner: HintId | null = now !== "now" && matters.now(swim) ? "now" : now === "steer" && !done.has("shoot") && matters.shoot(swim) ? "shoot" : null;
+      // A song starts and hands over on its own clock.
+      const song = !done.has("song") && (matters.listen(swim) ? "listen" : matters.song(swim) ? "song" : null);
+      const sooner: HintId | null = now !== "now" && matters.now(swim) ? "now"
+        : song && song !== now ? song
+        : now === "steer" && !done.has("shoot") && matters.shoot(swim) ? "shoot" : null;
       if (sooner) {
         if (now === "dodge") dodged = true;
         now = sooner;

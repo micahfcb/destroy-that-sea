@@ -125,12 +125,14 @@ test("octopus: a bubble holds a rising arm and its blow does not come, an arm th
   const sea = duel("octopus", "armUp");
   const boss = sea.boss!;
   const arm = boss.parts[boss.data[4] + 1];
+  const left = boss.left;
   run(sea, 0.9);
   at(sea, boss.x + arm.x, boss.y + arm.y);
   stepSwim(sea, { ...REST, shoot: true }, STEP);
   until(sea, () => boss.act !== "armUp", 1.2);
   assert.equal(boss.act, "armTrapped");
   assert.equal(arm.state, "trapped");
+  assert.equal(boss.left, left, "holding an arm does not hurt the head");
   const free = duel("octopus", "armUp");
   until(free, () => free.boss!.act !== "armSwing" && free.boss!.act !== "armUp", 5);
   assert.equal(free.me.hearts, 2);

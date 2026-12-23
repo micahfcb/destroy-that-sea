@@ -3,6 +3,7 @@ import { availableParallelism } from "node:os";
 import { Worker } from "node:worker_threads";
 import { STEP, type CityId, type Progress, type SwimSetup, type Upgrades } from "../src/contract.ts";
 import { freshProgress, helpFor, ROUTE } from "../src/game/progress.ts";
+import { bossCheckpoint } from "../src/sim/boss.ts";
 import { createSwim, pilot, stepSwim, type Skill } from "../src/sim/index.ts";
 import { isLazy } from "../src/sim/pilot/lazy.ts";
 import type { Sea } from "../src/sim/state.ts";
@@ -56,13 +57,15 @@ export function play(setup: SwimSetup, skill: Skill): Ended {
 /** How often a person goes back to the boss in the numbers. For who does not think, only the first try counts. */
 export const TRIES = 3;
 
-/** One swim, and after a loss at the boss more tries from the stage that was reached. */
+/** One swim, and after a loss at the boss more tries from the turn that was reached. */
 export function playOn(setup: SwimSetup, skill: Skill): Result {
   const most = skill === "none" || isLazy(skill) ? 1 : TRIES;
   let { result, swim } = play(setup, skill);
   const all = result;
-  while (!result.won && swim.boss && all.tries < most) {
-    ({ result, swim } = play({ ...setup, atBoss: swim.boss.stage, help: Math.min(setup.help, helpFor(all.tries, 0)) }, skill));
+  let checkpoint = bossCheckpoint(swim);
+  while (!result.won && checkpoint && all.tries < most) {
+    ({ result, swim } = play({ ...setup, atBoss: checkpoint.turn, help: Math.min(setup.help, helpFor(all.tries, 0)) }, skill));
+    checkpoint = bossCheckpoint(swim);
     all.tries += 1;
     all.won = result.won;
     all.by = result.by;
@@ -86,6 +89,6 @@ export async function spread<J, R>(script: string, jobs: readonly J[]): Promise<
       });
     }
   };
-  await Promise.all(Array.from({ length: Math.max(1, availableParallelism() - 2) }, line));
+  await Promise.all(Array.from({ length: Math.min(4, Math.max(1, availableParallelism() - 2)) }, line));
   return out;
 }

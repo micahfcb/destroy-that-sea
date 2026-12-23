@@ -57,9 +57,10 @@ const actsOf = (sea: Sea, fight: Fight): readonly Act[] =>
 
 /** Signs and open parts last longer with quiet help. After missed chances the boss waits longer too. */
 function longOf(sea: Sea, boss: Boss, act: Act): number {
-  if (act.tell) return act.long * (1 + HELP.signs * gentle(sea.setup));
-  if (act.open) return act.long * (1 + HELP.opens * gentle(sea.setup)) * (boss.missed! >= CALLS_FROM ? WAITS : 1);
-  return act.long;
+  const help = gentle(sea.setup), extra = (act.helpLong ?? 0) * help;
+  if (act.tell) return act.long * (1 + HELP.signs * help) + extra;
+  if (act.open) return act.long * (1 + HELP.opens * help) * (boss.missed! >= CALLS_FROM ? WAITS : 1) + extra;
+  return act.long + extra;
 }
 
 function begin(sea: Sea, fight: Fight, boss: Boss, act: Act): void {
@@ -108,12 +109,12 @@ export function interrupt(boss: Boss, sea: Sea, acts: readonly Act[]): void {
 }
 
 /** Counts a good hit. Bubbles get here by themselves, rocks and rockets are reported by the boss file. */
-export function strike(boss: Boss, sea: Sea, part: string, x: number, y: number, z: number): void {
+export function strike(boss: Boss, sea: Sea, part: string, x: number, y: number, z: number, damage = true): void {
   const fight = sea.fight!;
   boss.hurtT = 0;
   boss.missed = 0;
   fight.used = true;
-  if (fight.mode === "stage") fight.need -= 1;
+  if (damage && fight.mode === "stage") fight.need -= 1;
   emit(sea, { type: "bossHurt", boss: boss.id, part, x, y, z });
 }
 

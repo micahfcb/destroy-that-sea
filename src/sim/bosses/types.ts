@@ -6,6 +6,8 @@ export type Act = {
   name: string;
   /** Seconds. */
   long: number;
+  /** Extra seconds with full quiet help. */
+  helpLong?: number;
   /** Only a warning for the next act. */
   tell?: boolean;
   /** It can hurt. The act before it must be a tell of at least 1.5 s. The tests check this. */

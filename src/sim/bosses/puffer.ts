@@ -13,6 +13,7 @@ import { endAct } from "../boss.ts";
 import { throwAt } from "../bubbles.ts";
 import { clamp, ease } from "../maths.ts";
 import { push } from "../motion.ts";
+import { gentle } from "../rules.ts";
 import type { Sea } from "../state.ts";
 import { hold } from "./moves.ts";
 import type { Act, BossRules } from "./types.ts";
@@ -29,6 +30,9 @@ const REACH = 2.4;
 /** After this many good hits in one breath it closes its mouth, so every stage has at least two rounds. */
 const GULPS = 3;
 const ROLL_SPEED = 13;
+const ROLL_HELP = 3.4;
+const MOUTH_LANE = [0, 3.1, 5.8];
+const MOUTH_SWAY = [0.18, 0.48, 0.64];
 
 const idle = (long: number): Act => ({ name: "idle", long });
 const puffUp: Act = { name: "puffUp", long: 1.5, tell: true };
@@ -37,18 +41,18 @@ const spikes: Act = { name: "spikes", long: 1.7, attack: true };
 const quick: Act = { ...spikes, long: 0.6 };
 const inhale = (long: number): Act[] => [{ name: "gulp", long: 0.8, tell: true }, { name: "inhale", long, open: true }];
 /** It rolls right at the swimmer. */
-const roll: Act[] = [{ name: "curl", long: 1.6, tell: true }, { name: "roll", long: 2.1, attack: true }, { name: "back", long: 1.5 }];
+const roll: Act[] = [{ name: "curl", long: 1.6, tell: true }, { name: "roll", long: 2.1, attack: true, helpLong: 0.7 }, { name: "back", long: 1.5 }];
 
 const stages: Act[][] = [
-  [idle(0.5), puffUp, spikes, ...inhale(4.5)],
+  [idle(0.5), puffUp, spikes, ...inhale(4.7)],
   // Two throws in a row, and it swims from side to side while it breathes in.
-  [idle(0.4), puffUp, quick, puffUp, spikes, ...inhale(4.2)],
-  [idle(0.3), ...roll, puffUp, spikes, ...inhale(4)],
+  [idle(0.4), puffUp, quick, puffUp, spikes, ...inhale(4.4)],
+  [idle(0.3), ...roll, puffUp, spikes, ...inhale(4.2)],
 ];
 const other: Act[][] = [
   stages[0],
-  [idle(0.4), puffUp, spikes, ...inhale(4.2)],
-  [idle(0.3), puffUp, quick, ...roll, ...inhale(4)],
+  [idle(0.4), puffUp, spikes, ...inhale(4.4)],
+  [idle(0.3), puffUp, quick, ...roll, ...inhale(4.2)],
 ];
 
 /** Where the spikes go, as offsets from the swimmer's place at the throw. Each leaves room within one short move. */
@@ -118,19 +122,21 @@ export const puffer: BossRules = {
       { name: "body", x: 0, y: 0, z: 0, r: SMALL, state: "shut", left: 1 },
       { name: "mouth", x: 0, y: 0, z: -SMALL, r: MOUTH, state: "shut", left: 1 },
     ],
-    // 4 counts the throws, 5 the hits in this breath.
-    data: [0, 0, 0, 0, 0, 0, 0],
+    // 4 counts the throws, 5 the hits in this breath, 7 chooses the mouth's side.
+    data: [0, 0, 0, 0, 0, 0, 0, 1],
   }),
 
   enter(boss, sea, act) {
     const { me } = sea;
     if (act === "spikes") throwSpikes(boss, sea);
+    if (act === "gulp") boss.data[7] = me.x > 0 ? -1 : 1;
     if (act === "inhale") boss.data[5] = 0;
     if (act === "roll") {
-      const time = (boss.z - me.z) / ROLL_SPEED;
+      const speed = ROLL_SPEED - ROLL_HELP * gentle(sea.setup);
+      const time = (boss.z - me.z) / speed;
       boss.vx = (me.x - boss.x) / time;
       boss.vy = (me.y - boss.y) / time;
-      boss.vz = me.speed - ROLL_SPEED;
+      boss.vz = me.speed - speed;
     }
     // It is behind the camera now and comes back from far ahead.
     if (act === "back") {
@@ -157,9 +163,9 @@ export const puffer: BossRules = {
     } else if (act === "gulp" || act === "inhale") {
       mouth = act === "gulp" ? 0.35 : 1;
       puff = act === "gulp" ? 0 : 0.25;
-      const wide = [0.9, 2.4, 3.2][stage];
       const turn = act === "inhale" ? t * [0.8, 1, 1.15][stage] : 0;
-      hold(boss, sea, wide * Math.sin(turn), -4.8 + 0.8 * Math.sin(turn * 1.7), AHEAD, 1.8, dt);
+      const x = MOUTH_LANE[stage] * data[7] + MOUTH_SWAY[stage] * Math.sin(turn);
+      hold(boss, sea, x, -4.8 + 0.8 * Math.sin(turn * 1.7), AHEAD, 1.8, dt);
       if (act === "inhale") suck(boss, sea, dt);
     } else if (act === "curl") {
       puff = spikes = 1;

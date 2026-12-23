@@ -7,6 +7,7 @@ import { isMainThread, parentPort, workerData } from "node:worker_threads";
 import type { CityId, Progress, Upgrades } from "../src/contract.ts";
 import { afterLoss, afterWin, canOpen, freshProgress, nextCity, openCity, ROUTE, setupFor } from "../src/game/progress.ts";
 import { buy, canBuy, ITEMS, priceOf } from "../src/game/shop.ts";
+import { bossCheckpoint } from "../src/sim/boss.ts";
 import type { Skill } from "../src/sim/index.ts";
 import { play, spread } from "./play.ts";
 
@@ -30,9 +31,10 @@ function journey({ skill, player, last }: Job): Leg[] {
   let atBoss: number | undefined, fights = 0;
   const swim = (city: CityId): { won: boolean; time: number } => {
     if (atBoss === undefined) [seed, fights] = [seed + 1, 0];
-    // The sea stays the same, but a scripted player with the same seed would make the same mistake for ever.
-    const { result, swim: end } = play({ ...setupFor(p, city, seed + 1e6 * fights++), atBoss }, skill);
-    atBoss = result.won ? undefined : end.boss?.stage;
+    // Keep the same sea and bosses, but vary a scripted player's choices on retries.
+    const setup = setupFor(p, city, seed);
+    const { result, swim: end } = play({ ...setup, seed: seed + 1e6 * fights++, atBoss }, skill);
+    atBoss = result.won ? undefined : bossCheckpoint(end)?.turn;
     p = result.won ? afterWin(p, city, end.money, end.goals, end.songScore, end.puzzleScore)
       : afterLoss(p, end.money, city, end.goals, end.songScore, end.puzzleScore);
     return { won: result.won, time: result.time };

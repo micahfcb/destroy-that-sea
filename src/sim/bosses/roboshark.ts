@@ -14,7 +14,7 @@ import { sparksFrom } from "../animals/species.ts";
 import { endAct, interrupt } from "../boss.ts";
 import { throwAt } from "../bubbles.ts";
 import { clamp, ease } from "../maths.ts";
-import { BODY, BUBBLE } from "../rules.ts";
+import { BODY, BUBBLE, gentle } from "../rules.ts";
 import type { Sea } from "../state.ts";
 import { hold, turnTo } from "./moves.ts";
 import type { Act, BossRules } from "./types.ts";
@@ -22,8 +22,11 @@ import type { Act, BossRules } from "./types.ts";
 const AHEAD = 24;
 const SIZE = 1.6;
 export const GAP = 1.65;
-/** Seconds that a rocket flies. Long, so that there is time to turn to it. */
-const FLIGHT = 1.95;
+const BOMB_FLIGHT = 1.95;
+const ROCKET_FLIGHT = 2.4;
+const ROCKET_HELP = 0.55;
+const CORE_LANE = [0, 3, 5];
+const CORE_SWAY = [0.28, 0.56, 0.76];
 const EVERY = 0.75;
 const NEEDS = [2, 2, 2];
 const MOST_HITS = 4;
@@ -31,7 +34,7 @@ const MOST_HITS = 4;
 const ROWS = ["rbr", "rrbr", "brrbr"];
 
 const lockOn: Act = { name: "lockOn", long: 1.5, tell: true };
-const fire = (stage: number): Act => ({ name: "rocketFire", long: ROWS[stage].length * EVERY + 1.5, attack: true, chance: true });
+const fire = (stage: number): Act => ({ name: "rocketFire", long: ROWS[stage].length * EVERY + 1.95, attack: true, chance: true });
 const beams: Act[] = [{ name: "scanUp", long: 2.1, tell: true }, { name: "beams", long: 0.8, attack: true }];
 const idle: Act = { name: "idle", long: 0.4 };
 const open: Act[] = [{ name: "overload", long: 3.4, open: true }, { name: "back", long: 0.8 }];
@@ -54,7 +57,8 @@ function launch(boss: Boss, sea: Sea, i: number): void {
   const side = (i + boss.data[5]) % 2 ? 1 : -1;
   // A rocket flies past close by, a bomb comes right at the swimmer.
   const x = demo ? (me.x > 0 ? me.x - 4 : me.x + 4) : kind === "b" ? me.x : clamp(me.x + side * 2, -8, 8);
-  throwAt(sea, kind === "b" ? "bomb" : "rocket", boss.x + side * 1.8, boss.y + 0.4, boss.z - 1, 0.6, x, me.y, FLIGHT);
+  const flight = kind === "b" ? BOMB_FLIGHT : ROCKET_FLIGHT + ROCKET_HELP * gentle(sea.setup);
+  throwAt(sea, kind === "b" ? "bomb" : "rocket", boss.x + side * 1.8, boss.y + 0.4, boss.z - 1, 0.6, x, me.y, flight);
 }
 
 /** Rockets in a bubble look for the shark by themselves. */
@@ -73,7 +77,7 @@ export const roboshark: BossRules = {
   demo: [{ name: "arrive", long: 2.4 }, lockOn, { name: "rocketFire", long: 3, attack: true }, { name: "overload", long: 1.6 }, { name: "back", long: 0.8 }],
   stages, other,
   again: [{ name: "overload", long: 2.4, open: true }],
-  hits: [4, 5, 6],
+  hits: [3, 4, 5],
   leave: [{ name: "leave", long: 3.4 }],
 
   create: (sea) => ({
@@ -84,8 +88,8 @@ export const roboshark: BossRules = {
       { name: "hull", x: 0, y: 0, z: 0, r: SIZE, state: "shut", left: 1 },
       { name: "core", x: 0, y: 0, z: -0.6, r: 1.4, state: "shut", left: 1 },
     ],
-    // 5 counts the rows, 6 the rockets of this row, 7 the rockets that came back, 8 the hits at the core.
-    data: [0, 0, 0, 0, 0, 0, 0, 0, 0],
+    // 5 counts the rows, 6 the rockets of this row, 7 the rockets that came back, 8 the hits at the core, 9 the core's side.
+    data: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
   }),
 
   enter(boss, sea, act) {
@@ -97,6 +101,7 @@ export const roboshark: BossRules = {
     // The gap is never where the swimmer is, and never farther away than one quick move.
     if (act === "scanUp") data[2] = clamp(me.x + (me.x > 0 ? -1 : 1) * (3 + (sea.fight!.need % 3)), -6, 6);
     if (act === "overload") {
+      data[9] = me.x > 0 ? -1 : 1;
       data[8] = 0;
       // Nothing it threw may still hit while the core is open.
       for (const b of sea.bubbles) if (b.foe) b.age = Infinity;
@@ -111,8 +116,8 @@ export const roboshark: BossRules = {
     if (act === "arrive") hold(boss, sea, 0, -4.8, AHEAD, 1.8, dt);
     else if (act === "overload" || act === "dizzy") {
       core = act === "overload" ? 1 : 0.4;
-      const wide = [1.4, 2.8, 3.8][boss.stage];
-      hold(boss, sea, wide * Math.sin(t * 1.5), -4.8 + 0.6 * Math.sin(t * 2.3), AHEAD - 6, 1.8, dt);
+      const x = CORE_LANE[boss.stage] * data[9] + CORE_SWAY[boss.stage] * Math.sin(t * 1.5);
+      hold(boss, sea, x, -4.8 + 0.6 * Math.sin(t * 2.3), AHEAD - 6, 1.8, dt);
       yaw = 0.5 * Math.sign(Math.sin(t * 11)) * 0.5;
     } else if (act === "leave") {
       // One fin still works, so it leaves in a spiral.

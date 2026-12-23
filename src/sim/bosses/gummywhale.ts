@@ -16,7 +16,7 @@ import type { Boss } from "../../contract.ts";
 import { throwAt } from "../bubbles.ts";
 import { clamp, ease, smooth } from "../maths.ts";
 import { push } from "../motion.ts";
-import { gentle, HELP } from "../rules.ts";
+import { gentle } from "../rules.ts";
 import type { Sea } from "../state.ts";
 import { hold, turnTo } from "./moves.ts";
 import type { Act, BossRules } from "./types.ts";
@@ -27,7 +27,11 @@ const BODY_SIZE = 3.4;
 const HEART = 1.5;
 /** One beat of the heart: shut, then open for OPEN seconds. Quicker in later stages. */
 const BEAT = [2.5, 2.35, 2.2];
-const OPEN = 1.35;
+const OPEN = 1.7;
+const HEART_HELP = 0.35;
+const HEART_LANE = [0, 4.8, 6.4];
+const HEART_DEPTH = [-4.8, -5.4, -6.3];
+const HEART_SWAY = [0.224, 0.728, 1.008];
 export const SPACE = 1.75;
 const FLIGHT = 1.75;
 const INSIDE = new Set(["heart", "juiceUp", "juice", "pressUp", "belly"]);
@@ -65,13 +69,13 @@ function spit(boss: Boss, sea: Sea): void {
   }
   for (const [dx, dy] of spots) {
     const x = me.x + dx, y = me.y + dy;
-    if (Math.abs(x) < 9 && y > -11 && y < 0.5) throwAt(sea, "juice", boss.x, boss.y, boss.z - 2, 0.5, x, y, FLIGHT);
+    if (Math.abs(x) < 9 && y > -11 && y < 0.5) throwAt(sea, "juice", boss.x, boss.y, boss.z - 2, 0.5, x, y, FLIGHT + 0.5 * gentle(sea.setup));
   }
 }
 
 /** The glow of the heart in its beat. It swells a little before it opens. */
 function glow(boss: Boss, help: number): number {
-  const beat = BEAT[boss.stage], t = boss.actT % beat, from = beat - OPEN * (1 + HELP.opens * 0.7 * help) - 0.25;
+  const beat = BEAT[boss.stage], t = boss.actT % beat, from = beat - OPEN * (1 + HEART_HELP * help) - 0.25;
   return 0.4 * smooth(from - 0.35, from, t) + 0.6 * smooth(from, from + 0.1, t) - smooth(beat - 0.3, beat - 0.15, t);
 }
 
@@ -80,7 +84,7 @@ export const gummywhale: BossRules = {
   demo: [{ name: "arrive", long: 2.6 }, ...swallow, heart(0, 1), burp],
   stages, other,
   again: [heart(2, 1)],
-  hits: [4, 4, 5],
+  hits: [3, 3, 4],
   leave: [{ name: "leave", long: 3.4 }],
 
   create: (sea) => ({
@@ -91,13 +95,14 @@ export const gummywhale: BossRules = {
       { name: "body", x: 0, y: 0, z: 0, r: BODY_SIZE, state: "shut", left: 1 },
       { name: "heart", x: 0, y: 0, z: 0, r: HEART, state: "shut", left: 1 },
     ],
-    // 5 counts the throws, 6 is the time from which juice can come back again, 7 the time when the heart shut.
-    data: [0, 0, 0, -5, 0, 0, 0, 0],
+    // 5 counts throws, 6 is when juice can come back, 7 when the heart shut, 8 where the heart opens.
+    data: [0, 0, 0, -5, 0, 0, 0, 0, 1],
   }),
 
   enter(boss, sea, act) {
     const { data } = boss, { me } = sea;
     if (act === "squirt" || act === "juice") spit(boss, sea);
+    if (act === "heart") data[8] = me.x > 0 ? -1 : 1;
     if (act === "pressUp") data[3] = clamp(me.y + (me.y > -5 ? -3.4 : 3.4), -8.2, -2.2);
   },
 
@@ -107,8 +112,8 @@ export const gummywhale: BossRules = {
     let mouth = 0, light = 0, walls = 0, yaw = 0, pitch = 0;
     const inside = within ? 1 : act === "swallow" ? smooth(0.5, 1.2, t) : act === "burp" ? 1 - smooth(0.2, 0.8, t) : 0;
     if (within) {
-      const wide = [0.8, 2.6, 3.6][stage];
-      hold(boss, sea, wide * Math.sin(sea.time * 1.1), -4.8 + 0.9 * Math.sin(sea.time * 1.7), HEART_AHEAD, 1.8, dt);
+      const lane = act === "heart" ? HEART_LANE[stage] * data[8] : 0;
+      hold(boss, sea, lane + HEART_SWAY[stage] * Math.sin(sea.time * 1.1), HEART_DEPTH[stage] + 0.9 * Math.sin(sea.time * 1.7), HEART_AHEAD, 1.8, dt);
     } else if (act === "swallow") {
       mouth = 1;
       hold(boss, sea, me.x * 0.4, -5, HEART_AHEAD, 2.6, dt);
@@ -153,9 +158,9 @@ export const gummywhale: BossRules = {
       return "hit";
     }
     // Bubbles that come a moment too late do no harm. Others make it squirt, at most once in a while.
-    if (fight.mode === "stage" && act === "heart" && sea.time > data[6] && sea.time - data[7] > 0.35) {
-      data[6] = sea.time + 1.2;
-      throwAt(sea, "juice", boss.x, boss.y, boss.z - 1, 0.5, sea.me.x, sea.me.y, FLIGHT);
+    if (fight.mode === "stage" && act === "heart" && sea.time > data[6] && sea.time - data[7] > 0.55) {
+      data[6] = sea.time + 1.5;
+      throwAt(sea, "juice", boss.x, boss.y, boss.z - 1, 0.5, sea.me.x, sea.me.y, FLIGHT + 0.5 * gentle(sea.setup));
     }
     return "bounce";
   },

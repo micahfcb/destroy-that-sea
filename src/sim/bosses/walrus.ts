@@ -16,6 +16,7 @@ import { touches } from "../bodies.ts";
 import { endAct, interrupt } from "../boss.ts";
 import { throwAt } from "../bubbles.ts";
 import { clamp, ease } from "../maths.ts";
+import { gentle } from "../rules.ts";
 import type { Critter, Mover, Sea } from "../state.ts";
 import { send } from "../things.ts";
 import { hold, turnTo } from "./moves.ts";
@@ -31,12 +32,14 @@ const BERG_AT = 16.5;
 /** After this many good hits it is on its feet again, so each stage needs its trick at least twice. */
 const MOST_HITS = 4;
 const FLIGHT = 1.6;
+const BELLY_LANE = [0, 4.7, 6.8];
+const BELLY_SWAY = [0.3, 0.6, 0.8];
 /** Seconds in which a charge still turns with the swimmer, for each stage. */
 const TURNS = [0.1, 0.3, 0.4];
 
 const chargeUp: Act = { name: "chargeUp", long: CHARGE_UP, tell: true };
 const charge: Act = { name: "charge", long: 1.35, attack: true, chance: true };
-const back: Act = { name: "back", long: 1.3 };
+const back: Act = { name: "back", long: 0.95 };
 const crash: Act[] = [{ name: "iceCrash", long: 0.7 }, { name: "armorBreak", long: 0.6 }, { name: "tired", long: 3.4, open: true }];
 const icicles: Act[] = [{ name: "bellow", long: 1.5, tell: true }, { name: "icicles", long: 1.5, attack: true }];
 
@@ -106,10 +109,11 @@ function throwIce(boss: Boss, sea: Sea): void {
   const turn = boss.stage === 2 ? (throws % 2 ? 0.7 : -0.7) : throws % 2 ? 0 : Math.PI / 2;
   const cos = Math.cos(turn), sin = Math.sin(turn);
   const long = boss.stage === 2 ? 2 : 1;
+  const flight = FLIGHT + 0.8 * gentle(sea.setup);
   for (let i = -long; i <= long; i++) {
     for (const wide of [-0.55, 0.55]) {
       const x = me.x + cos * i * 2.2 - sin * wide, y = me.y + sin * i * 2.2 + cos * wide;
-      if (Math.abs(x) < 9 && y > -11 && y < 0.6) throwAt(sea, "icicle", x * 0.6 + boss.x * 0.4, 1, boss.z - 2, 0.42, x, y, FLIGHT);
+      if (Math.abs(x) < 9 && y > -11 && y < 0.6) throwAt(sea, "icicle", x * 0.6 + boss.x * 0.4, 1, boss.z - 2, 0.42, x, y, flight);
     }
   }
 }
@@ -123,7 +127,7 @@ export const walrus: BossRules = {
   demo: [{ name: "arrive", long: 2.4 }, chargeUp, { ...charge, long: 1.2 }, back],
   stages, other,
   again: [{ name: "tired", long: 2.4, open: true }],
-  hits: [4, 5, 6],
+  hits: [4, 5, 5],
   leave: [{ name: "leave", long: 3.4 }],
 
   create: (sea) => ({
@@ -179,7 +183,8 @@ export const walrus: BossRules = {
       hold(boss, sea, sideOf(boss) * 5.4, clamp(me.y, -7.5, -2.5), AHEAD, 3, dt);
     } else if (act === "charge") {
       pose = 1;
-      if (t < TURNS[boss.stage] && sea.fight?.mode === "stage") aim(boss, sea);
+      const keepsTurning = TURNS[boss.stage] * (1 - 0.65 * gentle(sea.setup));
+      if (t < keepsTurning && sea.fight?.mode === "stage") aim(boss, sea);
       yaw = Math.atan2(boss.vx!, me.speed - boss.vz!);
       const berg = hitIce(boss, sea);
       if (berg) {
@@ -200,9 +205,9 @@ export const walrus: BossRules = {
     } else if (act === "tired" || act === "dizzy") {
       armor = 0;
       belly = 1;
-      // It drifts slowly to the other side, so the aim must follow.
-      const wide = [1.5, 3, 4][boss.stage];
-      hold(boss, sea, wide * Math.sin(t * 1.3), -4.8 + 0.7 * Math.sin(t * 2), AHEAD - 5, 1.6, dt);
+      // The swimmer must turn from the iceberg to line up with the exposed belly.
+      const x = BELLY_LANE[boss.stage] * sideOf(boss) + BELLY_SWAY[boss.stage] * Math.sin(t * 1.3);
+      hold(boss, sea, x, -4.8 + 0.7 * Math.sin(t * 2), AHEAD - 5, 1.6, dt);
       yaw = Math.sin(t * 2) * 0.3;
     } else if (act === "leave") {
       // It slides away on its belly, spinning like a coin.

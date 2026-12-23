@@ -13,10 +13,10 @@
  * Thrown things have the skin "ink".
  */
 import type { Boss, BossPart } from "../../contract.ts";
-import { interrupt } from "../boss.ts";
+import { interrupt, strike } from "../boss.ts";
 import { throwAt } from "../bubbles.ts";
 import { clamp, ease } from "../maths.ts";
-import { BODY } from "../rules.ts";
+import { BODY, gentle } from "../rules.ts";
 import type { Sea } from "../state.ts";
 import { hold, turnTo } from "./moves.ts";
 import type { Act, BossRules } from "./types.ts";
@@ -30,17 +30,19 @@ export const BAND = 1.05;
 /** Seconds in which the band follows the swimmer. */
 export const FOLLOWS = 1.3;
 /** The tip rises this far beside the place where the swimmer was, and waits there. Who wants to hold it must get in line first. */
-const ASIDE = 2.3;
-const NEEDS = [2, 3, 4];
+const ASIDE = 3.4;
+const NEEDS = [2, 2, 3];
 const FLIGHT = 1.6;
+const HEAD_LANE = [0, 3.8, 5.5];
+const HEAD_SWAY = [0.336, 0.672, 0.912];
 /** Where the numbers of the two arms begin in data. */
 const SLOTS = [4, 7];
 
-const armUp: Act = { name: "armUp", long: 2.1, tell: true, chance: true };
-const quick: Act = { ...armUp, long: 2 };
+const armUp: Act = { name: "armUp", long: 2.75, tell: true, chance: true };
+const quick: Act = { ...armUp, long: 2.65 };
 const armSwing: Act = { name: "armSwing", long: 0.9, attack: true };
 const trapped: Act = { name: "armTrapped", long: 0.45 };
-const held: Act = { name: "held", long: 3.5, open: true };
+const held: Act = { name: "held", long: 4.6, open: true };
 const back: Act = { name: "back", long: 0.8 };
 const ink: Act[] = [{ name: "inkUp", long: 1.5, tell: true }, { name: "ink", long: 1.6, attack: true }];
 const idle = (long: number): Act => ({ name: "idle", long });
@@ -117,11 +119,12 @@ function moveTips(boss: Boss, sea: Sea, dt: number): void {
 function spray(boss: Boss, sea: Sea): void {
   const { me } = sea;
   const count = boss.stage === 2 ? 8 : 5;
-  throwAt(sea, "ink", boss.x, boss.y, boss.z - 2, 0.55, me.x, me.y, FLIGHT);
+  const flight = FLIGHT + 0.5 * gentle(sea.setup);
+  throwAt(sea, "ink", boss.x, boss.y, boss.z - 2, 0.55, me.x, me.y, flight);
   for (let i = 0; i < count; i++) {
     const turn = (i / count) * Math.PI * 2 + boss.data[10], far = boss.stage === 2 && i % 2 ? 4 : 2.6;
     const x = me.x + far * Math.cos(turn), y = me.y + far * Math.sin(turn);
-    if (Math.abs(x) < 9 && y > -11 && y < 0.5) throwAt(sea, "ink", boss.x, boss.y, boss.z - 2, 0.55, x, y, FLIGHT);
+    if (Math.abs(x) < 9 && y > -11 && y < 0.5) throwAt(sea, "ink", boss.x, boss.y, boss.z - 2, 0.55, x, y, flight);
   }
 }
 
@@ -131,7 +134,7 @@ export const octopus: BossRules = {
   demo: [{ name: "arrive", long: 2.6 }, armUp, armSwing, { ...trapped, long: 0.9 }, { ...held, long: 1.8 }, back],
   stages, other,
   again: [{ ...held, long: 2.4 }],
-  hits: [5, 6, 8],
+  hits: [3, 3, 4],
   leave: [{ name: "leave", long: 3.4 }],
 
   create: (sea) => ({
@@ -142,8 +145,8 @@ export const octopus: BossRules = {
       { name: "head", x: 0, y: 0, z: 0, r: HEAD, state: "shut", left: 1 },
       ...Array.from({ length: ARMS }, (_, i): BossPart => ({ name: `arm${i}`, x: 0, y: -2, z: 0, r: TIP, state: "shut", left: 1 })),
     ],
-    // 10 counts the arms that rose. 11 and 12 say where their tips wait.
-    data: [0, NEEDS[0], 0, 0, -1, 0, 0, -1, 0, 0, 0, 0, 0],
+    // 10 counts the arms that rose. 11 and 12 say where their tips wait. 13 is the exposed head's side.
+    data: [0, NEEDS[0], 0, 0, -1, 0, 0, -1, 0, 0, 0, 0, 0, 1],
   }),
 
   enter(boss, sea, act) {
@@ -155,6 +158,7 @@ export const octopus: BossRules = {
       if (boss.stage === 2 && sea.fight?.mode === "stage") raise(boss, sea, 1, 1 - data[5]);
     }
     if (act === "armSwing") data[3] = 0;
+    if (act === "held") data[13] = sea.me.x > 0 ? -1 : 1;
     if (act === "ink") spray(boss, sea);
     if (act === "armTrapped" && sea.fight?.mode === "demo") boss.parts[1].state = "trapped";
     if (act === "back" || act === "dizzy") for (const arm of armsOf(boss)) arm.state = "shut";
@@ -167,8 +171,8 @@ export const octopus: BossRules = {
     let cloud = 0, yaw = Math.atan2(me.x - boss.x, 16) * 0.8;
     if (act === "arrive") hold(boss, sea, 0, -4.8, AHEAD, 1.8, dt);
     else if (act === "held" || act === "dizzy") {
-      const wide = [1.4, 2.8, 3.8][boss.stage];
-      hold(boss, sea, wide * Math.sin(t * 1.4), -4.8 + 0.8 * Math.sin(t * 2.1), AHEAD - 1, 1.7, dt);
+      const x = HEAD_LANE[boss.stage] * data[13] + HEAD_SWAY[boss.stage] * Math.sin(t * 1.4);
+      hold(boss, sea, x, -4.8 + 0.8 * Math.sin(t * 2.1), AHEAD - 1, 1.7, dt);
       yaw = Math.sin(t * 6) * 0.2;
     } else if (act === "leave") {
       // It squirts itself away backwards in a cloud of ink.
@@ -205,12 +209,13 @@ export const octopus: BossRules = {
         if (Math.hypot(shot.x - boss.x - arm.x, shot.y - boss.y - arm.y) > arm.r + shot.r || Math.abs(shot.z - boss.z - arm.z) > 1.2) continue;
         arm.state = "trapped";
         data[at] = -1;
-        fight.part = arm.name;
         data[0] += 1;
         if (data[0] >= NEEDS[boss.stage]) interrupt(boss, sea, [trapped, held, back]);
         // The other arm still strikes.
         else if (SLOTS.every((s) => data[s] < 0)) interrupt(boss, sea, [trapped]);
-        return "hit";
+        // Holding an arm opens the head. Only a bubble into the head chips away at the boss bar.
+        strike(boss, sea, arm.name, shot.x, shot.y, shot.z, false);
+        return "eaten";
       }
     }
     const head = boss.parts[0];

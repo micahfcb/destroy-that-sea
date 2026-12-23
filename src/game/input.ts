@@ -2,13 +2,12 @@
  * Fingers and keys become one SwimInput for each fixed step.
  *
  * Steering is relative: only the movement of a finger counts, never its place, so a finger can land
- * anywhere without a jump. `createInput` has no DOM, so tests can play every order of fingers.
+ * anywhere without a jump. `thumb.ts` says how far a movement reaches. `createInput` has no DOM, so tests can play every order of fingers.
  */
 import { STEP, type SwimInput } from "../contract.ts";
+import { createThumb, type Thumb } from "./thumb.ts";
 import { toStage, type Turn } from "./turn.ts";
 
-/** Swimmer metres for each metre that the finger covers on the picture. */
-export const GAIN = 1.3;
 /** A thumb still counts this far from the middle of the bubble button, in button radii. */
 export const BUTTON_REACH = 1.45;
 /** Metres a second while an arrow key is down, and the time to reach it. */
@@ -18,13 +17,14 @@ const KEY_RAMP = 0.12;
 const KEY_NUDGE = 0.3;
 
 export type Circle = { x: number; y: number; r: number };
-type Finger = { id: number; job: "steer" | "shoot"; x: number; y: number };
+type Finger = { id: number; job: "steer" | "shoot"; x: number; y: number; thumb: Thumb };
 type Way = "left" | "right" | "up" | "down";
 
 export type InputOptions = {
   /** The bubble button in client pixels, or null when it is not on the screen. */
   button(): Circle | null;
-  metresPerPixel(): number;
+  /** The short side of the screen in CSS pixels. */
+  shortSide(): number;
   turn(): Turn;
 };
 
@@ -49,24 +49,25 @@ export function createInput(options: InputOptions) {
   };
 
   return {
-    down(id: number, x: number, y: number, first = false) {
+    /** `time` is the time stamp of the event in milliseconds. */
+    down(id: number, x: number, y: number, time: number, first = false, mouse = false) {
       // The browser calls a touch "primary" only when no other touch is down.
       // Then every finger that we still know has left without telling us.
       if (first) fingers = [];
       fingers = fingers.filter((finger) => finger.id !== id);
       const job = onButton(x, y) ? "shoot" : "steer";
       if (job === "shoot") tapped = true;
-      fingers.push({ id, job, x, y });
+      fingers.push({ id, job, x, y, thumb: createThumb(mouse, time) });
     },
-    move(id: number, x: number, y: number) {
+    move(id: number, x: number, y: number, time: number) {
       const finger = fingers.find((one) => one.id === id);
       if (!finger) return;
-      // The oldest steering finger leads. A resting palm keeps its place, so that it can take over without a jump.
+      const way = toStage({ x: x - finger.x, y: y - finger.y }, options.turn());
+      const move = finger.thumb.move(way.x, way.y, time, options.shortSide());
+      // The oldest steering finger leads. A resting palm keeps its place and speed, so that it can take over without a jump.
       if (finger === steering()) {
-        const move = toStage({ x: x - finger.x, y: y - finger.y }, options.turn());
-        const metres = options.metresPerPixel() * GAIN;
-        dx += move.x * metres;
-        dy -= move.y * metres;
+        dx += move.dx;
+        dy += move.dy;
       }
       finger.x = x;
       finger.y = y;
@@ -124,11 +125,11 @@ export function bindInput(area: HTMLElement, input: Input): () => void {
     if (event.pointerType === "mouse" && event.button !== 0) return;
     // The finger keeps talking to us when it leaves the area or the edge of the glass.
     try { area.setPointerCapture(event.pointerId); } catch { /* it has gone already */ }
-    input.down(event.pointerId, event.clientX, event.clientY, event.isPrimary);
+    input.down(event.pointerId, event.clientX, event.clientY, event.timeStamp, event.isPrimary, event.pointerType === "mouse");
   });
   // The browser joins several moves into one event for each frame. Only the sum matters for a relative
   // drag, and the last place already holds it, so the single moves inside bring nothing.
-  listen("pointermove", (event) => input.move(event.pointerId, event.clientX, event.clientY));
+  listen("pointermove", (event) => input.move(event.pointerId, event.clientX, event.clientY, event.timeStamp));
   for (const type of ["pointerup", "pointercancel", "lostpointercapture"] as const) {
     listen(type, (event) => input.up(event.pointerId));
   }

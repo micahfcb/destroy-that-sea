@@ -14,9 +14,10 @@ import { look, newPicture, type Eyes, type Picture, type Seen } from "./sight.ts
 /**
  * masher holds the button, drifts around and reacts to nothing. shooter and planner have the same hands as average:
  * the shooter shoots what is in front, the planner thinks first (plan.ts). strong has better hands and thinks too.
+ * beginner acts late, cannot judge height, and taps almost all the time. tapper stays in the middle, taps and never dodges.
  */
-export type Skill = "none" | "masher" | "weak" | "average" | "strong" | "shooter" | "planner";
-type Player = Exclude<Skill, "none" | "masher">;
+export type Skill = "none" | "masher" | "tapper" | "beginner" | "weak" | "average" | "strong" | "shooter" | "planner";
+type Player = Exclude<Skill, "none" | "masher" | "tapper">;
 
 type Traits = {
   /** Seconds from seeing to acting. */
@@ -25,8 +26,8 @@ type Traits = {
   think: number;
   /** Metres a second that the finger moves the swimmer. */
   finger: number;
-  /** Spread of the aim in metres. */
-  miss: number;
+  /** Spread of the aim in metres, and how many times as wide it is up and down. */
+  miss: number; tall?: number;
   /** How far ahead in seconds it plans, how much room it leaves, how many things it overlooks. */
   plan: number; room: number; misses: number;
   /** Error when judging a place, and how many dangers it can keep in mind at once. */
@@ -41,12 +42,15 @@ type Traits = {
   thinks: boolean;
   /** How often it does what the boss has taught, in a whole act. */
   learns: number;
+  /** Taps all the time, except in this share of its thoughts. */
+  taps?: number;
 };
 
 const AVERAGE: Traits = {
   delay: 0.33, think: 0.26, finger: 10, miss: 0.5, plan: 1.8, room: 0.3, misses: 0.09, blur: 0.45, minds: 3, far: 48, hunt: 3, line: 1.6, keep: 0.15, thinks: false, learns: 0.8,
 };
 const TRAITS: Record<Player, Traits> = {
+  beginner: { delay: 0.8, think: 0.4, finger: 8, miss: 0.7, tall: 4.3, plan: 1.8, room: 0.3, misses: 0.4, blur: 0.5, minds: 2, far: 42, hunt: 1, line: 2.4, keep: 0, thinks: false, learns: 0.4, taps: 0.1 },
   weak: { delay: 0.38, think: 0.3, finger: 8.5, miss: 0.6, plan: 1.6, room: 0.25, misses: 0.12, blur: 0.5, minds: 3, far: 42, hunt: 1, line: 2.4, keep: 0, thinks: false, learns: 0.55 },
   average: AVERAGE,
   strong: { delay: 0.21, think: 0.12, finger: 17, miss: 0.2, plan: 2.6, room: 0.55, misses: 0.01, blur: 0.12, minds: 8, far: 55, hunt: 6, line: 1.2, keep: 0.35, thinks: true, learns: 0.98 },
@@ -54,8 +58,11 @@ const TRAITS: Record<Player, Traits> = {
   planner: { ...AVERAGE, thinks: true },
 };
 const LOOK_EVERY = 3;
-const PICTURES = 12;
+/** Enough for the longest delay. */
+const PICTURES = 20;
 const TAP_STEPS = 4;
+/** Steps from one tap to the next of someone who taps steadily. */
+const TAP_EVERY = 16;
 
 type Mind = {
   skill: Skill; rng: Rng; eyes: Eyes;
@@ -91,6 +98,7 @@ const nothing: SwimInput = { dx: 0, dy: 0, shoot: false };
 export function pilot(swim: Swim, skill: Skill): SwimInput {
   if (skill === "none") return nothing;
   if (skill === "masher") return mash(swim);
+  if (skill === "tapper") return tap(swim);
   const t = TRAITS[skill];
   const m = mindOf(swim, skill, t);
   if (m.steps++ % LOOK_EVERY === 0) {
@@ -115,7 +123,7 @@ export function pilot(swim: Swim, skill: Skill): SwimInput {
   m.handX += m.out.dx + (me.x - m.handX) * 0.04;
   m.handY += m.out.dy + (me.y - m.handY) * 0.04;
   m.tap -= 1;
-  m.out.shoot = m.shoot || m.tap > 0;
+  m.out.shoot = t.taps === undefined ? m.shoot || m.tap > 0 : m.shoot && tapping(swim);
   return m.out;
 }
 
@@ -127,6 +135,14 @@ function mash(swim: Swim): SwimInput {
     dy: (Math.sin(t * 0.9 + 2) + Math.sin(t * 1.9)) * 2 * STEP,
     shoot: true,
   };
+}
+
+const tapping = (swim: Swim): boolean => Math.round(swim.time / STEP) % TAP_EVERY < TAP_STEPS;
+
+/** Goes back to the middle when the water moved it, and taps. */
+function tap(swim: Swim): SwimInput {
+  const { x, y } = swim.me, most = 4 * STEP;
+  return { dx: clamp(-x * 0.1, -most, most), dy: clamp((-4.5 - y) * 0.1, -most, most), shoot: tapping(swim) };
 }
 
 const isPrey = (s: Seen): boolean => (s.kind === "fish" && s.skin !== "ember") || s.kind === "shark";
@@ -222,7 +238,11 @@ function decide(swim: Swim, m: Mind, t: Traits, seen: Picture): void {
   if (seen.boss.open) consider(seen.boss.mx + seen.boss.vx * 0.5, seen.boss.my + seen.boss.vy * 0.5);
   if (gx !== m.goalX || gy !== m.goalY) {
     m.goalX = clamp(gx + noise(m.rng) * t.miss, -HALF_WIDTH, HALF_WIDTH);
-    m.goalY = clamp(gy + noise(m.rng) * t.miss, FLOOR, SURFACE);
+    m.goalY = clamp(gy + noise(m.rng) * t.miss * (t.tall ?? 1), FLOOR, SURFACE);
+  }
+  if (t.taps !== undefined) {
+    m.shoot = random(m.rng) >= t.taps;
+    return;
   }
   const planned = t.thinks && !seen.boss.on ? m.plan.shoot : "free";
   m.shoot = planned === "free" ? wantsToShoot(swim, m, seen, t, target) : planned === "yes";

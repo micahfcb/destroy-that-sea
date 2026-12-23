@@ -93,6 +93,7 @@ function connect(root: HTMLElement, name: string) {
     button.classList.toggle("refill", last.tired && !shooting);
     if ((hint ?? "") !== last.hint) {
       last.hint = hint ?? "";
+      button.classList.toggle("now", hint === "now");
       hints.forEach((picture, i) => picture.classList.toggle("on", HINTS[i] === hint));
     }
     for (const event of events) {

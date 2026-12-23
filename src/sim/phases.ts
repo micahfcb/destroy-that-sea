@@ -62,13 +62,17 @@ function shower(sea: Sea, dt: number): void {
 }
 
 function loseHearts(sea: Sea): void {
-  if (sea.phase === "boss" && sea.retries > 0) {
-    sea.retries -= 1;
+  // Who has reached the boss never swims the sea again. The fight goes on in the stage that was reached.
+  if (sea.phase === "boss" && sea.fight) {
+    sea.retries = 0;
     sea.me.hearts = HEARTS;
     sea.me.safe = SAFE;
+    sea.me.breath = 1;
+    sea.me.winded = false;
     for (const shot of sea.bubbles) shot.age = Infinity;
     const old = sea.boss;
-    startBoss(sea);
+    setPhase(sea, "bossIntro");
+    arrive(sea, sea.fight);
     // It swims back to its place instead of vanishing, unless it is behind the swimmer now.
     if (old && sea.boss && old.z > sea.me.z + 8) {
       sea.boss.x = old.x;

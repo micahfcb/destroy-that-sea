@@ -27,6 +27,8 @@ const STRETCH = 170;
 /** Lone hunters: from this share of the way on, this many metres apart when easy and when hard,
  * and fewer by `rest` around treasure. */
 const COMPANY = { from: 0.2, far: 36, near: 10, rest: 2 };
+/** Before the first win: hunters this many times as far apart, and this many metres more between two patterns. */
+const FIRST = { hunters: 2, gap: 8 };
 
 const still: Mover = { step() {} };
 const SIZE: Record<Exclude<Kind, "hazard">, readonly [number, number, number]> = {
@@ -154,7 +156,7 @@ function choose(rng: Rng, city: CityRules, group: Group, along: number, recent: 
 const SPARE_HEART: Pattern = { id: "spareHeart", group: "treasure", length: 0, place: (p) => p.heart(6, 0, -4.5) };
 
 export type Plan = {
-  city: CityRules; stretches: readonly Stretch[]; length: number; speed: number; seed: number; help: number; level: number; shells: number; puzzles?: PuzzleLevels;
+  city: CityRules; stretches: readonly Stretch[]; length: number; speed: number; seed: number; help: number; first?: boolean; level: number; shells: number; puzzles?: PuzzleLevels;
 };
 
 export type Laid = { placements: Placement[]; order: { id: string; group: Group; alone: boolean; choice?: string; from: number; length: number }[] };
@@ -186,7 +188,7 @@ function addCompany(plan: Plan, out: Placement[], order: Laid["order"], rng: Rng
     pen.city = (theme && CITIES[theme]) || plan.city;
     const fast = lerp(-3.5, -9, d);
     placer(pen, d).fish(z, between(rng, -6, 6), between(rng, -8, -1.5), { vz: fast, mover: hunt, amp: lerp(1.6, 3.4, d) });
-    z += lerp(COMPANY.far, COMPANY.near, d) * between(rng, 0.7, 1.3) * (here?.group === "treasure" ? COMPANY.rest : 1);
+    z += lerp(COMPANY.far, COMPANY.near, d) * between(rng, 0.7, 1.3) * (here?.group === "treasure" ? COMPANY.rest : 1) * (plan.first ? FIRST.hunters : 1);
   }
 }
 
@@ -224,7 +226,7 @@ export function layCourse(plan: Plan): Laid {
       hearts.shift();
       placements.push(...placePattern(SPARE_HEART, city, z, 0, rng, plan.speed));
     }
-    z += lerp(17, 11, hardAt(plan, along));
+    z += lerp(17, 11, hardAt(plan, along)) + (plan.first ? FIRST.gap : 0);
   }
   addCompany(plan, placements, order, rng, end);
   // The last metres before the boss are never empty: a line of coins leads on.

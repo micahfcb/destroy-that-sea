@@ -50,3 +50,31 @@ test("the shell song says listen, then same order, until the clam opens", () => 
 test("tricks from an earlier visit stay known", () => {
   assert.equal(play(createHints(["steer", "shoot"]), swim({ things: [thing({})] }), 2), null);
 });
+
+test("a fish that is near brings the shoot picture, although nobody has steered yet", () => {
+  const hints = createHints([]);
+  assert.equal(play(hints, swim(), 2), "steer");
+  assert.equal(play(hints, swim({ things: [thing({})] }), 0.2), "shoot");
+});
+
+test("at a boss: dodge once for each fight, shoot until the first hit and again after two openings without one", () => {
+  const hints = createHints(["steer", "shoot"]);
+  const boss = (act: string, phase = "boss") => swim({ phase, boss: { act, parts: [{ state: act === "inhale" ? "open" : "shut" }] } } as unknown as Partial<Swim>);
+  const event = (type: string) => [{ type }] as unknown as SwimEvent[];
+  const hurt = event("bossHurt"), round = () => play(hints, boss("puffUp"), 1.5);
+  assert.equal(play(hints, boss("puffUp", "bossIntro"), 1.5), null, "nothing hurts in the demonstration");
+  assert.equal(play(hints, boss("inhale", "bossIntro"), 2), "now");
+  assert.equal(play(hints, boss("idle"), 1), null);
+  assert.equal(round(), "dodge");
+  assert.equal(play(hints, boss("gulp"), 1), null);
+  assert.equal(play(hints, boss("inhale"), 1), "now");
+  assert.equal(play(hints, boss("inhale"), 1, hurt), null, "it was understood");
+  assert.equal(round(), null, "once is enough");
+  for (const shown of [null, null, "now"]) {
+    assert.equal(play(hints, boss("inhale"), 1), shown);
+    round();
+  }
+  play(hints, boss("arrive", "bossIntro"), 1, event("bossIntro"));
+  assert.equal(round(), "dodge", "a new fight");
+  assert.deepEqual(hints.done(), ["steer", "shoot"], "neither is known for good");
+});

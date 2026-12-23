@@ -165,12 +165,13 @@ test("three goals, the same for every seed of a city, and each is told once", ()
   assert.ok(sea.goals[0].done);
 });
 
+/** One try: a lost boss fight ends the swim here, although the game lets it start again. */
 function swims(skill: Skill, count: number, hold = false, boss?: BossId): { won: number; money: number } {
   let won = 0, money = 0;
   for (let seed = 1; seed <= count; seed++) {
     const swim = createSwim(setup({ seed, ...(boss ? { bosses: [boss] } : {}) }));
     if (boss) skipTo(swim, "boss");
-    while (swim.phase !== "arrival" && swim.phase !== "lost" && swim.time < 500) {
+    while (swim.phase !== "arrival" && swim.phase !== "lost" && swim.retries > 0 && swim.time < 500) {
       const input = pilot(swim, skill);
       stepSwim(swim, hold ? { ...input, shoot: true } : input, STEP);
       swim.events.length = 0;

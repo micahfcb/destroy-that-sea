@@ -42,6 +42,8 @@ export type SwimSetup = {
   pet: PetId | null;
   /** -1 gentler, 0 normal, 1 harder. Chosen quietly from recent results. */
   help: number;
+  /** True until the first city was won: fewer hunters and more room between the patterns. */
+  first?: boolean;
   /** Shells in a song puzzle, 2 to 4. Grows with success. 2 when missing. */
   shells?: number;
   puzzles?: PuzzleLevels;
@@ -229,7 +231,7 @@ export type Swim = {
   puzzle?: { name: PuzzleName; value: number; need: number; over: boolean } | null;
   /** Like songScore, for each kind of puzzle. */
   puzzleScore?: PuzzleLevels;
-  /** Boss retries left with full hearts. */
+  /** 1 until a boss fight was lost, then 0. A lost fight starts again in the stage that was reached, as often as needed. */
   retries: number;
   /** Filled by stepSwim. The caller reads it and empties it. */
   events: SwimEvent[];

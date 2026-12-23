@@ -23,7 +23,7 @@ export function createSwim(setup: SwimSetup): Swim {
   const kit = kitFor(setup, city.speed);
   const stretches = stretchesFor(setup.themes, city.length);
   const { placements } = layCourse({
-    city, stretches, length: city.length, speed: kit.speed, seed: setup.seed, help: setup.help, level: setup.level, shells: setup.shells ?? 2, puzzles: setup.puzzles,
+    city, stretches, length: city.length, speed: kit.speed, seed: setup.seed, help: setup.help, first: setup.first, level: setup.level, shells: setup.shells ?? 2, puzzles: setup.puzzles,
   });
   const sea: Sea = {
     setup, phase: "start", phaseT: 0, time: 0, length: city.length, progress: 0, gloom: 0,

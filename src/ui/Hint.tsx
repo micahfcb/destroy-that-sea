@@ -5,7 +5,7 @@ import { Critter } from "./art/Critter.tsx";
 import { line, paint } from "./art/Defs.tsx";
 import { Icon } from "./art/Icon.tsx";
 
-export const HINTS: readonly HintId[] = ["steer", "shoot", "pop", "dive", "chain", "fork", "listen", "song"];
+export const HINTS: readonly HintId[] = ["steer", "shoot", "pop", "dive", "chain", "fork", "listen", "song", "dodge", "now"];
 
 const Arrows = ({ d }: { d: string }) => <svg className="hint-arrows" viewBox="0 0 160 100"><path d={d} /></svg>;
 const Hand = <Icon name="hand" className="hint-hand" />;
@@ -17,10 +17,12 @@ const shell = (x: number, y: number, color: string, order: number) => (
 );
 const Shells = <svg className="hint-scene" viewBox="0 0 160 100">{shell(28, 58, "pink", 1)}{shell(80, 40, "gold", 2)}{shell(132, 58, "cyan", 3)}</svg>;
 
+const Ways = <><Arrows d="M24 50 H136 M80 12 V88 M38 36 L22 50 L38 64 M122 36 L138 50 L122 64 M68 24 L80 10 L92 24 M68 76 L80 90 L92 76" />{Hand}</>;
+
 const PICTURES: Record<HintId, [string, ReactNode]> = {
-  steer: ["Move", <><Arrows d="M24 50 H136 M80 12 V88 M38 36 L22 50 L38 64 M122 36 L138 50 L122 64 M68 24 L80 10 L92 24 M68 76 L80 90 L92 76" />{Hand}</>],
+  steer: ["Move", Ways],
   shoot: ["Tap to shoot!", Hand],
-  pop: ["Pop it!", <><span className="hint-prey"><Critter kind="fish" skin="clown" /><Icon name="bubble" /></span>{Hand}</>],
+  pop: ["Swim into it!", <><span className="hint-prey"><Critter kind="fish" skin="clown" /><Icon name="bubble" /></span>{Hand}</>],
   dive: ["Dive", <><Arrows d="M80 6 V84 M56 62 L80 90 L104 62" />{Hand}</>],
   chain: ["One pop gets both!", <><svg className="hint-scene" viewBox="0 0 160 100"><path d="M52 52 H108" stroke="#FFE66B" strokeWidth="9" strokeDasharray="1 14" strokeLinecap="round" />{caught(38, 52, "first")}{caught(122, 52, "second")}</svg>{Hand}</>],
   fork: ["Pick a side!", <svg className="hint-scene" viewBox="0 0 160 100">
@@ -29,8 +31,10 @@ const PICTURES: Record<HintId, [string, ReactNode]> = {
   </svg>],
   listen: ["Listen!", <span className="sings">{Shells}</span>],
   song: ["Same order!", <>{Shells}{Hand}</>],
+  dodge: ["Dodge!", Ways],
+  now: ["Shoot!", Hand],
 };
 
 export const HintPicture = ({ id }: { id: HintId }) => (
-  <div className={`hint hint-${id}`}><span className="hint-art">{PICTURES[id][1]}</span><b>{PICTURES[id][0]}</b></div>
+  <div className={`hint hint-${id}${id === "now" ? " hint-shoot" : id === "dodge" ? " hint-steer" : ""}`}><span className="hint-art">{PICTURES[id][1]}</span><b>{PICTURES[id][0]}</b></div>
 );

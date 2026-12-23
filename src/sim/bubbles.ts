@@ -1,12 +1,12 @@
 /** The swimmer's bubbles, and what bosses throw. */
-import { SURFACE } from "../contract.ts";
+import { SURFACE, type Boss } from "../contract.ts";
 import { burst, isHot, takes, trapped } from "./animals/species.ts";
 import { shotMeets } from "./bodies.ts";
 import { bossAnswers, bossTakes } from "./boss.ts";
 import { clamp, ease } from "./maths.ts";
-import { pop, trap } from "./pops.ts";
+import { trap } from "./pops.ts";
 import { popShell } from "./song.ts";
-import { BODY, BUBBLE, FRESH_TIME } from "./rules.ts";
+import { AIM, BODY, BUBBLE } from "./rules.ts";
 import { emit, type Critter, type Sea, type Shot } from "./state.ts";
 import { hurt } from "./things.ts";
 
@@ -73,17 +73,17 @@ export function throwAt(sea: Sea, skin: string, x: number, y: number, z: number,
   return b;
 }
 
-/** A bubble looks for the nearest animal ahead that is almost in line, and bends a little toward it. */
+/** A bubble looks for the nearest animal ahead that is almost in line, and bends toward it. At an open boss only its height is helped. */
 function bend(sea: Sea, b: Shot, dt: number): void {
-  let best = b.target && b.target.id === b.targetId && canTrap(b.target) && b.target.z > b.z ? b.target : null;
+  let best = b.target && b.target.id === b.targetId && canTrap(b.target) && b.target.mood !== "trapped" && b.target.z > b.z ? b.target : null;
   if (!best) {
     let least = Infinity;
     for (const c of sea.things) {
       const ahead = c.z - b.z;
       if (ahead < 0 || ahead > 45 || !canTrap(c) || isHot(c) || c.mood === "trapped") continue;
-      const side = Math.hypot(c.x - b.x, c.y - b.y);
+      const side = Math.hypot(c.x - b.x, (c.y - b.y) / AIM.tall);
       // A shark is quick, so it takes a better aim than a fish.
-      const cone = c.kind === "shark" ? 1.2 : 1.6 + ahead * 0.06;
+      const cone = c.kind === "shark" ? AIM.shark : AIM.near + ahead * AIM.far;
       if (side < cone && ahead + side * 5 < least) {
         least = ahead + side * 5;
         best = c;
@@ -93,15 +93,26 @@ function bend(sea: Sea, b: Shot, dt: number): void {
     b.targetId = best ? best.id : 0;
   }
   const k = ease(8, dt);
-  if (!best) {
-    b.vx *= 1 - k;
-    b.vy *= 1 - k;
-    return;
+  let vx = 0, vy = 0;
+  if (best) {
+    const time = Math.max(0.12, (best.z - b.z) / Math.max(10, b.vz - best.vz));
+    const most = sea.kit.bend * (best.kind === "shark" ? 0.6 : 1);
+    vx = clamp((best.x - b.x) / time + best.vx, -most, most);
+    vy = clamp((best.y - b.y) / time + best.vy, -most * AIM.tall, most * AIM.tall);
+  } else if (sea.boss) vy = towardOpen(sea, sea.boss, b);
+  b.vx += (vx - b.vx) * k;
+  b.vy += (vy - b.vy) * k;
+}
+
+/** Speed up or down that brings a bubble to the height of an open part. */
+function towardOpen(sea: Sea, boss: Boss, b: Shot): number {
+  for (const part of boss.parts) {
+    const x = boss.x + part.x - b.x, y = boss.y + part.y - b.y, z = boss.z + part.z - b.z;
+    if (part.state !== "open" || z < 0 || Math.abs(x) > part.r + 0.5 || Math.abs(y) > AIM.boss) continue;
+    const most = sea.kit.bend * AIM.tall;
+    return clamp(y / Math.max(0.12, z / BUBBLE.speed) + (boss.vy ?? 0), -most, most);
   }
-  const time = Math.max(0.12, (best.z - b.z) / Math.max(10, b.vz - best.vz));
-  const most = sea.kit.bend * (best.kind === "shark" ? 0.6 : 1);
-  b.vx += (clamp((best.x - b.x) / time + best.vx, -most, most) - b.vx) * k;
-  b.vy += (clamp((best.y - b.y) / time + best.vy, -most, most) - b.vy) * k;
+  return 0;
 }
 
 /** True when the bubble is used up. */
@@ -109,12 +120,8 @@ function strikes(sea: Sea, b: Shot): boolean {
   for (const c of sea.things) {
     if (Math.abs(c.z - b.z) > Math.max(c.hx, c.hz) + 1 || c.mood === "gone") continue;
     if (canTrap(c)) {
-      if (!shotMeets(c, b, 0.3)) continue;
-      if (c.mood === "trapped") {
-        if (c.moodT < FRESH_TIME) continue;
-        if (c.fuse <= 0) pop(sea, c);
-        return true;
-      }
+      // Bubbles trap, the swimmer pops. So the next bubble never spoils a chain.
+      if (c.mood === "trapped" || !shotMeets(c, b, 0.3)) continue;
       if (isHot(c)) {
         burst(c, sea);
         return true;

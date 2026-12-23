@@ -2,11 +2,13 @@
 import { availableParallelism } from "node:os";
 import { Worker } from "node:worker_threads";
 import { STEP, type CityId, type SwimSetup, type Upgrades } from "../src/contract.ts";
-import { createSwim, pilot, stepSwim, type Skill } from "../src/sim/index.ts";
+import { createSwim, pilot, skipTo, stepSwim, type Skill } from "../src/sim/index.ts";
 import type { Sea } from "../src/sim/state.ts";
 
 export type Result = {
-  won: boolean; way: number; boss: number; money: number; by: string; chain: number; retried: boolean; reachedBoss: boolean;
+  won: boolean; way: number; boss: number; money: number; by: string; chain: number; reachedBoss: boolean;
+  /** How often it fought the boss: 1 without a loss there. */
+  tries: number;
   hits: Record<string, number>; time: number; puzzles: Record<string, number>;
 };
 
@@ -17,12 +19,17 @@ export const OWNED: Record<CityId, Upgrades> = {
   fireice: { flippers: 2, bubbles: 2 }, candypirate: { flippers: 2, bubbles: 2 }, robovolcano: { flippers: 2, bubbles: 2 }, crazy: { flippers: 2, bubbles: 2 },
 };
 
+/** Seconds after which a swim is given up. A lost boss fight starts again without end. */
+const LONGEST = 900;
+
 export type Ended = { result: Result; swim: Sea };
 
-export function play(setup: SwimSetup, skill: Skill): Ended {
+/** `atBoss`: only the fight, for players who seldom get there. */
+export function play(setup: SwimSetup, skill: Skill, atBoss = false): Ended {
   const swim = createSwim(setup) as Sea;
-  const r: Result = { won: false, way: 0, boss: 0, money: 0, by: "", chain: 0, retried: false, reachedBoss: false, hits: {}, time: 0, puzzles: {} };
-  while (swim.time < 600) {
+  const r: Result = { won: false, way: 0, boss: 0, money: 0, by: "", chain: 0, reachedBoss: false, tries: 0, hits: {}, time: 0, puzzles: {} };
+  if (atBoss) skipTo(swim, "boss");
+  while (swim.time < LONGEST) {
     stepSwim(swim, pilot(swim, skill), STEP);
     if (swim.phase === "boss" || swim.phase === "bossIntro") {
       r.boss += STEP;
@@ -32,6 +39,7 @@ export function play(setup: SwimSetup, skill: Skill): Ended {
       if (e.type === "hit") r.hits[`${e.by} ${e.skin}`] = (r.hits[`${e.by} ${e.skin}`] ?? 0) + 1;
       if (e.type === "lost") r.by = `${e.by} ${e.skin}`;
       if (e.type === "arrive") r.won = true;
+      if (e.type === "bossIntro") r.tries++;
       const puzzle = e.type === "puzzle" && (e.what === "right" || e.what === "wrong") ? `${e.name} ${e.what}`
         : e.type === "song" && (e.what === "open" || e.what === "shut") ? `song ${e.what}` : e.type === "clever" ? e.trick : "";
       if (puzzle) r.puzzles[puzzle] = (r.puzzles[puzzle] ?? 0) + 1;
@@ -39,7 +47,6 @@ export function play(setup: SwimSetup, skill: Skill): Ended {
     swim.events.length = 0;
     if (r.won || swim.phase === "lost") break;
   }
-  r.retried = swim.retries === 0;
   r.money = swim.money;
   r.chain = swim.bestChain;
   r.time = swim.time;

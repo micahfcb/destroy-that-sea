@@ -36,7 +36,7 @@ A landscape 3D browser game. You are a swimmer who crosses a dangerous sea to re
 | Sand and shallows | 0 to 20% | Splash in, coins, slow fish. The first swim teaches steer, shoot, pop, dive here |
 | Open sea | 20 to 50% | Fish patterns, boats, first deep chests, first city hazards |
 | Deep | 50 to 100% | It darkens and glows. Sharks, whales, hardest patterns, best chests |
-| Boss | 45 to 75 s | Intro with a safe look at the trick, three stages, money shower |
+| Boss | 40 to 75 s | Intro with a safe look at the trick, three stages, money shower |
 | Arrival | about 5 s | Lights, surface, city, cheers |
 
 City 1 takes about 90 s before the boss, later cities up to 150 s.
@@ -44,6 +44,10 @@ City 1 takes about 90 s before the boss, later cities up to 150 s.
 **Numbers to start from.** Forward 11 m/s. Path 16 m wide and 10 m deep. The swimmer catches a finger movement of 3 m in about 0.25 s, with no overshoot. Bubble speed 34 m/s ahead of the swimmer, about 4.5 a second while held, breath empties in about 2 s and refills in about 2 s. A fish needs 1 bubble, a shark 3. Trapped for 4 s, then angry for 2 s. A pop sets off trapped things within 4 m. Safe for 1.5 s after a hit. The rules own the final numbers (`src/sim/rules.ts`).
 
 **Fair at all times.** There is an open path through everything, and every danger is visible for at least 1.2 s before it can touch. A test proves both for every pattern of every city with many seeds. No danger may arrive from behind without a warning.
+
+**Bubbles trap, the swimmer pops.** Bubbles fly past a trapped animal, so the next tap never spoils a chain. The aim help is twice as wide and strong up and down as sideways, because height is hard to see. It also helps to the height of an open boss part.
+
+**The thumb.** One comfortable stroke crosses the sea on every screen. Slow is finer, fast reaches further (`src/game/thumb.ts`).
 
 **Bubbles need thought.** Holding the button forever must be clearly worse than shooting well, because breath runs out when a shark comes.
 
@@ -64,7 +68,8 @@ The player should plan, notice and remember, not mash the button and drift. It m
 - **Three picture goals** in every swim: reach the city, and two that ask for a skill, such as a chain of 4, open the clam, or trick a shark. Best stars are saved per city and give a reason to return.
 - **One new idea at a time.** City 1 teaches chains, one fork and a two-shell song. Each later city adds one idea and mixes the old ones.
 - **It follows the player** quietly between swims (`help`): shorter or longer songs, more or less time, simpler or richer patterns. Damage and rules stay the same.
-- **Tests.** A scripted *masher* (holds the button, drifts around, reacts to nothing) wins City 1 in under 5%. A *planner* earns at least 1.6 times the money of a *shooter* with equal hands. Play testers must be able to name a decision they made in every 15 s of swimming.
+- **The first swim is milder.** Until the first win, lone hunters are half as many and the gaps are 8 m longer.
+- **Tests.** A scripted *beginner* (acts 0.8 s late, misjudges height by about 1.5 m, taps almost all the time) reaches the first boss in 60 to 75% of swims and then wins within three tries in about 85%. A *tapper* (stays in the middle, never dodges) never wins, however often the fight restarts. A scripted *masher* (holds the button, drifts around, reacts to nothing) wins City 1 in under 5%. A *planner* earns at least 1.6 times the money of a *shooter* with equal hands. Play testers must be able to name a decision they made in every 15 s of swimming.
 
 ## Cities and bosses
 
@@ -78,6 +83,8 @@ The player should plan, notice and remember, not mash the button and drift. It m
 | candy | Bouncy jelly, sticky syrup, fizz fountains | gummywhale | Swallows you. Swim through the inside, pop its glowing heart |
 | fireice, candypirate, robovolcano | Two worlds that meet | two bosses in one | The two tricks take turns |
 | crazy | Two or three worlds, new each time, harder each level | two bosses in one | Known tricks, new order |
+
+**Big Puff** needs 4, 5 and 5 hits in a mouth of 1.9 m that stays open 4.5, 4.3 and 4 s. All spikes have passed before it opens. A bubble at the swollen body bounces off and never undoes a hit. It may shake one slow spike loose, at most every 3 s. Spikes are hard: bubbles do not stop them, so standing still never wins. "Dodge!" shows once in each fight, "Shoot!" until the first hit and again after two openings without one.
 
 Every city changes shape, light, hazards and movement. A new color on the same place does not count. A boss shows its trick once before it can hurt, signals before every attack, and leaves in a funny or grand way.
 
@@ -130,4 +137,4 @@ Weakest device: an 8 inch tablet with 2 GB of memory, 1280 x 800, a slow graphic
 - 2026-12-22: Planning, noticing and remembering became a main goal, next to the feel of the swim. See "Think while you swim".
 - 2026-12-22: Tier 2 (Vite, React for the screens, Three.js for the picture), because of the 3D scene and more than four screens.
 - 2026-12-22: No air meter. It would punish diving for treasure.
-- 2026-12-22: Losing to a boss restarts at the boss once with full hearts, then the swim restarts.
+- 2026-12-22: Losing to a boss restarts at the boss, in the stage that was reached, with full hearts, as often as needed. The way through the sea is never repeated. The scripted players count one try unless said otherwise.

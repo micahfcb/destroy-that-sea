@@ -173,6 +173,6 @@ export function setupFor(p: Progress, city: CityId, seed: number): SwimSetup {
   const themes = themesOf(city, seed, level);
   return {
     city, themes, bosses: themes.slice(0, 2).map((t) => BOSS_OF[t]), level, seed,
-    upgrades: { ...p.upgrades }, pet: p.pet, help: p.help, shells: p.shells ?? 2, puzzles: { ...p.puzzles },
+    upgrades: { ...p.upgrades }, pet: p.pet, help: p.help, first: !p.won.length, shells: p.shells ?? 2, puzzles: { ...p.puzzles },
   };
 }

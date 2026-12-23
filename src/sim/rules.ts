@@ -15,8 +15,6 @@ export const GRAB = { coin: 1.15, chest: 1.9, heart: 1.5, clam: 3.2 };
 export const POP_REACH = 0.9;
 
 export const TRAP_TIME = 5;
-/** A bubble flies past something trapped this short ago, so that a quick double shot does not spoil a chain. */
-export const FRESH_TIME = 0.4;
 /** The last part of the trapped time, in which the bubble shakes. */
 export const WOBBLE_TIME = 1.3;
 export const ANGRY_TIME = 2.8;
@@ -34,6 +32,12 @@ export const CHAIN_PAY = [1, 2, 8, 18, 32, 48, 64, 80];
  * heldRefill: breath a second while the button stays down, almost nothing. Letting go is part of shooting well.
  */
 export const BUBBLE = { speed: 34, life: 1.5, empty: 0.4, wait: 0.3, heldRefill: 0.03 };
+/**
+ * Aim help: how far off the line an animal may be, in metres at the bubble and more for each metre ahead. Height is
+ * hard to judge in the picture, so the help reaches `tall` times as far and bends as much stronger up and down.
+ * boss: how far above or below an open part of a boss a bubble may be.
+ */
+export const AIM = { near: 1.6, far: 0.06, shark: 1.2, tall: 2, boss: 3.4 };
 export const SHARK_NEED = 3;
 
 export const PAY = {

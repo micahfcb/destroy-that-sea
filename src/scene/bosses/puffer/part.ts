@@ -105,7 +105,7 @@ export function createPuffer(): BossView {
       ink(sprites, i % 3 ? AIR : PINK, strong * smooth(0, 0.25, t) * smooth(1, 0.85, t));
       sprites.put();
     }
-    glows.add(mouth.x, mouth.y, mouth.z + 0.3, 1.5 * k * open, 0xff5fd0, 0.3 * open * strong);
+    glows.add(mouth.x, mouth.y, mouth.z + 0.3, (1.5 + 0.7 * strong + 0.2 * sin(time * 9)) * k * open, 0xff5fd0, (strong === 1 ? 0.6 : 0.3 * strong) * open);
     if (boss.act !== "inhale") return;
     for (let i = 0; i < 2; i++) {
       const t = (time * 1.1 + i / 2) % 1, b = sprites.start(SHAPE.ring, mouth.x, mouth.y, mouth.z + 0.3, (1.75 - 0.85 * t) * k * 0.62);
@@ -184,6 +184,11 @@ export function createPuffer(): BossView {
         jellyV -= 4.6;
         ripple(crumbs, event.x, event.y, event.z - 0.6, 0.6, 3.2, 0.5, PINK);
         fizz(crumbs, event.x, event.y, event.z - 0.8, 10, 7, 0.24, 0.6);
+      }
+      // A bubble at the swollen body only makes it wobble.
+      if (event.type === "bounce" && Math.hypot(event.x - boss.x, event.y - boss.y, event.z - boss.z) < boss.parts[0].r + 1.5) {
+        jellyV += 3.4;
+        ripple(crumbs, event.x, event.y, event.z - 0.5, 0.4, 2.2, 0.35, WHITE);
       }
       if (event.type === "bossAct") {
         jellyV += event.act === "puffUp" ? 2.6 : event.act === "spikes" ? -6 : event.act === "gulp" ? 3 : 1.2;

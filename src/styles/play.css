@@ -73,6 +73,9 @@
 .shoot.droop em { opacity: 0; animation: none; }
 .shoot.refill { animation: refill .42s ease-in-out infinite alternate; }
 @keyframes refill { from { transform: scale(.97); } to { transform: scale(1.06); } }
+/* The boss is open: a gold ring calls for the finger. */
+.shoot.now { animation: refill .42s ease-in-out infinite alternate; }
+.shoot.now em { opacity: 1; border-color: #FFE66B; animation: pulse .7s ease-in-out infinite; }
 .fizz { overflow: hidden; opacity: 0; }
 .fizz b { position: absolute; bottom: -14%; width: 13%; aspect-ratio: 1; border-radius: 50%; background: rgba(255, 255, 255, .9); }
 .fizz b:nth-child(1) { left: 24%; } .fizz b:nth-child(2) { left: 47%; width: 17%; animation-delay: -.25s !important; } .fizz b:nth-child(3) { left: 68%; animation-delay: -.45s !important; }
@@ -108,8 +111,8 @@
 @keyframes hand-dive { 0%, 15% { transform: translateY(-80%); opacity: 1; } 70% { transform: translateY(45%); opacity: 1; } 85%, 100% { transform: translateY(45%); opacity: 0; } }
 @keyframes hand-pop { 0%, 100% { transform: translate(-60%, 60%); } 55% { transform: translate(0, 0); } }
 @keyframes hand-press { 50% { transform: translateY(-34%) rotate(8deg); } }
-.hint-shoot { left: auto; top: auto; margin: 0; right: calc(var(--right) + 1 * var(--u)); bottom: calc(var(--bottom) + 5 * var(--u)); width: calc(35 * var(--u)); }
-.lefty .hint-shoot { right: auto; left: calc(var(--left) + 1 * var(--u)); }
+.hint-shoot { grid-template-columns: 100%; justify-items: end; left: auto; top: auto; margin: 0; right: calc(var(--right) + 1 * var(--u)); bottom: calc(var(--bottom) + 5 * var(--u)); width: calc(35 * var(--u)); }
+.lefty .hint-shoot { justify-items: start; right: auto; left: calc(var(--left) + 1 * var(--u)); }
 .hint-shoot::before { display: none; }
 .hint-shoot .hint-art { order: 2; }
 .hint-shoot b { margin-bottom: calc(11 * var(--u)); }

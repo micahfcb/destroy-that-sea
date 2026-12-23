@@ -41,7 +41,7 @@ export function createGame() {
     scene?.resize();
     if (box.get().paused) run?.redraw();
   });
-  const input = createInput({ button: () => button(), metresPerPixel: () => scene?.metresPerPixel() ?? 0.02, turn });
+  const input = createInput({ button: () => button(), shortSide: () => Math.min(screen.width, screen.height), turn });
 
   /** The Back button and the back swipe of a tablet pause or step back. They leave the page only from the title. */
   let guarded = false;

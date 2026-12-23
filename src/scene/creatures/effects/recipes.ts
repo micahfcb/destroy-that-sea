@@ -23,22 +23,25 @@ export function fizz(fx: Crumbs, x: number, y: number, z: number, count: number,
 export function sparks(fx: Crumbs, x: number, y: number, z: number, count: number, speed: number, size: number, color: Rgb, life = 0.6): void {
   for (let i = fx.some(count); i > 0; i--) {
     const a = fx.random(0, TURN), v = speed * fx.random(0.5, 1);
-    const c = fx.add(SHAPE.spark, x, y, z, life * fx.random(0.6, 1), size * fx.random(0.6, 1.3), 0, color, 1);
+    const lifeLeft = life * fx.random(0.6, 1), radius = Math.min(0.20, size * fx.random(0.6, 1.3));
+    const c = fx.add(SHAPE.spark, x, y, z, lifeLeft, radius, 0, color, 0.7);
     c.vx = Math.cos(a) * v; c.vy = Math.sin(a) * v; c.vz = fx.random(-0.4, 0.4) * v;
-    c.drag = 4; c.light = 0.8; c.turn = fx.random(0, 1.5); c.spin = fx.random(-3, 3); c.near = 0.6;
+    c.drag = 4; c.light = 0.9; c.turn = fx.random(0, 1.5); c.spin = fx.random(-3, 3);
   }
 }
 export function ripple(fx: Crumbs, x: number, y: number, z: number, from: number, to: number, life: number, color: Rgb, a = 1, wait = 0): void {
-  const c = fx.add(SHAPE.ring, x, y, z, life, from, to, color, a);
+  // Wide rings carry the impact to the edges without washing out a face.
+  const c = fx.add(SHAPE.ring, x, y, z, life, from, to, color, Math.min(a, 2 / Math.max(2, to)));
   c.quick = 2.6; c.light = 0.3; c.wait = wait; c.near = 0.5; c.fade = 0.8;
 }
 /** Coins burst out, hang for a moment and fly to the counter. */
-export function coins(fx: Crumbs, x: number, y: number, z: number, count: number, speed: number, wait = 0, size = 0.2): void {
+export function coins(fx: Crumbs, x: number, y: number, z: number, count: number, speed: number, wait = 0): void {
   for (let i = 0; i < count; i++) {
     const a = (i / count) * TURN + fx.random(0, 0.8), v = speed * fx.random(0.6, 1);
-    const c = fx.add(SHAPE.coin, x, y, z, fx.random(0.75, 1) + i * 0.035, size, size * 1.5, GOLD);
+    // These already grow in perspective. Let the swimmer occlude them at their true depth.
+    const c = fx.add(SHAPE.coin, x, y, z, fx.random(0.58, 0.8) + i * 0.025, 0.06, 0.055, GOLD);
     c.vx = Math.cos(a) * v; c.vy = Math.sin(a) * v + 1.2; c.vz = fx.random(-1, 2);
-    c.drag = 2.8; c.quick = 5; c.counter = 1; c.wait = wait; c.fade = 0.08; c.near = 0.8;
+    c.drag = 2.8; c.quick = 5; c.counter = 1; c.wait = wait; c.fade = 0.27;
   }
 }
 
@@ -61,7 +64,7 @@ export function pop(fx: Crumbs, x: number, y: number, z: number, big: number, ch
   }
   fizz(fx, x, y, z, 12 + chain * 2, 8 * force, 0.08 * force, r * 0.6);
   sparks(fx, x, y, z, 8 + chain * 2, 9 * force, 0.12 * force, color, 0.6);
-  coins(fx, x, y, z, Math.min(2 + Math.round(money / 4), 5), 4.5 * force, HOLD, 0.085);
+  coins(fx, x, y, z, Math.min(2 + Math.round(money / 4), 4), 4.5 * force, HOLD);
 }
 export function trap(fx: Crumbs, x: number, y: number, z: number, big: number): void {
   ripple(fx, x, y, z, big * 1.9, big * 1.05, 0.28, CYAN, 0.9);
@@ -69,8 +72,8 @@ export function trap(fx: Crumbs, x: number, y: number, z: number, big: number): 
   fizz(fx, x, y, z, 7, 4, 0.12, big);
 }
 export function slow(fx: Crumbs, x: number, y: number, z: number, big: number): void {
-  ripple(fx, x, y, z, 0.3, big * 1.3, 0.35, CYAN, 0.8);
-  fizz(fx, x, y, z, 8, 4.5, 0.14);
+  ripple(fx, x, y, z, 0.3, big * 0.95, 0.24, CYAN, 0.38);
+  fizz(fx, x, y, z, 5, 4.5, 0.09);
 }
 /** Broke out: an angry push of red light and air, no treasure colors. */
 export function escape(fx: Crumbs, x: number, y: number, z: number, big: number): void {

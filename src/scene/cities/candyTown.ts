@@ -5,7 +5,7 @@
  */
 import { BufferGeometry, Color, Euler, Float32BufferAttribute, Group, InstancedMesh, Matrix4, Mesh, PlaneGeometry, Quaternion, Vector2, Vector3, LatheGeometry } from "three";
 import { clamp, mix, smooth } from "../ease.ts";
-import { glows, toy } from "../kit.ts";
+import { glows, sea, toy } from "../kit.ts";
 import { between, pick, random, type Rand } from "../random.ts";
 import { blend, join, lumps, paint, tube } from "../shapes.ts";
 import type { Skyline } from "./look.ts";
@@ -248,7 +248,25 @@ function balloon() {
   return b.build();
 }
 
-export function candyTown(): Skyline {
+/** Keep every triangle that faces any point in the range of the arrival camera. */
+const EYE_X = 12, EYE_Y = 16, EYE_Z = 35;
+function fromWater(shape: BufferGeometry) {
+  const p = shape.attributes.position, indices = shape.index!, a = new Vector3(), b = new Vector3(), c = new Vector3(), visible: number[] = [];
+  for (let i = 0; i < indices.count; i += 3) {
+    const first = indices.getX(i), second = indices.getX(i + 1), third = indices.getX(i + 2);
+    a.fromBufferAttribute(p, first);
+    const { x, y, z } = b.fromBufferAttribute(p, second).sub(a).cross(c.fromBufferAttribute(p, third).sub(a));
+    // For a face pointing back, the nearest z and the best x and y maximize its facing dot product.
+    if (z > 0 || EYE_X * Math.abs(x) + EYE_Y * Math.abs(y) + (EYE_Z - a.z) * z > x * a.x + y * a.y) {
+      visible.push(first, second, third);
+    }
+  }
+  const front = new BufferGeometry().setIndex(visible);
+  for (const [name, attribute] of Object.entries(shape.attributes)) front.setAttribute(name, attribute);
+  return front;
+}
+
+export function candyTown(trim?: (g: BufferGeometry) => void): Skyline {
   const lamps: Lamp[] = [], r = random(41), group = new Group(), look = toy({ map: paintPastry(4), mask: "glow", vertexColors: true, glow: 1.1, gloss: 0.3, rim: 0xff9ac0, far: true });
   const main = new Town();
   cathedral(main, r, lamps);
@@ -257,7 +275,10 @@ export function candyTown(): Skyline {
   coast(main);
   main.add(shore());
   jetty(main, lamps);
-  const houses = new Mesh(main.build(), look), near = new Mesh(main.fine.build(), look), balloons = new InstancedMesh(balloon(), look, BALLOONS.length), tones = [0xff4a6a, 0xffa83c, 0x4fe8b0, 0xc08aff];
+  const buildings = main.build(), details = main.fine.build();
+  trim?.(buildings); trim?.(details);
+  const frontBuildings = fromWater(buildings), frontDetails = fromWater(details);
+  const houses = new Mesh(buildings, look), near = new Mesh(details, look), balloons = new InstancedMesh(balloon(), look, BALLOONS.length), tones = [0xff4a6a, 0xffa83c, 0x4fe8b0, 0xc08aff];
   BALLOONS.forEach((_, i) => balloons.setColorAt(i, new Color(tones[i % 4])));
   group.add(houses, near, balloons);
   for (const mesh of [houses, near, balloons]) mesh.frustumCulled = false;
@@ -266,7 +287,9 @@ export function candyTown(): Skyline {
     group,
     light: [0xff9a68, 1.1],
     update(frame, distance, night) {
-      const { time } = frame, { z } = group.position, shine = mix(0.25, 1, night);
+      const { time } = frame, { z } = group.position, shine = mix(0.25, 1, night), eye = frame.camera.position;
+      const arrivingOnLow = frame.swim.phase === "arrival" && !frame.show && sea.rich.value === 0;
+      const front = arrivingOnLow && eye.z - z >= EYE_Z && Math.abs(eye.x) <= EYE_X && Math.abs(eye.y) <= EYE_Y;
       BALLOONS.forEach(([x, y, bz, size], i) => {
         at.set(x + 1.2 * sin(time * 0.11 + i * 2), y + 0.9 * sin(time * 0.37 + i * 1.7), bz);
         balloons.setMatrixAt(i, m.compose(at, q.setFromEuler(e.set(0, time * 0.1 + i, 0.05 * sin(time * 0.5 + i))), s.setScalar(size)));
@@ -275,6 +298,8 @@ export function candyTown(): Skyline {
       });
       balloons.instanceMatrix.needsUpdate = true;
       near.visible = distance < 260;
+      houses.geometry = front ? frontBuildings : buildings;
+      near.geometry = front ? frontDetails : details;
       // Far away the lamps melt into one shine, so fewer and larger ones are enough.
       const skip = distance > 160 ? 3 : 1, grow = 1 + smooth(60, 300, distance) * 2.5;
       for (let i = 0; i < lamps.length; i += skip) {

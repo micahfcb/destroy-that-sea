@@ -24,7 +24,7 @@ import { createWaterline } from "./water/waterline.ts";
 
 const SHARP: Record<Tier, number> = { low: 2, mid: 4, high: 8 };
 
-export function createWorld(warm: (what: Object3D) => Promise<void>) {
+export function createWorld(warm: (what: Object3D, current: () => boolean) => Promise<void>) {
   const group = new Group(), open = new Group();
   group.name = "sea";
   const backdrop = createBackdrop(), floor = createFloor(), surface = createSurface(), shafts = createShafts(), specks = createSpecks();
@@ -33,29 +33,47 @@ export function createWorld(warm: (what: Object3D) => Promise<void>) {
   group.add(open, marks.group);
   const moving = [surface, shafts, specks, drifters, scenery, horizon, waterline], tiered = [floor, surface, shafts, specks, drifters, scenery];
   const extras = new Map<CityLook, ScenePart>();
+  const ground = new Set<string>();
   let ripples: ReturnType<typeof paintRipples> | null = null, tier: Tier = "high", dusk = 0, low = 0;
+
+  function keepExtras(looks: readonly CityLook[]) {
+    for (const [one, part] of extras) {
+      if (looks.includes(one)) continue;
+      open.remove(part.group);
+      part.dispose();
+      extras.delete(one);
+    }
+  }
 
   return {
     group,
+    groundMaps: () => ground,
+    retainedMaps: floor.retainedMaps,
+    async leaveSwim() {
+      ground.clear();
+      keepExtras([]);
+      await Promise.all([scenery.use([]), floor.dress(tier, [])]);
+    },
     /** The slow work before a swim, one piece per call of `pause`, so the loading picture keeps moving. */
-    async prepare(setup: SwimSetup, look: string, bubbleLook: string, pause: () => Promise<void>) {
+    async prepare(setup: SwimSetup, look: string, bubbleLook: string, pause: () => Promise<void>, menu = false) {
       const code = Promise.all([...setup.themes, setup.city].map(loadLook));
       if (!sea.tile.value) { sea.tile.value = paintTile(SHARP[tier]); await pause(); }
       await code;
       if (!ripples) { surface.setRipples((ripples = paintRipples(SHARP[tier]))); await pause(); }
       if (!sea.iceMap.value && setup.themes.some((t) => lookOf(t).ceiling)) { sea.iceMap.value = paintIce(SHARP[tier]); await pause(); }
-      // The title always shows the beach, so its scenery stays ready.
-      const looks = [...new Set([...setup.themes, "beach" as const].map(lookOf))];
+      const looks = [...new Set(setup.themes.map(lookOf))];
+      ground.clear();
+      for (const { ground: { map } } of looks) if (map) ground.add(map);
       // Only a designed mix has kinds of its own.
       const own = setup.themes.length > 1 ? lookOf(setup.city).mix?.own : undefined;
-      await Promise.all([scenery.use(own ? [...looks, own] : looks), floor.dress(tier, looks)]);
-      for (const [one, part] of extras) part.group.visible = looks.includes(one);
+      await Promise.all([scenery.use(own ? [...looks, own] : looks, setup.first === false), floor.dress(tier, looks)]);
+      keepExtras(looks);
       for (const one of looks) {
         if (one.extra && !extras.has(one)) { const part = one.extra(); part.setTier(tier); extras.set(one, part); open.add(part.group); }
         await extras.get(one)?.prepare(setup, look, bubbleLook);
       }
       await pause();
-      horizon.prepare(setup.city);
+      if (!menu) await horizon.prepare(setup.city);
     },
     /** A swim, or the title, begins now. */
     begin(seed: number, length: number) {
@@ -103,7 +121,7 @@ export function createWorld(warm: (what: Object3D) => Promise<void>) {
       for (const part of extras.values()) part.setTier(value);
     },
     dispose() {
-      for (const part of [backdrop, floor, surface, shafts, specks, drifters, scenery, waterline, marks, ...extras.values()]) part.dispose();
+      for (const part of [backdrop, floor, surface, shafts, specks, drifters, scenery, horizon, waterline, marks, ...extras.values()]) part.dispose();
       sea.tile.value?.dispose();
       ripples?.dispose();
       sea.tile.value = null;

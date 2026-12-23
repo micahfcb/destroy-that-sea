@@ -55,7 +55,7 @@ const OBSTACLE_TIP: Readonly<Record<string, string>> = {
 export function tipFor({ by, skin, breathless, boss }: Pick<End, "by" | "skin" | "breathless" | "boss">): string {
   if (boss) return BOSS_TIP[boss.id];
   if (hitObstacle({ by, boss })) return OBSTACLE_TIP[skin] ?? "Go around";
-  if (breathless) return "Save your bubbles for later";
+  if (breathless) return "Save some bubbles";
   if (skin === "tiger") return "Shoot its side";
   if (by === "shark") return "Lead it into the rocks";
   if (skin === "puff") return "Shoot it from far away";

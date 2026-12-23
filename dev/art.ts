@@ -20,7 +20,7 @@ import { CAST } from "../src/scene/creatures/cast/index.ts";
 import { LOOKS } from "../src/scene/creatures/looks.ts";
 import { createFigure, loadFigure } from "../src/scene/creatures/swimmer/figure.ts";
 import { sea } from "../src/scene/kit.ts";
-import { mapsReady, uploadOne } from "../src/scene/models.ts";
+import { uploadMaps } from "../src/scene/models.ts";
 import type { Frame } from "../src/scene/parts.ts";
 import { setSea } from "./creatures-sea.ts";
 import { createSwim, pilot, stepSwim } from "../src/sim/index.ts";
@@ -112,7 +112,7 @@ for (const [id, { city, view: create, act, at, high, turn, up = 0.1, body, light
   await view.prepare();
   await view.load();
   const swim = createSwim({ city, themes: [city], bosses: [id as BossId], level: 0, seed: 3, upgrades: { flippers: 0, bubbles: 0 }, pet: null, help: 0, atBoss: 0 });
-  while (!mapsReady()) uploadOne(renderer);
+  await uploadMaps(renderer, () => Promise.resolve());
   const camera = new PerspectiveCamera();
   for (let i = 0; i < 6000 && !(swim.boss?.act === act && swim.boss.actT >= at); i++) {
     stepSwim(swim, pilot(swim, "strong"), dt);

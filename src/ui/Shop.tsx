@@ -41,7 +41,7 @@ function Good({ item, progress, chosen, onPick }: { item: Item; progress: Progre
 
 function Till({ game, progress, pick, onPay }: { game: Game; progress: Progress; pick: Item | null; onPay(): void }) {
   const price = pick ? priceOf(progress, pick) : null;
-  if (!pick) return <p className="till-word">Tap a thing to try it</p>;
+  if (!pick) return <p className="till-word">Tap to try</p>;
   return (
     <>
       {isPower(pick) ? <Compare kind={pick.kind} level={levelOf(progress, pick)} show={price !== null} /> : <p className="till-word">{itemHelp(pick)}</p>}

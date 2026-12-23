@@ -1,7 +1,7 @@
 /** The joints of the iron shark: neck, jaw, eyes, shutters, fins, tail rings and the doors of its chest, all in the vertex shader. */
 import { BufferGeometry, Mesh, Vector4, type Color } from "three";
 import { toy } from "../../kit.ts";
-import { loadModel, mapsReady } from "../../models.ts";
+import { loadModel, materialMapsReady } from "../../models.ts";
 import { blankMaps } from "../../creatures/build/sculpted.ts";
 import { EYE, JAW, KIND, NECK, unpack } from "./shape.ts";
 
@@ -93,7 +93,7 @@ export function createBody(): SharkBody {
       material.uniforms.uRelief.value = maps.relief;
       here = true;
     },
-    ready: () => (mesh.visible ||= here && mapsReady()),
+    ready: () => (mesh.visible ||= here && materialMapsReady(material)),
     dispose() { material.dispose(); },
   };
 }

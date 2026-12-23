@@ -286,6 +286,8 @@ export type Show =
   | { type: "shop"; look: LookId; bubbleLook: LookId; pet: PetId | null; flippers: number; bubbles: number };
 
 export type GameScene = {
+  /** Waits only if the boss's picture still needs assets before the fight. */
+  readyBoss(): Promise<void> | null;
   /** Builds and warms up everything one swim needs, in small steps. Resolves when a swim can start without a stutter. */
   prepare(setup: SwimSetup, look: LookId, bubbleLook: LookId, onProgress?: (part: number) => void): Promise<void>;
   /** Draws one frame. `ahead` is the share of a fixed step that has passed, 0 to 1, for smooth movement. */

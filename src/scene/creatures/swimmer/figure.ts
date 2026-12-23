@@ -1,7 +1,7 @@
 /** Puts a look, the flippers and the bubble maker into one mesh on one skeleton. */
 import { Group, Mesh, type BufferGeometry, type Material } from "three";
 import type { LookId } from "../../../contract.ts";
-import { loadModel, type ModelPart } from "../../models.ts";
+import { isLoaded, loadModel, type ModelPart } from "../../models.ts";
 import { boned } from "../build/bend.ts";
 import type { V3 } from "../build/model.ts";
 import type { Skeleton } from "../build/skeleton.ts";
@@ -25,12 +25,18 @@ const bodies = new Map<string, ModelPart>();
 const worn = new Map<string, ModelPart>();
 
 const knownLook = (look: LookId): LookId => Object.hasOwn(OUTFITS, look) ? look : "wave";
-const wear = async (name: string) => { if (!worn.has(name)) worn.set(name, (await loadModel(name)).part(name)); };
+const wear = async (name: string) => { if (!worn.has(name) || !isLoaded(name)) worn.set(name, (await loadModel(name)).part(name)); };
 /** Loads what a figure needs: the body of the look and the bought things. `createFigure` works only after that. */
 export async function loadFigure(look: LookId, flippers: number, bubbles: number): Promise<void> {
   const name = knownLook(look);
   await Promise.all([wear(`flippers${flippers}`), wear(`bubbles${bubbles}`)]);
-  if (!bodies.has(name)) bodies.set(name, (await loadModel(`swimmer-${name}`)).part("swimmer"));
+  if (!bodies.has(name) || !isLoaded(`swimmer-${name}`)) bodies.set(name, (await loadModel(`swimmer-${name}`)).part("swimmer"));
+}
+
+export function keepFigureAssets(look: LookId, flippers: number, bubbles: number) {
+  const name = knownLook(look);
+  for (const id of bodies.keys()) if (id !== name) bodies.delete(id);
+  for (const id of worn.keys()) if (id !== `flippers${flippers}` && id !== `bubbles${bubbles}`) worn.delete(id);
 }
 
 export function createFigure(look: LookId, flipperLevel: number, bubbleLevel: number, _fine?: number): Figure {

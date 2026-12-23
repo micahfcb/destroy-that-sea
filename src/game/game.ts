@@ -33,9 +33,14 @@ export function createGame() {
   let scene: GameScene | null = null;
   let loadScene: Promise<GameScene> | null = null;
   let run: Run | null = null;
+  let bankedInRun = 0;
+  let checkedBossArt = false, waitingForBossArt = false;
   let show: (frame: Frame) => void = () => {};
   let button: () => Circle | null = () => null;
   let changing = false, lastSetup = "";
+  let graphics: Promise<boolean> | null = null, finishGraphics: ((restored: boolean) => void) | undefined;
+  let graphicsTimeout: ReturnType<typeof setTimeout> | undefined;
+  let graphicsVersion = 0;
   /** The city on the map now. */
   let looking: { city: CityId; locked: boolean } = { city: "beach", locked: false };
   /** The picture that stays on the screen while a sea is built. */
@@ -76,8 +81,10 @@ export function createGame() {
     box.set({ wave: box.get().wave + 1 });
     return new Promise((ready) => window.setTimeout(() => {
       changing = false;
-      covered();
-      box.set(part);
+      if (box.get().screen !== "sorry") {
+        covered();
+        box.set(part);
+      }
       ready();
     }, COVER_MS));
   }
@@ -97,11 +104,16 @@ export function createGame() {
     lastSetup = key;
     const { look, bubbleLook, seenHints } = box.get().progress;
     await change({ screen: "ready", paused: false, setup, loading: 0, end: null, opened: null }, () => holdStill(setup.city));
+    if (box.get().screen !== "ready" || (graphics && !(await graphics))) return;
     run = null;
+    bankedInRun = 0;
+    checkedBossArt = waitingForBossArt = false;
     const start = performance.now();
     try {
       const ready = await load();
-      await ready.prepare(setup, look, bubbleLook, (loading) => box.set({ loading }));
+      const picture = params.at === "boss" && setup.atBoss === undefined ? { ...setup, atBoss: 0 } : setup;
+      await ready.prepare(picture, look, bubbleLook, (loading) => box.set({ loading }));
+      if (box.get().screen !== "ready" || (graphics && !(await graphics))) return;
       run = createRun(setup, {
         scene: ready, audio, input, params, seen: seenHints,
         show: (frame) => show(frame),
@@ -110,8 +122,10 @@ export function createGame() {
           input.clear();
           void keepAwake(false);
           const { progress } = box.get();
-          const treasure = how === "arrival" ? shoreTreasure(progress, setup.city, swim.money) : 0;
-          save(how === "arrival" ? afterWin(progress, setup.city, swim.money + treasure, swim.goals, swim.songScore, swim.puzzleScore) : afterLoss(progress, swim.money, setup.city, swim.goals, swim.songScore, swim.puzzleScore));
+          const earned = swim.money - bankedInRun;
+          const before = bankedInRun ? { ...progress, money: progress.money - bankedInRun } : progress;
+          const treasure = how === "arrival" ? shoreTreasure(before, setup.city, swim.money) : 0;
+          save(how === "arrival" ? afterWin(progress, setup.city, earned + treasure, swim.goals, swim.songScore, swim.puzzleScore) : afterLoss(progress, earned, setup.city, swim.goals, swim.songScore, swim.puzzleScore));
           box.set({
             screen: how,
             end: {
@@ -128,16 +142,59 @@ export function createGame() {
     box.set({ loading: 1 });
     const left = (again ? READ_AGAIN_MS : READ_MS) - (performance.now() - start);
     if (left > 0) await new Promise((done) => setTimeout(done, left));
+    if (box.get().screen !== "ready" || (graphics && !(await graphics))) return;
     meter.reset();
     input.clear();
     await change({ screen: "play" });
-    void keepAwake(true);
+    if (!graphics && box.get().screen === "play" && !box.get().paused) void keepAwake(true);
   }
 
   function sorry(error: unknown) {
     console.error(error);
     run = null;
     box.set({ screen: "sorry", paused: false });
+  }
+
+  function graphicsLost(event: Event) {
+    event.preventDefault();
+    graphicsVersion++;
+    if (graphics || box.get().screen === "sorry") return;
+    graphics = new Promise<boolean>((done) => { finishGraphics = done; });
+    input.clear();
+    audio.pause(true);
+    void keepAwake(false);
+    if (box.get().screen === "play") {
+      box.set({ paused: true });
+      run?.wakeUp();
+      if (run && run.swim.money > bankedInRun) {
+        const { progress } = box.get();
+        save({ ...progress, money: progress.money + run.swim.money - bankedInRun });
+        bankedInRun = run.swim.money;
+      }
+    }
+    graphicsTimeout = setTimeout(() => {
+      finishGraphics?.(false);
+      sorry(new Error("The graphics context did not return"));
+    }, 5000);
+  }
+
+  function graphicsRestored() {
+    if (!graphics || box.get().screen === "sorry") return;
+    const version = graphicsVersion;
+    // The renderer restores its own buffers in the same event. Redraw before anyone can resume.
+    requestAnimationFrame(() => {
+      if (version !== graphicsVersion || box.get().screen === "sorry") return;
+      clearTimeout(graphicsTimeout);
+      const { screen, paused } = box.get();
+      if (screen === "play") {
+        box.set({ paused: true });
+        run?.redraw();
+      }
+      graphics = null;
+      finishGraphics?.(true);
+      finishGraphics = undefined;
+      if (screen !== "play" && !paused) audio.pause(false);
+    });
   }
 
   let canvas: HTMLCanvasElement | null = null;
@@ -155,9 +212,27 @@ export function createGame() {
   }
 
   function frame(dt: number) {
+    if (graphics) return;
     const start = performance.now();
     const { screen, paused, progress } = box.get();
     if (run && (screen === "play" || screen === "lost" || screen === "arrival")) {
+      if (waitingForBossArt) return;
+      if (screen === "play" && !paused && !checkedBossArt && run.swim.phase === "swim" && run.swim.progress > 0.76) {
+        checkedBossArt = true;
+        const active = run, warming = scene?.readyBoss();
+        if (warming) {
+          input.clear();
+          audio.pause(true);
+          waitingForBossArt = true;
+          void warming.then(() => {
+            if (active !== run) return;
+            waitingForBossArt = false;
+            input.clear();
+            if (!graphics && box.get().screen === "play" && !box.get().paused) audio.pause(false);
+          }, (error) => { if (active === run) sorry(error); });
+          return;
+        }
+      }
       if (!paused) run.frame(dt);
       if (screen !== "play" && canvas) lookThrough(canvas);
       if (screen === "play" && !paused) meter.add(dt * 1000, performance.now() - start);
@@ -184,6 +259,8 @@ export function createGame() {
     /** Called once with the canvas of the page. */
     start(on: HTMLCanvasElement) {
       canvas = on;
+      on.addEventListener("webglcontextlost", graphicsLost);
+      on.addEventListener("webglcontextrestored", graphicsRestored);
       const { progress } = box.get();
       audio.setMusic(progress.music);
       audio.setEffects(progress.effects);
@@ -209,12 +286,11 @@ export function createGame() {
     },
     /** Every tap on a button comes here first: it wakes the sound inside the tap. */
     tap(sound: "tap" | "back" | "no" = "tap") {
-      audio.unlock();
-      audio.ui(sound);
+      if (!graphics) { audio.unlock(); audio.ui(sound); }
       lockLandscape();
       guardBack();
     },
-    sound: audio.ui,
+    sound: (...args: Parameters<typeof audio.ui>) => { if (!graphics) audio.ui(...args); },
 
     /** The first Play goes straight into the water. */
     play() {
@@ -258,17 +334,18 @@ export function createGame() {
     },
     pause(on: boolean) {
       const { screen, paused } = box.get();
-      if (screen !== "play" || paused === on || (on && run?.swim.phase === "lost")) return;
+      if (screen !== "play" || paused === on || (!on && (graphics || waitingForBossArt)) || (on && run?.swim.phase === "lost")) return;
       box.set({ paused: on });
       audio.pause(on);
       void keepAwake(!on);
       run?.wakeUp();
     },
     quit() {
+      if (graphics) return;
       audio.pause(false);
       const { progress } = box.get();
       // Coins from a swim that was left are kept too.
-      if (run) save({ ...progress, money: progress.money + run.swim.money });
+      if (run) save({ ...progress, money: progress.money + run.swim.money - bankedInRun });
       game.go("map");
     },
     open(city: CityId): boolean {

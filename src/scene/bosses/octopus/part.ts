@@ -13,7 +13,7 @@ import { stars, threat } from "../../creatures/effects/signs.ts";
 import { Sprites, effectMaterial } from "../../creatures/effects/sprites.ts";
 import { clamp, smooth, toward } from "../../ease.ts";
 import { glows, toy } from "../../kit.ts";
-import { loadModel, mapsReady } from "../../models.ts";
+import { loadModel, materialMapsReady } from "../../models.ts";
 import type { Frame } from "../../parts.ts";
 import type { BossView } from "../view.ts";
 import { createArms, slotOf } from "./arms.ts";
@@ -179,7 +179,7 @@ export function createOctopus(): BossView {
     },
     update(boss, frame) {
       if (known !== boss) { known = boss; broken = boss.stage; jelly = jellyV = rattle = open = fly = wasHeld = ripe = 0; crumbs.clear(); arms.reset(); }
-      head.mesh.visible = limbs.mesh.visible ||= here && mapsReady();
+      head.mesh.visible = limbs.mesh.visible ||= here && materialMapsReady(head.material) && materialMapsReady(limbs.material);
       sprites.begin();
       play(boss, frame);
       stand(boss, frame);

@@ -1,7 +1,7 @@
 /** The moving skin of the eel: the face and the bending of the body, all in the vertex shader. */
 import { BufferGeometry, Mesh, Vector3, Vector4, type Color } from "three";
 import { toy } from "../../kit.ts";
-import { loadModel, mapsReady, type Model } from "../../models.ts";
+import { loadModel, materialMapsReady, type Model } from "../../models.ts";
 import { blankMaps } from "../../creatures/build/sculpted.ts";
 import { assemble, EYE, HEAD, JAW, KIND, SPINE } from "./shape.ts";
 import type { Spine } from "./spine.ts";
@@ -132,7 +132,7 @@ export function createBody(spine: Spine): EelBody {
       material.uniforms.uRelief.value = maps.relief;
       return file;
     },
-    ready: () => model !== null && mapsReady(),
+    ready: () => model !== null && materialMapsReady(material),
     setLight(next) { if (next !== light) { light = next; build(); } },
     dispose() { mesh.geometry.dispose(); material.dispose(); },
   };

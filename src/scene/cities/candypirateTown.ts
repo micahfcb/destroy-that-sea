@@ -51,8 +51,8 @@ const BEHIND = 14;
 const CLOSE = 160, LARGE = "harbor";
 
 /** Takes out the middle of the town, which nobody sees behind the rock. That is 11,500 triangles. */
-function hollow(mesh: Mesh) {
-  const g = mesh.geometry, p = g.attributes.position, all = g.index ? Array.from(g.index.array) : Array.from({ length: p.count }, (_, i) => i), seen: number[] = [];
+function hollow(g: BufferGeometry) {
+  const p = g.attributes.position, all = g.index ? Array.from(g.index.array) : Array.from({ length: p.count }, (_, i) => i), seen: number[] = [];
   for (let i = 0; i < all.length; i += 3) {
     const x = Math.abs(p.getX(all[i])), y = p.getY(all[i]), z = p.getZ(all[i]);
     if (z > -13 || y < 1.3 || x > 9.5 || y > 27) seen.push(all[i], all[i + 1], all[i + 2]);
@@ -70,9 +70,8 @@ function crossed(): BufferGeometry {
 }
 
 export function candyPirateTown(): Skyline {
-  const group = new Group(), full = new Group(), light = new Group(), small = new Group(), cake = candyTown(), [houses, sweets, balloons] = cake.group.children as Mesh[];
+  const group = new Group(), full = new Group(), light = new Group(), small = new Group(), cake = candyTown(hollow), [, sweets, balloons] = cake.group.children;
   cake.group.position.z = -BEHIND;
-  hollow(houses); hollow(sweets);
   const canes = new Mesh(crossed(), toy({ vertexColors: true, glow: 1, gloss: 0.9, rim: 0xff9ac0, far: true }));
   canes.frustumCulled = false;
   group.add(cake.group, full, light, canes);

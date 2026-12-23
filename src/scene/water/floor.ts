@@ -167,8 +167,12 @@ export function createFloor() {
   let sand: Texture = blank[0];
   return {
     mesh,
+    retainedMaps: () => [sand, ...own.values(), ...Object.entries(maps).filter(([key]) => key !== "uSandMap").map(([, value]) => value.value)],
     /** Loads the painted grounds, once. Without them the floor is plain sand, and the swim goes on. */
     async dress(tier: Tier, looks: readonly CityLook[]) {
+      const needed = new Set(looks.map(({ ground }) => ground.map));
+      for (const map of own.keys()) if (!needed.has(map)) own.delete(map);
+      maps.uSandMap.value = next.value = sand;
       await Promise.all([this.basics(tier), ...looks.map(async ({ ground: { map } }) => {
         if (map && !own.has(map)) await loadMap(map).then((t) => own.set(map, t), (e) => console.error("floor:", e));
       })]);

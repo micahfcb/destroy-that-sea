@@ -56,19 +56,24 @@ export function createScenery() {
   const slots = Array.from({ length: CHUNKS }, (): Slot => ({ chunk: -1e6, count: 0, copies: [] }));
 
   const parts = new Map<string, ModelPart>();
-  async function load(prop: Prop) {
+  const owned = new Set<string>();
+  let needed = new Set<string>();
+  let revision = 0;
+  async function load(prop: Prop, version = revision) {
     const key = keyOf(prop);
     if (parts.has(key)) return;
     if (prop.make) {
       const near = prop.make(false), far = prop.make(true);
       near.computeBoundingBox();
       parts.set(key, { name: prop.part, near, far, maps: {}, skin: null, shapes: [], size: near.boundingBox! });
+      owned.add(key);
       return;
     }
     const model = await loadModel(prop.file);
-    if (!model.names.includes(prop.part)) return;
+    if (version !== revision || !needed.has(key) || !model.names.includes(prop.part) || parts.has(key)) return;
     const part = model.part(prop.part);
     parts.set(key, prop.dress ? { ...part, near: prop.dress(part, false), far: prop.dress(part, true) } : part);
+    if (prop.dress) owned.add(key);
   }
 
   function clear() {
@@ -83,7 +88,7 @@ export function createScenery() {
   // Things with the same look and the same maps share one material, so the chip changes its program less often.
   const materials = new Map<string, ReturnType<typeof toy>>();
   /** Makes the draw calls of all props whose model is there and that have none yet. */
-  function build() {
+  function build(limit = Infinity) {
     for (const look of looks) for (const prop of Object.values(look.props)) {
       const part = parts.get(keyOf(prop));
       if (!part || rows.some((w) => w.look === look && w.prop === prop)) continue;
@@ -96,26 +101,33 @@ export function createScenery() {
       const copies = createCopies(part, materials.get(key)!, prop.room, materials.get(`${key} far`)!);
       group.add(copies.group);
       rows.push({ look, prop, copies, wide: Math.max(part.size.max.x, -part.size.min.x, part.size.max.z), halfX: Math.max(part.size.max.x, -part.size.min.x), halfZ: Math.max(part.size.max.z, -part.size.min.z), tall: part.size.max.y, near: faces(part.near), far: faces(part.far), full: 0, extra: 0 });
+      if (--limit === 0) return false;
     }
+    return true;
   }
 
   let late: "" | "loading" | "there" = "";
+  function fetchLate(wanted: Prop[], version: number) {
+    if (!wanted.length) return;
+    late = "loading";
+    void Promise.allSettled(wanted.map((prop) => load(prop, version))).then((results) => {
+      if (version !== revision) return;
+      late = "there";
+      for (const result of results) if (result.status === "rejected") console.warn("scenery:", result.reason);
+    });
+  }
   /** The second half of the pieces, while the swim already runs. */
   function loadLate(z: number) {
-    if (late === "there" && mapsReady()) {
+    if (late === "there" && mapsReady() && build(1)) {
       late = "";
-      build();
       // Composed again only far ahead. The same numbers give the same places, plus what was missing.
       for (const s of slots) if (s.chunk * LONG > z + HIDDEN) s.chunk = -1e6;
       for (const s of ridges) if (s.z > z + HIDDEN) s.id = -1;
     }
     if (late || waiting) return;
     waiting = true;
-    const wanted = looks.flatMap((l) => Object.values(l.props)).filter((p) => p.late && !parts.has(keyOf(p)));
-    if (!wanted.length) return;
-    late = "loading";
     // Without them the swim goes on, and the next one tries again.
-    void Promise.allSettled(wanted.map(load)).then((all) => { late = "there"; for (const one of all) if (one.status === "rejected") console.warn("scenery:", one.reason); });
+    fetchLate(looks.flatMap((l) => Object.values(l.props)).filter((p) => p.late && !parts.has(keyOf(p))), revision);
   }
   /** The late pieces of this swim have been asked for. */
   let waiting = false;
@@ -270,19 +282,29 @@ export function createScenery() {
       for (const s of ridges) { s.id = -1; s.count = 0; }
     },
     /** Loads and builds what these seas need. A model that does not load is left out, and the swim goes on. */
-    async use(used: CityLook[]) {
-      const before = parts.size;
-      for (const answer of await Promise.allSettled(used.flatMap((l) => Object.values(l.props)).filter((p) => !p.late || isLoaded(p.file)).map(load))) if (answer.status === "rejected") console.error("scenery:", answer.reason);
+    async use(used: CityLook[], prefetch = false) {
+      const version = ++revision;
+      needed = new Set(used.flatMap((look) => Object.values(look.props).map(keyOf)));
       const same = used.length === looks.length && used.every((l, i) => l === looks[i]);
-      looks = used;
-      waiting = false;
-      if (same && parts.size === before) return;
       if (!same) clear();
+      for (const [key, part] of parts) {
+        if (needed.has(key)) continue;
+        if (owned.delete(key)) { part.near.dispose(); if (part.far !== part.near) part.far.dispose(); }
+        parts.delete(key);
+      }
+      const before = parts.size;
+      const props = used.flatMap((look) => Object.values(look.props));
+      late = "";
+      waiting = prefetch;
+      if (prefetch) fetchLate(props.filter((p) => p.late && !isLoaded(p.file)), version);
+      for (const answer of await Promise.allSettled(props.filter((p) => !p.late || isLoaded(p.file)).map((prop) => load(prop, version)))) if (answer.status === "rejected") console.error("scenery:", answer.reason);
+      looks = used;
+      if (same && parts.size === before) return;
       build();
     },
     update(frame: Frame) {
       group.position.z = frame.z;
-      if (!frame.show) loadLate(frame.z);
+      if (frame.warming) loadLate(frame.z);
       const from = Math.floor((frame.z - BEHIND) / LONG);
       let changed = findRidges(frame) || stale;
       for (let chunk = from; chunk < from + CHUNKS; chunk++) {
@@ -297,6 +319,13 @@ export function createScenery() {
       shine(frame);
     },
     setTier(value: Tier) { tier = value; stale = true; },
-    dispose() { clear(); shade.dispose(); },
+    dispose() {
+      revision++;
+      clear();
+      for (const key of owned) { const part = parts.get(key)!; part.near.dispose(); if (part.far !== part.near) part.far.dispose(); }
+      owned.clear();
+      parts.clear();
+      shade.dispose();
+    },
   };
 }

@@ -16,6 +16,8 @@ export type Frame = {
   time: number;
   camera: Camera;
   reduced: boolean;
+  /** Late art can be installed now, between hazards and before the boss. */
+  warming?: boolean;
   /**
    * What is shown when nobody swims, or null during a swim. `swim` is then a stand-in without things:
    * "title": the swimmer swims slowly ahead at (x, y). "shop": it floats in place at (x, y), and the part
@@ -28,6 +30,11 @@ export type ScenePart = {
   group: Object3D;
   /** Builds what one swim needs. Called before the swim, never during it. May be called again for another swim. */
   prepare(setup: SwimSetup, look: LookId, bubbleLook: LookId): void | Promise<void>;
+  /** The map no longer needs this swim's private art. */
+  leaveSwim?(): void;
+  /** A boss can appear once its picture has been built and warmed. */
+  bossLoading?(): boolean;
+  finishBossArt?(): Promise<void>;
   update(frame: Frame): void;
   event?(event: SwimEvent, frame: Frame): void;
   setTier(tier: Tier): void;

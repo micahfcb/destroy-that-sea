@@ -6,12 +6,12 @@ import type { Frame, ScenePart } from "../../parts.ts";
 import { FIRST_LOOK } from "../looks.ts";
 import type { Shared } from "../shared.ts";
 import { BONE } from "./bones.ts";
-import { createFigure, loadFigure, type Figure } from "./figure.ts";
+import { createFigure, keepFigureAssets, loadFigure, type Figure } from "./figure.ts";
 import type { Drive } from "./poses.ts";
 
 /** Seconds of the tumble after a hit, and seconds in which the arm stays forward after a bubble. */
 const TUMBLE = 0.75, AIMS = 0.5;
-const KEPT = 3;
+const KEPT = 2;
 const LIMBS = [BONE.handL, BONE.handR, BONE.tipL, BONE.tipR] as const;
 
 export function createSwimmer(shared: Shared): ScenePart {
@@ -25,7 +25,17 @@ export function createSwimmer(shared: Shared): ScenePart {
   function figure(look: LookId, flippers: number, bubbles: number): Figure | null {
     const key = `${look || FIRST_LOOK}:${flippers}:${bubbles}`, f = figures.get(key);
     if (f) {
-      if (key !== wanted) { wanted = key; figures.delete(key); figures.set(key, f); for (const other of figures.values()) other.mesh.visible = other === f; }
+      if (key !== wanted) {
+        wanted = key;
+        f.mesh.visible = true;
+        for (const [name, old] of figures) {
+          if (name === key) continue;
+          group.remove(old.mesh);
+          old.dispose();
+          figures.delete(name);
+        }
+        if (!loading.size) keepFigureAssets(look, flippers, bubbles);
+      }
       return f;
     }
     if (!loading.has(key)) {

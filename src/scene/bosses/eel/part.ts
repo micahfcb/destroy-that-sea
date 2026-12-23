@@ -12,7 +12,7 @@ import { ink, stars, threat } from "../../creatures/effects/signs.ts";
 import { Sprites, effectMaterial } from "../../creatures/effects/sprites.ts";
 import { clamp, mix, smooth, toward } from "../../ease.ts";
 import { glows, lamps, sea } from "../../kit.ts";
-import { mapsReady } from "../../models.ts";
+import { materialMapsReady } from "../../models.ts";
 import type { Frame } from "../../parts.ts";
 import type { BossView } from "../view.ts";
 import { createBody } from "./body.ts";
@@ -372,7 +372,7 @@ export function createEel(): BossView {
       crumbs.update(frame, sprites, sprites);
       sprites.end();
       stones.end();
-      if (stones.mesh && !mapsReady()) stones.mesh.visible = false;
+      if (stones.mesh && !materialMapsReady(stones.material)) stones.mesh.visible = false;
     },
     event(event: SwimEvent, frame) {
       const boss = frame.swim.boss!;

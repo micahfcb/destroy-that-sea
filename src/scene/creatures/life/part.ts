@@ -47,18 +47,35 @@ export function createLife(): Life {
   const warm = new Map<string, Shoal>();
   let tier: Parameters<ScenePart["setTier"]>[0] = "mid";
   let last: Frame["swim"] | null = null;
+  let revision = 0;
+
+  function prune(themes: readonly PlainCity[]) {
+    revision++;
+    later.clear();
+    for (const shape of here.values()) { shape.near.dispose(); shape.mid?.dispose(); shape.far?.dispose(); }
+    here.clear();
+    for (const [key, herd] of herds) {
+      if (lives(herd.species, themes) || key === "whale:hump") continue;
+      group.remove(herd.group);
+      herd.dispose();
+      herds.delete(key);
+    }
+  }
 
   /** Builds what is missing for these seas. It lets the loading screen move after every few hundredths of a second. */
   async function build(themes: readonly PlainCity[]) {
+    prune(themes);
     let since = performance.now();
     for (const [kind, skins] of Object.entries(CAST)) {
       if (kind === "pet") continue;
       for (const [skin, species] of Object.entries(skins)) {
         const key = `${kind}:${skin}`;
-        if (herds.has(key) || !lives(species, themes)) continue;
+        if (!lives(species, themes) && key !== "whale:hump") continue;
+        const old = herds.get(key);
+        if (old?.sculpted || (old && !species.file)) continue;
         const late = species.late && !isLoaded(species.file![0]);
         if (late) { later.set(key, species); keepWarm(species); }
-        if (!late || species.model) join(key, species, late || !species.file ? undefined : await loadAnimal(species.file, species.light));
+        if (!late || (!old && species.model)) join(key, species, late || !species.file ? undefined : await loadAnimal(species.file, species.light));
         if (performance.now() - since < 40) continue;
         await new Promise((done) => setTimeout(done));
         since = performance.now();
@@ -84,7 +101,11 @@ export function createLife(): Life {
   function change() {
     for (const [key, species] of later) {
       later.delete(key);
-      loadAnimal(species.file!, species.light).then((shape) => here.set(key, shape), () => {}); // without the file the stand-in stays
+      const version = revision;
+      loadAnimal(species.file!, species.light).then((shape) => {
+        if (version === revision) here.set(key, shape);
+        else { shape.near.dispose(); shape.mid?.dispose(); shape.far?.dispose(); }
+      }, () => {}); // without the file the stand-in stays
     }
     if (!here.size || !mapsReady()) return;
     for (const [key, shape] of here) {
@@ -205,6 +226,7 @@ export function createLife(): Life {
   return {
     group,
     isDizzy: (id) => memories.find(id)?.dizzy ?? false,
+    leaveSwim: () => prune(["beach"]),
     prepare: (setup: SwimSetup) => build(setup.themes),
     event(event: SwimEvent, frame) {
       if (event.type === "clever" && event.trick === "bait") { const m = find(frame, "shark", event.x, event.y); if (m) m.dizzy = true; }
@@ -217,7 +239,7 @@ export function createLife(): Life {
     update(frame) {
       if (last !== frame.swim) { memories.clear(); last = frame.swim; }
       memories.nextFrame();
-      if (!frame.show) change();
+      if (frame.warming) change();
       for (const herd of herds.values()) herd.begin();
       for (const t of frame.swim.things) {
         const herd = herdOf(t);
@@ -231,7 +253,7 @@ export function createLife(): Life {
       for (const herd of herds.values()) herd.end();
     },
     setTier(next) { tier = next; for (const herd of herds.values()) herd.setTier(next); },
-    dispose() { for (const herd of herds.values()) herd.dispose(); herds.clear(); for (const shoal of warm.values()) shoal.dispose(); warm.clear(); },
+    dispose() { revision++; for (const herd of herds.values()) herd.dispose(); herds.clear(); for (const shoal of warm.values()) shoal.dispose(); warm.clear(); group.clear(); },
   };
 }
 const TONES = [0xff5a6e, 0xffc21a, 0x3fe89a, 0x5aa8ff];

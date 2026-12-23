@@ -6,6 +6,7 @@ import type { Skyline } from "./cities/look.ts";
 import { shadowCity } from "./cities/shadows.ts";
 import { clamp, mix, smooth } from "./ease.ts";
 import { glows, sea } from "./kit.ts";
+import { modelRequests, releasePicture } from "./models.ts";
 import type { Frame } from "./parts.ts";
 import { land } from "./water/land.ts";
 
@@ -16,71 +17,81 @@ const VIEW = 58;
 const LIFT = 0.8;
 
 /** `warm` gets a new city ready on the graphics chip, so that its first frame is as quick as the next. */
-export function createHorizon(warm: (what: Object3D) => Promise<void>) {
-  const group = new Group(), built = new Map<string, Skyline>(), ready = new Set<CityId>(), coming = new Set<CityId>();
+export function createHorizon(warm: (what: Object3D, current: () => boolean) => Promise<void>) {
+  const group = new Group();
   group.name = "city";
   let city: Skyline | null = null, from = NEAR, arriving = false;
 
   /** The city on the map, how much of the mist that hides a late one is left, and how much its own sky has come in. */
   let shown: CityId | null = null, mist = 0, sky = 1;
+  let id: CityId | null = null, locked = false, ready = false, revision = 0, retry = false;
 
-  /** Builds the real city, once. It counts as real when the graphics chip has it too. */
-  function build(id: CityId) {
-    const key = `${id} true`;
-    if (!built.has(key)) built.set(key, lookOf(id).skyline());
-    return built.get(key)!;
-  }
-  /** Brings the real city of the map while its outline stands in the mist. When it does not come, the outline stays. */
-  async function fetchCity(id: CityId) {
-    if (ready.has(id) || coming.has(id) || !knowsLook(id)) return;
-    coming.add(id);
-    try {
-      if (!(await loadLook(id))) return;
-      await warm(build(id).group);
-      ready.add(id);
-    } catch (error) { console.warn("city:", error); } finally { coming.delete(id); }
-  }
-
-  /** Each city is built once and kept. A mixed sea leads to the shape of its own name, a known city to its real one. */
-  function choose(id: CityId, locked: boolean) {
-    const key = `${id} ${!locked && ready.has(id)}`;
-    if (!built.has(key)) built.set(key, shadowCity(id));
-    const next = built.get(key)!;
-    if (next === city) return;
-    if (city) group.remove(city.group);
+  function setCity(next: Skyline | null) {
+    if (city) { group.remove(city.group); releasePicture(city.group); }
     city = next;
-    group.add(city.group);
+    if (city) group.add(city.group);
   }
+  async function fetchCity(target: CityId, version: number, onMap: boolean) {
+    let built: Skyline | null = null;
+    try {
+      const look = await loadLook(target);
+      if (!look || version !== revision || locked) return;
+      const request = modelRequests(look.skyline);
+      built = request.picture;
+      await request.ready;
+      if (version !== revision) return;
+      if (onMap) await warm(built.group, () => version === revision);
+      if (version !== revision) return;
+      setCity(built);
+      built = null;
+      ready = true;
+    } catch (error) { console.warn("city:", error); }
+    finally { if (built) releasePicture(built.group); }
+  }
+
+  function choose(next: CityId | null, secret = false) {
+    if (next === id && secret === locked) return false;
+    id = next;
+    locked = secret;
+    ready = false;
+    revision++;
+    setCity(next ? shadowCity(next) : null);
+    return true;
+  }
+  const connected = () => { retry = true; };
+  window.addEventListener("online", connected);
 
   return {
     group,
     /** Before a swim. The look must have been asked for already. */
-    prepare(id: CityId) {
-      if (hasLook(id)) { build(id); ready.add(id); }
-      choose(id, false);
+    async prepare(target: CityId) {
+      choose(target);
+      if (!ready) await fetchCity(target, ++revision, false);
     },
     /** Before the light of a frame is set: mist and own sky of the city on the map, 0 to 1. */
     aim({ show, dt }: Frame) {
       if (show?.type !== "map") { shown = null; mist = 0; sky = 1; return { mist, sky }; }
-      const { city: id, locked } = show, waits = !locked && knowsLook(id) && !ready.has(id), known = hasLook(id) || !knowsLook(id);
-      if (id !== shown) {
-        shown = id;
+      const { city: target, locked: secret } = show;
+      const changed = choose(target, secret);
+      const waits = !secret && knowsLook(target) && !ready, known = hasLook(target) || !knowsLook(target);
+      const entering = target !== shown || changed;
+      if (entering) {
+        shown = target;
         mist = waits ? 1 : 0;
         sky = known ? 1 : 0;
-        // A secret city only shows its sky, so only its colors are needed.
-        void (locked ? loadLook(id) : fetchCity(id));
       } else {
         if (!waits) mist = Math.max(0, mist - dt / LIFT);
         if (known) sky = Math.min(1, sky + dt / LIFT);
       }
-      if (locked) mist = 1;
+      if ((entering || retry) && (secret || !ready)) void (secret ? loadLook(target) : fetchCity(target, ++revision, true));
+      retry = false;
+      if (secret) mist = 1;
       return { mist: smooth(0, 1, mist), sky: smooth(0, 1, sky) };
     },
     update(frame: Frame) {
       sea.townLight.value.setRGB(0, 0, 0);
       const { swim, show } = frame, map = show?.type === "map" ? show : null, last = swim.phase === "arrival";
-      if (map) choose(map.city, map.locked);
-      else if (!show) choose(swim.setup.city, false);
+      if (show && !map) choose(null);
       if (!city) return;
       let distance = mix(FAR, NEAR, clamp(swim.progress * 1.08));
       if (map) distance = VIEW;
@@ -104,5 +115,6 @@ export function createHorizon(warm: (what: Object3D) => Promise<void>) {
         glows.addFar(x, 1.5 + (i % 3) * 1.6, -distance + 12 - (i % 4) * 5, 15 + (i % 3) * 4, 0x6f86b8, 0.2);
       }
     },
+    dispose() { window.removeEventListener("online", connected); revision++; setCity(null); },
   };
 }

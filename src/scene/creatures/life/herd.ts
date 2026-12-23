@@ -43,7 +43,16 @@ export class Herd {
     this.group.add(this.far.mesh);
   }
 
-  setTier(tier: Tier): void { this.from = SWITCH[tier]; this.low = tier === "low"; }
+  setTier(tier: Tier): void {
+    const low = tier === "low";
+    this.from = SWITCH[tier];
+    if (this.mid) {
+      if (low !== this.low) (low ? this.near : this.mid).mesh.geometry.dispose();
+      this.near.mesh.userData.skipWarm = low;
+      this.mid.mesh.userData.skipWarm = !low;
+    }
+    this.low = low;
+  }
   /** Nothing of it was in the last picture, so its shape may change now. */
   get idle(): boolean { return !this.near.mesh.visible && !this.mid?.mesh.visible && !this.far?.mesh.visible; }
   begin(): void { this.near.begin(); this.mid?.begin(); this.far?.begin(); }

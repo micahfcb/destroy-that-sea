@@ -4,7 +4,7 @@
  */
 import { Color, Euler, Group, InstancedMesh, Matrix4, Quaternion, Vector3, type BufferGeometry, type ShaderMaterial } from "three";
 import { mix, smooth } from "../ease.ts";
-import { glows, toy } from "../kit.ts";
+import { glows, sea, toy } from "../kit.ts";
 import { loadModel } from "../models.ts";
 import type { Skyline } from "./look.ts";
 import { FLUTTER } from "./pirateShips.ts";
@@ -39,8 +39,8 @@ const FLAME = 0xff9c3a, EYES = 0xff6a1c;
 const evening = new Color(0x6a4f8c);
 
 export function pirateTown(): Skyline {
-  const group = new Group(), near = new Group(), far = new Group();
-  group.add(near, far);
+  const group = new Group(), near = new Group(), low = new Group(), far = new Group();
+  group.add(near, low, far);
   // The lights burn at once. The shapes follow as soon as the file is here: in a swim it always is.
   void loadModel("pirate-world").then((file) => {
     const base = { ...file.part("harbor").maps, vertexColors: true, mask: "glow", glow: 1.5, gloss: 0.3, rim: 0x201840, far: true } as const;
@@ -60,6 +60,12 @@ export function pirateTown(): Skyline {
       const front = berths.filter((b) => !b.far), back = berths.filter((b) => b.far);
       if (front.length) add(near, part.near, look, front);
       if (back.length) add(near, part.far, look, back);
+      // The skull and sail silhouettes lead the arrival. The fleet sits behind them.
+      if (name === "harbor") add(low, part.near, look, berths);
+      else if (name === "sail") {
+        if (front.length) add(low, part.near, look, front);
+        if (back.length) add(low, part.far, look, back);
+      } else add(low, part.far, look, berths);
       if (name !== "crates" && name !== "hoard") add(far, part.far, look, berths);
     }
   }).catch((error) => console.warn("pirate harbor:", error));
@@ -71,7 +77,9 @@ export function pirateTown(): Skyline {
     light: [0xff9440, 1.2],
     update(frame, distance, night) {
       const { z } = group.position, shine = mix(0.3, 1, night), grow = 1 + smooth(60, 300, distance) * 2.2, close = distance < 170;
-      near.visible = close;
+      const arrivingOnLow = frame.swim.phase === "arrival" && !frame.show && sea.rich.value === 0;
+      near.visible = close && !arrivingOnLow;
+      low.visible = close && arrivingOnLow;
       far.visible = !close;
       const beat = 0.86 + 0.09 * Math.sin(frame.time * 6.1) + 0.05 * Math.sin(frame.time * 13.7);
       // The skull looks at everyone who comes.

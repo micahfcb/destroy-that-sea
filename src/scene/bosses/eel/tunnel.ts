@@ -7,7 +7,7 @@ import { BufferGeometry, Float32BufferAttribute, Mesh, Vector2, Vector4 } from "
 import type { Tier } from "../../../contract.ts";
 import { smooth } from "../../ease.ts";
 import { toy } from "../../kit.ts";
-import { loadMap, mapsReady } from "../../models.ts";
+import { loadMap, materialMapsReady } from "../../models.ts";
 import { blankMaps } from "../../creatures/build/sculpted.ts";
 
 /** Half of the way from wall to wall, metres that are drawn ahead, and behind the swimmer. */
@@ -128,7 +128,7 @@ export function createTunnel(): Tunnel {
     mesh, heat, beam, hole, eel,
     show(from, to, z) {
       ends.set(Math.min(from, to), to);
-      mesh.visible = here && mapsReady() && to - from > 1;
+      mesh.visible = here && materialMapsReady(material) && to - from > 1;
       mesh.position.z = ((z % step) + step) % step;
     },
     async load() {

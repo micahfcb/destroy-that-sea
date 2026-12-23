@@ -19,32 +19,45 @@ export function createPets(shared: Shared): ScenePart {
   group.name = "pets";
   const built = new Map<PetId, Herd>(), loads = new Map<PetId, Promise<void>>(), pose = newPose();
   let tier: Tier = "mid", disposed = false;
+  let wanted: PetId | null = null;
   let vx = 0, vy = 0, cycle = 0, saved = 0, spin = 0, ring = 0;
 
+  function choose(id: PetId | null) {
+    wanted = id;
+    for (const [one, herd] of built) {
+      if (one === id) continue;
+      group.remove(herd.group);
+      herd.dispose();
+      built.delete(one);
+    }
+  }
+
   function load(id: PetId): Promise<void> {
+    if (built.has(id)) return Promise.resolve();
     const pending = loads.get(id);
     if (pending) return pending;
     const species = pets[id];
     const work = loadAnimal(species.file, species.light).then((model) => {
-      if (disposed) return;
+      if (disposed || wanted !== id) { model.near.dispose(); model.mid?.dispose(); model.far?.dispose(); return; }
       const herd = new Herd(species, model);
       herd.setTier(tier);
       built.set(id, herd);
       group.add(herd.group);
     }).catch((error: unknown) => {
       console.error("scene: a pet could not load", id, error);
-    });
+    }).finally(() => loads.delete(id));
     loads.set(id, work);
     return work;
   }
 
   return {
     group,
-    prepare(setup) { saved = 0; if (setup.pet) return load(setup.pet); },
+    prepare(setup) { saved = 0; choose(setup.pet); if (setup.pet) return load(setup.pet); },
     event(event) { if (event.type === "saved") saved = 1; },
     update(frame) {
       for (const h of built.values()) h.begin();
       const { pet } = frame.swim, { dt, time } = frame;
+      if (frame.show && (pet?.id ?? null) !== wanted) choose(pet?.id ?? null);
       if (pet) {
         const shop = frame.show?.type === "shop", busy = pet.busy > 0;
         vx = toward(vx, pet.vx ?? 0, 8, dt);
@@ -65,7 +78,7 @@ export function createPets(shared: Shared): ScenePart {
         place.compose(at.set(x, y, z), q.setFromEuler(turn), size.setScalar(k));
         const herd = built.get(pet.id);
         if (herd) herd.put(place, pose, 0);
-        else void load(pet.id);
+        else if (shop || frame.warming) void load(pet.id);
         tricks(pet.id, busy, x, y, frame.z - z, dt);
       }
       for (const h of built.values()) h.end();

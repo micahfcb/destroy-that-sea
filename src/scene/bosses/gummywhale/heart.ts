@@ -1,6 +1,6 @@
 /** The heart of the whale: a dark shell of two halves. It swings open in the beat, and the golden core shines out. */
 import { BufferGeometry, Mesh, Vector4 } from "three";
-import { loadModel, mapsReady } from "../../models.ts";
+import { loadModel, materialMapsReady } from "../../models.ts";
 import { gummy, type Gummy } from "./gummy.ts";
 import { unpack } from "./whale.ts";
 
@@ -44,7 +44,7 @@ export function createHeart(): Heart {
       look.uniforms.uMap.value = maps.map; look.uniforms.uRelief.value = maps.relief;
       here = true;
     },
-    ready: () => here && mapsReady(),
+    ready: () => here && materialMapsReady(look),
     dispose() { look.dispose(); },
   };
 }

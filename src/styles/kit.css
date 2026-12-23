@@ -21,7 +21,8 @@
 
 /* The lamp in the glass. Its light falls on the water around it. */
 .go { position: relative; isolation: isolate; border-radius: 99em; min-height: var(--tap); height: calc(15 * var(--u)); padding: 0 calc(8 * var(--u)); color: var(--lamp-ink); font-weight: 700; font-size: calc(6.6 * var(--u)); line-height: 1; white-space: nowrap; transition: transform .35s var(--settle); }
-.go-glass { position: absolute; inset: -1.5%; z-index: -1; border: calc(7.7 * var(--u)) solid; border-image: url("/ui/go.webp") 48% 24% fill / 50% calc(7.6 * var(--u)); }
+.go { background: linear-gradient(#ffdf8a, var(--lamp) 56%, #e99028); }
+.go-glass { position: absolute; inset: -1.5%; z-index: -1; border: calc(7.7 * var(--u)) solid transparent; border-image: url("/ui/go.webp") 48% 24% fill / 50% calc(7.6 * var(--u)); }
 .go-glow { position: absolute; inset: -75% -26%; z-index: -2; background: radial-gradient(closest-side, rgba(255, 180, 70, .60), rgba(255, 150, 40, .24) 52%, transparent); animation: breathe 4.6s ease-in-out infinite; }
 @keyframes breathe { 50% { opacity: .62; } }
 /* The light reaches further than the button. Only the button itself takes a tap. */

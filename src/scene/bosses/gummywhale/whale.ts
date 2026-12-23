@@ -1,6 +1,6 @@
 /** The moving body of the gummy whale: mouth, cheeks, lids, fins and tail, all in the vertex shader. Sculpt: art/cast/gummywhale.py. */
 import { BufferAttribute, BufferGeometry, Mesh, Vector4 } from "three";
-import { loadModel, mapsReady } from "../../models.ts";
+import { loadModel, materialMapsReady } from "../../models.ts";
 import { gummy, type Gummy } from "./gummy.ts";
 
 /** Kinds of parts and the scale of packed places, as in the sculpt. */
@@ -124,7 +124,7 @@ export function createWhale(): WhaleBody {
       look.uniforms.uMap.value = maps.map; look.uniforms.uRelief.value = maps.relief;
       here = true;
     },
-    ready: () => here && mapsReady(),
+    ready: () => here && materialMapsReady(look),
     dispose() { look.dispose(); },
   };
 }

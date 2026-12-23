@@ -15,6 +15,8 @@
 
 .town-name { position: relative; display: flex; align-items: center; justify-content: center; }
 .town-name img { height: var(--name, calc(27 * var(--u))); width: auto; max-width: 78cqw; object-fit: contain; }
+.town-name img[hidden] { display: none; }
+.town-text { display: grid; place-items: center; min-height: var(--name, calc(27 * var(--u))); font-size: min(calc(var(--name, 27 * var(--u)) * .48), 7cqw); line-height: 1; text-shadow: 0 .08em .2em var(--ink), 0 0 .2em var(--ink); }
 .town-name > b { font-size: calc(15 * var(--u)); color: var(--gold); text-shadow: 0 0 .4em rgba(2, 14, 34, .8); }
 
 .ready-words { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 11cqh var(--right) calc(var(--bottom) + 7cqh) var(--left); }

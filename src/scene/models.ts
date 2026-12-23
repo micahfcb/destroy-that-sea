@@ -13,7 +13,7 @@
  */
 import {
   Box3, BufferAttribute, BufferGeometry, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, LinearFilter, LinearMipmapLinearFilter,
-  Matrix4, NoColorSpace, Quaternion, RepeatWrapping, SRGBColorSpace, Texture, Vector3, type Color, type Material, type WebGLRenderer,
+  Matrix4, NoColorSpace, Quaternion, RepeatWrapping, SRGBColorSpace, Texture, Vector3, type Color, type Material, type Mesh, type Object3D, type ShaderMaterial, type WebGLRenderer,
 } from "three";
 import type { Tier } from "../contract.ts";
 
@@ -31,7 +31,7 @@ export type ModelPart = {
   shapes: { name: string; move: Float32Array; turn: Float32Array | null }[];
   size: Box3;
 };
-export type Model = { part(name: string): ModelPart; names: string[] };
+export type Model = { part(name: string): ModelPart; names: string[]; geometries: Set<BufferGeometry>; textures: Set<Texture> };
 
 // ---------- the file ----------
 
@@ -112,14 +112,40 @@ async function texture(blob: Blob, color: boolean) {
 }
 
 let swimming = false;
+const held = new Set<{ textures: Iterable<Texture>; enter: () => void }>();
 /** Engine only: while someone swims, files are unpacked in small pieces between the frames. */
-export function setSwimming(on: boolean) { swimming = on; }
+export function setSwimming(on: boolean) { swimming = on; if (!on && held.size) admitArt(); }
 /** Lets the next frame go first. Costs nothing on a loading screen. */
 const breathe = () => (swimming ? new Promise<void>((done) => setTimeout(done, 8)) : undefined);
 /** True when every loaded map is on the graphics chip. */
 export const mapsReady = () => waiting.length === 0;
-/** Engine only: one map during a swim. */
-export function uploadOne(renderer: WebGLRenderer) { const t = waiting.shift(); if (t) renderer.initTexture(t); }
+/** Other art can still be queued when these maps are already on the chip. */
+export const materialMapsReady = (material: ShaderMaterial): boolean =>
+  !waiting.includes(material.uniforms.uMap?.value) && !waiting.includes(material.uniforms.uRelief?.value);
+
+function admitArt() {
+  for (const item of held) {
+    if (swimming && [...item.textures].some((texture) => waiting.includes(texture))) continue;
+    held.delete(item);
+    item.enter();
+  }
+}
+
+/** Late art is attached only after a calm frame has had a chance to upload its maps. */
+function waitForCalm<T>(value: T, textures: Iterable<Texture>): T | Promise<T> {
+  if (!swimming) return value;
+  return new Promise<T>((done) => { held.add({ textures, enter: () => done(value) }); });
+}
+/** A texture is an atomic driver call. Never start a second one after spending the slice. */
+export function uploadSlice(renderer: WebGLRenderer, ms = 4) {
+  const until = performance.now() + ms;
+  do {
+    const texture = waiting.shift();
+    if (!texture) break;
+    renderer.initTexture(texture);
+  } while (performance.now() < until);
+  if (held.size) admitArt();
+}
 
 /** Engine only: hands the new maps to the graphics chip, one for each frame, so the loading picture keeps moving. */
 export async function uploadMaps(renderer: WebGLRenderer, pause: () => Promise<void>) {
@@ -189,6 +215,8 @@ async function build(file: ArrayBuffer): Promise<Model> {
   for (const [name, g] of light) { const p = parts.get(name); if (p) p.far = g; }
   return {
     names: [...parts.keys()],
+    geometries: new Set([...light.values(), ...[...parts.values()].map((part) => part.near)]),
+    textures: new Set((await Promise.all(textures.values())).filter((t): t is Texture => !!t)),
     part(name) {
       const p = parts.get(name);
       if (!p) throw new Error(`no model part ${name}, only ${[...parts.keys()].join(", ")}`);
@@ -197,31 +225,112 @@ async function build(file: ArrayBuffer): Promise<Model> {
   };
 }
 
-const maps = new Map<string, Promise<Texture>>();
+const maps = new Map<string, Promise<Texture>>(), loadedMaps = new Map<string, Texture>();
 /** A picture of its own from `public/models/<name>.webp`, for example the sea floor. `color`: false for relief and masks. */
 export function loadMap(name: string, color = true): Promise<Texture> {
   let map = maps.get(name);
   if (!map) {
-    map = get(`${import.meta.env.BASE_URL}models/${name}.webp`).then((file) => texture(new Blob([file], { type: "image/webp" }), color));
+    map = get(`${import.meta.env.BASE_URL}models/${name}.webp`).then((file) => texture(new Blob([file], { type: "image/webp" }), color)).then((value) => waitForCalm(value, [value]));
     maps.set(name, map);
+    void map.then((value) => loadedMaps.set(name, value), () => {});
     map.catch(() => maps.delete(name));
   }
   return map;
 }
 
-const known = new Map<string, Promise<Model>>(), arrived = new Set<string>();
+const known = new Map<string, Promise<Model>>(), arrived = new Map<string, Model>();
+const lastUsed = new Map<string, number>();
+let gathering: Set<Promise<Model>> | undefined;
 /** The file is already here, so a late prop can be there from the first metre. */
 export const isLoaded = (file: string) => arrived.has(file);
 /** Loads once and stays. Rejects after three tries, and then a later call tries again. */
 export function loadModel(file: string): Promise<Model> {
+  lastUsed.set(file, performance.now());
   let model = known.get(file);
   if (!model) {
-    model = get(`${import.meta.env.BASE_URL}models/${file}.glb`).then(build);
+    model = get(`${import.meta.env.BASE_URL}models/${file}.glb`).then(build).then((value) => waitForCalm(value, value.textures));
     known.set(file, model);
-    void model.then(() => arrived.add(file), () => {});
-    model.catch(() => known.delete(file));
+    void model.then((value) => { arrived.set(file, value); lastUsed.set(file, performance.now()); }, () => {});
+    model.catch(() => { known.delete(file); lastUsed.delete(file); });
   }
+  gathering?.add(model);
   return model;
+}
+
+/** Some pictures attach their sculpt as soon as the model loads. Wait for their requests before showing them. */
+export function modelRequests<T>(build: () => T) {
+  const before = gathering, requests = new Set<Promise<Model>>();
+  gathering = requests;
+  try {
+    const picture = build();
+    const ready = Promise.allSettled(requests).then((results) => {
+      for (const result of results) if (result.status === "rejected") throw result.reason;
+    });
+    return { picture, ready };
+  }
+  finally { gathering = before; }
+}
+
+function dropTexture(t: Texture) {
+  const queued = waiting.indexOf(t);
+  if (queued >= 0) waiting.splice(queued, 1);
+  t.dispose();
+  (t.image as ImageBitmap | undefined)?.close?.();
+}
+
+export function texturesOf(root: Object3D): Set<Texture> {
+  const used = new Set<Texture>();
+  root.traverse((node) => {
+    for (const m of [(node as Mesh).material].flat() as (ShaderMaterial | undefined)[]) {
+      for (const u of Object.values(m?.uniforms ?? {})) if ((u.value as Texture | null)?.isTexture) used.add(u.value as Texture);
+    }
+  });
+  return used;
+}
+
+/** Drops model data only after the owners have detached the parts that referenced it. */
+export function trimModelCache(root: Object3D, ground: ReadonlySet<string>) {
+  const used = texturesOf(root), positions = new Set<BufferGeometry["attributes"]["position"]>();
+  root.traverse((node) => { const g = (node as Mesh).geometry; if (g) positions.add(g.attributes.position); });
+  const now = performance.now();
+  for (const [name, model] of arrived) {
+    if (now - lastUsed.get(name)! < 1500 || [...model.geometries].some((g) => positions.has(g.attributes.position)) || [...model.textures].some((t) => used.has(t))) continue;
+    for (const g of model.geometries) g.dispose();
+    for (const t of model.textures) dropTexture(t);
+    known.delete(name);
+    arrived.delete(name);
+    lastUsed.delete(name);
+  }
+  for (const [name, map] of loadedMaps) {
+    if (name.startsWith("seabed-") || ground.has(name) || used.has(map)) continue;
+    dropTexture(map);
+    maps.delete(name);
+    loadedMaps.delete(name);
+  }
+}
+
+/** Disposes resources made by a temporary picture. Models retain ownership of their shared data. */
+export function releasePicture(root: Object3D) {
+  const sharedGeometry = new Set([...arrived.values()].flatMap((m) => [...m.geometries]));
+  const sharedTextures = new Set([...loadedMaps.values(), ...[...arrived.values()].flatMap((m) => [...m.textures])]);
+  const geometries = new Set<BufferGeometry>(), materials = new Set<ShaderMaterial>(), textures = new Set<Texture>();
+  root.traverse((node) => {
+    const mesh = node as InstancedMesh;
+    if (mesh.isInstancedMesh) mesh.dispose();
+    if (mesh.geometry && !sharedGeometry.has(mesh.geometry)) geometries.add(mesh.geometry);
+    for (const material of [mesh.material].flat() as (ShaderMaterial | undefined)[]) {
+      if (!material) continue;
+      materials.add(material);
+      for (const uniform of [material.uniforms?.uMap, material.uniforms?.uRelief]) {
+        const texture = uniform?.value as Texture | undefined;
+        if (texture?.isTexture && !sharedTextures.has(texture)) textures.add(texture);
+      }
+    }
+  });
+  for (const g of geometries) g.dispose();
+  for (const m of materials) m.dispose();
+  for (const t of textures) dropTexture(t);
+  root.clear();
 }
 
 // ---------- many copies ----------

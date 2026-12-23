@@ -43,8 +43,8 @@ export function band(s: Sprites, boss: Boss, frame: Frame, slot: number): void {
 export function waiting(s: Sprites, x: number, y: number, z: number, frame: Frame, k: number): void {
   if (k < 0.02) return;
   const { time } = frame;
-  glows.add(x, y, z + 0.4, 2.3 + 0.2 * sin(time * 8), 0xffa030, 0.26 * k);
-  lamps.add(x, y, z + 0.8, 5, 0xffa040, 1.1 * k);
+  glows.add(x, y, z + 0.4, 2.3 + 0.2 * sin(time * 8), 0xffa030, 0.17 * k);
+  lamps.add(x, y, z + 0.8, 5, 0xffa040, 0.6 * k);
   for (let i = 0; i < 2; i++) {
     const t = (time * 1.1 + i / 2) % 1, b = s.start(SHAPE.ring, x, y, z + 0.6, 2 - 0.95 * t);
     b.t = t; b.light = 0.4; b.near = 1;

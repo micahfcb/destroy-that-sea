@@ -63,7 +63,7 @@ def head(s, face, skin="skin"):
     s.cut(ball((ex + 0.004, ey - 0.002, 0.172), (0.046, 0.038, 0.034)), None, 0.03, both=True)
     s.add(ball(EYE, EYE_R), "eye", 0, both=True)
     # Lids: two shells around the eye. The upper one hangs a little, which gives the calm, sly look.
-    open_, slant, bend = face.get("open", 0.021), face.get("slant", 0.10), -3.4
+    open_, slant, bend = face.get("open", 0.021), face.get("slant", 0.10), face.get("arch", -3.4)
     for side in (1, -1):
         c = vec(ex * side, ey, ez); n_ = norm(vec(-slant * side, 1, 0.10)); at = c + vec(0, open_, 0.03); R = EYE_R + 0.0055
         with s.group(0.005): s.add(ball(c, R), skin); s.cut(plane(at, n_, bend), None, 0.003)
@@ -111,16 +111,18 @@ def shirt(s, look):
         if loose: s.add(tube([(0, 0.08, 0), (0, hem - 0.04, 0)], lambda t: (0.112 + 0.080 * t ** 0.8) * g, 8, 0.80, (0, 0, 1)), mat, 0.05)
         s.add(limb((0.03, 0.428, -0.014), (0.155, 0.424, -0.004), 0.050 * g, 0.060 * g), mat, 0.04, both=True)
         if sleeve == 1: s.add(limb((0.14, 0.420, 0), (end + 0.05, 0.416, 0), 0.062 * g, 0.066 * g), mat, 0.03, both=True)
-        if sleeve == 2: s.add(limb((0.14, 0.420, 0), (0.40, 0.420, 0), 0.062 * g, 0.049 * g), mat, 0.03, both=True); s.add(limb((0.40, 0.420, 0), (end + 0.04, 0.420, 0), 0.049 * g, 0.036), mat, 0.02, both=True); s.add(ball((0.476, 0.424, 0.006), (0.085, 0.050 * g, 0.050 * g)), mat, 0.02, both=True)
+        if sleeve == 2: s.add(ball((0.288, 0.420, -0.001), (0.105, 0.053 * g, 0.066 * g)), mat, 0.02, both=True); s.add(limb((0.14, 0.420, 0), (0.40, 0.420, 0), 0.062 * g, 0.049 * g), mat, 0.03, both=True); s.add(limb((0.40, 0.420, 0), (end + 0.04, 0.420, 0), 0.049 * g, 0.036), mat, 0.02, both=True); s.add(ball((0.476, 0.424, 0.006), (0.085, 0.050 * g, 0.050 * g)), mat, 0.02, both=True)
+        s.add(limb((-0.045, 0.452, -0.048), (0.045, 0.452, -0.048), 0.037, 0.037), mat, 0.03)  # up to the collar behind
         # Shoulder blades and the long muscles beside the spine carry the back.
         s.add(ball((0.074, 0.345, -0.078), (0.042, 0.070, 0.030), turned(0, 0, 0.25)), mat, 0.022, both=True)
         s.add(ball((0.050, 0.17, -0.066), (0.034, 0.13, 0.026)), mat, 0.03, both=True)
         s.cut(limb((0, 0.41, -0.126), (0, 0.05, -0.108), 0.014, 0.012), None, 0.045)
         if loose: s.cut(plane((0, hem, 0), (0, 1, -0.10)), None, 0.006); s.cut(ball((0, hem, 0), (0.158 * g, 0.022, 0.124 * g)), "dark", 0.004)
-        s.cut(plane((end, 0.42, 0), (-1, 0.12, 0)), None, 0.006, both=True)
+        # Without a sleeve only the hole for the arm is cut, because the hem and the hips are wider than the shoulders.
+        s.cut(plane((end, 0.42, 0), (-1, 0.12, 0)) if sleeve else box((end + 0.10, 0.42, 0), (0.10, 0.125, 0.20), 0.04), None, 0.006, both=True)
         if sleeve: r = (0.052, 0.060) if sleeve == 1 else (0.029, 0.030); s.cut(limb((end - 0.025, 0.417, 0), (end + 0.06, 0.417, 0), *(x * (g if sleeve == 1 else 1) for x in r)), "dark", 0.004, both=True)
         s.cut(limb((0, 0.46, 0.004), (0, 0.62, 0.012), 0.056, 0.064), None, 0.008)
-        s.add(ring((0, 0.480, -0.003), (0, 1, 0.24), 0.0650, 0.0095), "trim", 0.004)
+        s.add(ring((0, 0.480, -0.003), (0, 1, 0.24), 0.0650 * max(g, 1), 0.0095), "trim", 0.004)
 
 HIGH = {0: 0.55, 1: 0.12, 2: 0.0}   # how much the edge of a leg rises to the outside
 def shorts(s, look, mat="shorts"):
@@ -131,24 +133,25 @@ def shorts(s, look, mat="shorts"):
         if legs < 2: s.add(limb((0.080, -0.10, 0), (0.104, -0.255, 0.006), 0.086 * g, (0.100 if legs else 0.088) * g), mat, 0.026, both=True)
         else:
             s.add(limb((0.082, -0.10, 0), (0.095, -0.355, 0.004), 0.086 * g, 0.060 * g), mat, 0.026, both=True); s.add(limb((0.095, -0.355, 0.004), (0.1, -0.66, -0.005), 0.060 * g, 0.043), mat, 0.02, both=True)
-            s.add(ball((0.097, -0.455, -0.020), (0.057 * g, 0.105, 0.055 * g)), mat, 0.025, both=True)
+            s.add(ball((0.092, -0.200, 0.000), (0.080 * g, 0.150, 0.092 * g)), mat, 0.03, both=True); s.add(ball((0.097, -0.455, -0.020), (0.057 * g, 0.105, 0.055 * g)), mat, 0.025, both=True)
         s.cut(plane((0.1, end, 0), (-HIGH[legs], 1, -0.06)), None, 0.006, both=True)
-        r = {0: (0.070, 0.082), 1: (0.076, 0.092), 2: (0.032, 0.034)}[legs]
+        r = {0: (0.054, 0.074), 1: (0.076, 0.092), 2: (0.032, 0.034)}[legs]
         s.cut(limb((0.096, end + 0.035, 0.003), (0.105, end - 0.05, 0.006), *(x * (g if legs < 2 else 1) for x in r)), "dark", 0.004, both=True)
 
 # ---------------------------------------------------------------- swim goggles, pushed up into the hair
 def _on_skull(x, y, grow):
     r = vec(0.150, 0.143, 0.156) * grow; h = clamp((y - SKULL[1]) / r[1], -0.98, 0.98); return r, np.sqrt(1 - h * h)
-def goggles(s, grow=1.075):
+def goggles(s, grow):
     """Two lenses in soft rubber on a band. Returns the loops of the net, in the measure of the small head."""
     s.frame = BIG; o = []; line = []
     for a in np.linspace(0, 2 * np.pi, 25):
-        y = 0.772 + 0.056 * np.cos(a); r, k = _on_skull(0, y, grow + 0.012); line.append((np.sin(a) * r[0] * k, y, SKULL[2] + np.cos(a) * r[2] * k))
+        y = 0.782 + 0.066 * np.cos(a); r, k = _on_skull(0, y, grow + 0.012); line.append((np.sin(a) * r[0] * k, y, SKULL[2] + np.cos(a) * r[2] * k))
     s.add(tube(line, 0.0098, 60), "strap", 0.002); o.append(("strap", line, 25, 6, (.018, .018), (0, 1, 0), (False, False)))
     for side in (1, -1):
-        r, k = _on_skull(0, 0.828, grow); x = 0.054; at = vec(x * side, 0.828, SKULL[2] + r[2] * np.sqrt(max(k * k - (x / r[0]) ** 2, 0))); n = norm(vec(0.24 * side, 0.46, 0.86)); at = at + n * 0.010
+        r, k = _on_skull(0, 0.848, grow); x = 0.054; at = vec(x * side, 0.848, SKULL[2] + r[2] * np.sqrt(max(k * k - (x / r[0]) ** 2, 0))); n = norm(vec(0.24 * side, 0.60, 0.80)); at = at + n * 0.010
         u = norm(np.cross(vec(0, 1, 0), n)); v = np.cross(n, u); loop = [at + (u * np.cos(a) * 1.16 + v * np.sin(a) * 0.90) * 0.039 for a in np.linspace(-np.pi / 2, 1.5 * np.pi, 25)]
-        s.add(tube([at - n * 0.016, at + n * 0.004], 0.036, 4), "rubber", 0.004); s.add(ball(at + n * 0.002, (0.040, 0.031, 0.012), np.stack([u, v, n])), "glass", 0.001); s.add(tube(loop, 0.0098, 50), "rubber", 0.002)
+        with s.group(0.004): s.add(tube([at - n * 0.016, at + n * 0.004], 0.036, 4), "rubber"); s.cut(plane(at + n * 0.002, -n), None, 0.002)
+        s.add(ball(at + n * 0.002, (0.040, 0.031, 0.012), np.stack([u, v, n])), "glass", 0.001); s.add(tube(loop, 0.0098, 50), "rubber", 0.002)
         o.append(("rim", loop, 21, 7, (.019, .019), n, (False, False))); o.append(("glass", [at - n * 0.004, at + n * 0.012], [0, .45, .8, 1], 14, (.036, .028), v, (False, True)))
     s.frame = None; return o
 
@@ -159,7 +162,7 @@ def build(name):
     bare(s, look["girth"]); hand(s)
     with s.group(0.016): head(s, FACES[name])
     marks = [len(s.rows)]; shorts(s, look); marks.append(len(s.rows)); shirt(s, look); marks.append(len(s.rows)); s.frame = BIG; hair = STYLES[look["hair"]](s); s.frame = None; marks.append(len(s.rows))
-    worn = goggles(s) if "goggles" in look else []; give_relief(s, look); return s, look, lofts(s, look, marks, hair, worn)
+    worn = goggles(s, look.get("over", 1.075)) if "goggles" in look else []; give_relief(s, look); return s, look, lofts(s, look, marks, hair, worn)
 
 def lofts(s, look, marks, locks, worn):
     """Loops around every limb, garment, finger and lock."""
@@ -218,7 +221,7 @@ def give_relief(s, look):
             o[c] = tight * (0.0034 * pull + 0.006 * big) + (0.0036 if look["sleeve"] == 1 else 0.0024) * arm * folds(q, 5, 0.055, (1.8, 0.6, 0.6))
             if seams: o[c] -= 0.0014 * np.exp(-(panel_edge(q, look["girth"]) / 0.0022) ** 2) * (1 - arm)
         k = m == s.mat("hair")
-        if k.any(): o[k] = 0.0012 * coils(p[k]) if look["hair"] == "puffs" else 0.0022 * strands(p[k])
+        if k.any(): o[k] = 0.0020 * strands(s, p[k], look["hair"])
         k = m == s.mat("coil")
         if k.any(): o[k] = 0.0018 * coils(p[k])
         k = m == s.mat("tie")
@@ -247,7 +250,7 @@ def paint(s, look, p, n, m, w, o):
     if k.any():
         q = p[k]; c[k] = L["shirt"]; end, x, y = SLEEVE[look["sleeve"]], np.abs(q[:, 0]), q[:, 1]; loose = look["legs"] == 1
         if look["panel"] != look["shirt"]: e = panel_edge(q, look["girth"]); body = (x < (0.172 if look["sleeve"] else 0.2)) & (y < 0.40); tint(k, L["panel"], (e > 0) & body); tint(k, L["trim"], (np.abs(e) < 0.0032) & body)
-        tint(k, L["trim"], x > end - (0.016 if look["sleeve"] else 0.011))
+        tint(k, L["trim"], (x > end - (0.016 if look["sleeve"] else 0.011)) & (y > 0.27))
         if loose: tint(k, L["trim"], y < -0.064)
         # The mark: large on the back, where it is seen while swimming, and small on the chest.
         for area, middle, size in (((q[:, 2] < -0.03) & (x < 0.13), (0, 0.270), 0.100), ((q[:, 2] > 0.03) & (x < 0.13), (0.050, 0.345), 0.027)):
@@ -259,7 +262,7 @@ def paint(s, look, p, n, m, w, o):
         if legs: tint(k, L["stripe"], np.where(x > 0.10, np.abs(z), 1.0) < 0.011)
         if legs != 1: tint(k, L["trim"], q[:, 1] < LEG[legs] + (HIGH[legs] * (x - 0.1) + 0.012))
         gloss[k] = 0.04; c[k] *= (1 + 0.04 * noise(q, 0.0035, 4))[:, None]
-    for name, col, gl in (("trim", L["trim"], 0.35), ("dark", L["dark"] * 0.35, 0.0), ("teeth", lin(0xf0ebe0), 0.7), ("tie", L.get("tie", L["trim"]), 0.2), ("rubber", L.get("goggles", L["trim"]), 0.6), ("strap", L.get("goggles", L["trim"]) * 0.55, 0.35), ("lip", mix(L["skin"], lin(0xc2453f), 0.55), 0.6), ("mouth", lin(0x5a1a1c), 0.4), ("brow", mix(L["hair_dark"], L["hair_light"], 0.25), 0.35), ("lash", lin(0x1c0f0c), 0.4)):
+    for name, col, gl in (("trim", L["trim"], 0.35), ("dark", L["dark"] * 0.35, 0.0), ("teeth", lin(0xf0ebe0), 0.7), ("tie", L.get("tie", L["trim"]), 0.2), ("rubber", L.get("goggles", L["trim"]), 0.6), ("strap", L.get("goggles", L["trim"]) * 0.55, 0.35), ("lip", mix(L["skin"], lin(0xc2453f), 0.42), 0.6), ("mouth", lin(0x5a1a1c), 0.4), ("brow", mix(L["hair_dark"], L["hair_light"], 0.25), 0.35), ("lash", lin(0x1c0f0c), 0.4)):
         k = is_(name)
         if k.any(): c[k] = col; gloss[k] = gl
     k = is_("lip"); soft[k] = 0.3
@@ -267,17 +270,17 @@ def paint(s, look, p, n, m, w, o):
     if k.any(): c[k] = mix(L["hair_dark"], L["hair_light"], clamp(0.30 + 0.40 * coils(p[k]) + 0.25 * n[k][:, 1])[:, None]); gloss[k] = 0.2
     k = is_("glass")
     if k.any():  # the sky above in it, the dark hair below, and a bright bar of light
-        q = h[k]; t = smooth(0.795, 0.865, q[:, 1]); bar = np.abs(q[:, 1] - 0.838 - 0.7 * (np.abs(q[:, 0]) - 0.050)); c[k] = mix(lin(0x0e3a58), lin(0x9fe4f4), t[:, None]); tint(k, vec(1, 1, 1), 0.85 * (bar < 0.0042) + 0.5 * (np.abs(bar - 0.011) < 0.0016)); gloss[k] = 1.0
+        q = h[k]; t = smooth(0.812, 0.882, q[:, 1]); bar = np.abs(q[:, 1] - 0.856 - 0.7 * (np.abs(q[:, 0]) - 0.050)); c[k] = mix(lin(0x0e3a58), lin(0x9fe4f4), t[:, None]); tint(k, vec(1, 1, 1), 0.85 * (bar < 0.0042) + 0.5 * (np.abs(bar - 0.011) < 0.0016)); gloss[k] = 1.0
     k = is_("hair")
     if k.any():
-        t = w[k]; q = p[k]; line = strands(q); tone = np.sin(o[k] * 12.9898) * 43758.5; tone -= np.floor(tone)
+        t = w[k]; q = p[k]; line = strands(s, q, look["hair"], t, o[k]); tone = np.sin(o[k] * 12.9898) * 43758.5; tone -= np.floor(tone)
         k2 = clamp(0.12 + 0.55 * smooth(0.15, 0.95, t) + 0.28 * line + 0.22 * (tone - 0.5) + 0.22 * smooth(-0.2, 0.8, n[k][:, 1])); c[k] = mix(L["hair_dark"], L["hair_light"], k2[:, None]); gloss[k] = 0.34
     k = is_("eye")
     if k.any():
         q = h[k]; side = np.sign(q[:, 0]); e = q - np.stack([side * EYE[0], np.full(len(q), EYE[1]), np.full(len(q), EYE[2])], -1); d = norm(e); look_ = norm(np.stack([side * 0.05, np.full(len(q), -0.03), np.ones(len(q))], -1))
         a = np.arccos(clamp(dot(d, look_), -1, 1)); ang = np.arctan2(d[:, 1], d[:, 0]); col = np.tile(lin(0xf4f1ea), (len(q), 1))
         fiber = 0.75 + 0.25 * noise(np.stack([np.cos(ang) * 6, np.sin(ang) * 6, a * 1.5], -1), 0.5, 3); iris = L["iris"] * (0.55 + 1.5 * smooth(0.18, 0.5, a) * smooth(0.6, -0.8, np.sin(ang)))[:, None] * fiber[:, None]
-        r, pup = 0.56, 0.27; col = np.where((a < r)[:, None], iris, col); col = np.where((np.abs(a - r) < 0.045)[:, None], L["iris"] * 0.16, col); col = np.where((a < pup)[:, None], vec(0.004, 0.004, 0.007), col)
+        r, pup = look.get("iris_size", 0.56), 0.27; col = np.where((a < r)[:, None], iris, col); col = np.where((np.abs(a - r) < 0.045)[:, None], L["iris"] * 0.16, col); col = np.where((a < pup)[:, None], vec(0.004, 0.004, 0.007), col)
         for at, rr in (((-0.26, 0.30, 0.92), 0.15), ((0.20, -0.22, 0.95), 0.07)): col = np.where((np.arccos(clamp(dot(d, norm(vec(*at))), -1, 1)) < rr)[:, None], vec(1, 1, 1), col)
         c[k] = col * (0.45 + 0.55 * smooth(0.034, 0.006, e[:, 1] - 0.0))[:, None]; gloss[k] = 1.0
     return c, gloss, soft

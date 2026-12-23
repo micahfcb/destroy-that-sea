@@ -4,10 +4,13 @@ import { brick, curve, dot, lathe, loft, ring, tube } from "../build/shapes.ts";
 
 const { sin, cos, PI, max } = Math;
 const TURN = PI * 2;
-const GOLD = rgb(0xffb52a), PALE = rgb(0xffe08a), BRONZE = rgb(0xa8602a), IRON = rgb(0x35304a), DARK = rgb(0x1c1428), FOAM = rgb(0xffe8cc), CREAM = rgb(0xfff0c8), EMBER = rgb(0xff6a18);
+const GOLD = rgb(0xdc9424), PALE = rgb(0xf0c46a), BRONZE = rgb(0xa8602a), IRON = rgb(0x35304a), DARK = rgb(0x1c1428), FOAM = rgb(0xffe8cc), CREAM = rgb(0xfff0c8), EMBER = rgb(0xff6a18);
 
-/** Circle, triangle, square, star: each always has the same color, on the keys, the locks and in the menus. */
-const SYMBOLS: readonly Rgb[] = [[0.02, 0.5, 0.62], [0.95, 0.27, 0.01], [0.86, 0.07, 0.06], [0.5, 0.24, 0.95]];
+/**
+ * Circle teal, triangle orange, square red, star purple: the same on the keys, the locks and in the menus. Here they are deeper
+ * than on a flat picture, because strong light would bleach them toward yellow and pink.
+ */
+const SYMBOLS: readonly Rgb[] = [[0.01, 0.34, 0.46], [0.66, 0.17, 0.005], [0.52, 0.02, 0.02], [0.34, 0.13, 0.78]];
 export const SYMBOL_LIGHT = [0x2fd8f0, 0xffa020, 0xff4a40, 0xb070ff] as const;
 
 type Outline = readonly (readonly [number, number])[];

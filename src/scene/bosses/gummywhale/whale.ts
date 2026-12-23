@@ -30,9 +30,9 @@ vec3 skinAt(vec3 p, float side, float deep) {
     q.x *= 1.0 - 0.14 * uMouth.x * exp(-dy * dy * 5.0) * front;
     // For spitting, the lips come together to a tube.
     float lips = exp(-dy * dy * 9.0) * front * uMouth.y;
-    q.x *= 1.0 - 0.62 * lips;
-    q.y = mix(q.y, -0.2 + dy + side * 0.13 * ex, lips * 0.85);
-    q.z += 0.30 * lips * (0.4 + 0.6 * ex);
+    q.x *= 1.0 - 0.76 * lips;
+    q.y = mix(q.y, -0.2 + dy + side * 0.10 * ex, lips * 0.85);
+    q.z += lips * (0.20 + 0.75 * p.x * p.x);
     vec3 cheek = vec3(abs(p.x), p.yz) - vec3(0.74, -0.16, 0.42);
     q += normalize(p + vec3(0.0, 0.05, 0.25)) * 0.36 * uMouth.z * exp(-dot(cheek, cheek) * 4.5);
   }
@@ -61,7 +61,9 @@ const bend = /* glsl */ `{
     if (dot(now, now) > 1e-12) objectNormal = normalize(now);
     // Down in the mouth it glows: this is where the way leads.
     float within = smoothstep(0.0, 0.12, aRig.z);
-    vLit = mix(1.0, 0.25 + 1.6 * deep * deep * uMouth.x, within);
+    vec3 cheek = vec3(abs(p.x), p.yz) - vec3(0.74, -0.16, 0.42);
+    // Before it spits, the juice shines in its cheeks and behind its lips.
+    vLit = mix(1.0 + 0.9 * uMouth.z * exp(-dot(cheek, cheek) * 5.0), 0.12 + (1.6 * uMouth.x + 1.4 * uMouth.y * uMouth.z) * deep * deep, within);
     vBare = max(within, smoothstep(0.35, 0.0, abs(p.y - smileAt(p.x))) * smoothstep(0.3, 0.7, p.z));
   } else {
     vec3 at = aRig.yzw * ${SIDE}.0, o = p - at;

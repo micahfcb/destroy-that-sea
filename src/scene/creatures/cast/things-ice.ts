@@ -19,12 +19,15 @@ const DAY = 0xbff4ff;
 
 // ---------- icebergs ----------
 
+/** Light of its own: strong in the bright sea, soft in the dark, where it would burn out to a flat white. */
+const lit = () => 2 - 1.6 * sea.gloom.value;
+
 function drawBerg(t: Thing, s: Spot): void {
   const tall = t.hy > 4, name = tall ? "hazard:icepillar" : "hazard:icebergBlock", h = tall ? [1.2, 5.4, 1.2] : [2.4, 2.6, 2];
   const spin = tall ? (t.id % 4) * (PI / 2) : (t.id % 2) * PI, quarter = tall && t.id % 2 ? 1 : 0;
   // A turn by a quarter changes what is wide and what is deep.
   const sx = t.hx / h[0], sy = t.hy / h[1], sz = t.hz / h[2];
-  s.pose.glow = 1;
+  s.pose.glow = lit();
   if (t.mood === "gone") {
     // It bursts into pieces that fly apart and melt.
     const k = min(1, t.moodT / 0.35), left = 1 - k * k;
@@ -47,7 +50,7 @@ function drawBerg(t: Thing, s: Spot): void {
 // ---------- walls ----------
 
 /** The sculpted half of a wall has its broken edge at x = 0 and runs to this place. */
-const LONG = 10.6;
+const LONG = 10.3;
 
 function wallPart(s: Spot, spin: number, x: number, y: number, long: number, wide: number, deep: number): void {
   place.makeRotationZ(spin).multiply(turn.makeScale(long / LONG, wide, deep));
@@ -61,14 +64,14 @@ function shine(s: Spot, x: number, y: number, along: "x" | "y", long: number): v
 }
 function drawCrack(t: Thing, s: Spot): void {
   const right = t.a + t.b, left = t.a - t.b, deep = t.hz / 1.2;
-  s.pose.glow = 1.15;
+  s.pose.glow = lit();
   wallPart(s, 0, right, s.y, 11.5 - right, t.hy / 5.4, deep);
   wallPart(s, PI, left, s.y, 11.5 + left, t.hy / 5.4, deep);
   shine(s, t.a, s.y, "y", 5);
 }
 function drawSplit(t: Thing, s: Spot): void {
   const top = t.a + t.b, foot = t.a - t.b, deep = t.hz / 1.2;
-  s.pose.glow = 1.15;
+  s.pose.glow = lit();
   for (const x of [-5.4, 5.4]) {
     wallPart(s, PI / 2, x, top, 0.5 - top, 1, deep);
     wallPart(s, -PI / 2, x, foot, foot + 11.8, 1, deep);

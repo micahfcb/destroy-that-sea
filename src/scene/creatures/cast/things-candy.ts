@@ -276,7 +276,8 @@ function drawJar(t: Thing, spot: Spot): void {
     else { tinted(spot, WHITE); pose.glow = 1; way(x, h, 0.35, 0.17, "gate:jar.socket"); }
   }
   tinted(spot, WHITE); pose.glow = 1;
-  way(1.25 * pose.puff, 1.18 + 0.12 * pose.puff, 0, 1, "gate:jar.lid", -1.0 * pose.puff);
+  // The open lid hangs at the side: any higher and the surface would cut it.
+  way(1.5 * pose.puff, 1.18 - 0.9 * pose.puff, 0, 1, "gate:jar.lid", -1.35 * pose.puff);
   way(0, 0, 0, 1);
   if (full) glows.add(spot.x, y + 1.2, spot.z - 0.6, 2.8, 0xffc040, 0.22 * pose.puff);
 }

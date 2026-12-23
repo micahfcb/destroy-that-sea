@@ -166,7 +166,7 @@ void main() {
   // Wet skin mirrors the window, the water, and the glowing heart when there is one.
   vec3 r = reflect(-v, normalize(mix(calm, n, 0.35) + (look.b - 0.5) * vec3(0.05, 0.03, 0.0)));
   vec2 pane = vec2(dot(r, vec3(0.767, 0.0, 0.642)), dot(r, vec3(-0.449, -0.71, 0.537)));
-  float shine = smoothstep(0.46, 0.16, abs(pane.x)) * smoothstep(0.32, 0.12, abs(pane.y)) * step(0.0, dot(r, WINDOW)) * uPane * 0.8;
+  float shine = smoothstep(0.46, 0.16, abs(pane.x)) * smoothstep(0.32, 0.12, abs(pane.y)) * step(0.0, dot(r, WINDOW)) * uPane * 0.55;
   float edge = 1.0 - face, edge2 = edge * edge, fresnel = 0.05 + 0.75 * edge2 * edge2 * edge;
   vec3 wet = uWarm * shine * (0.55 + fresnel) + mix(uLow, uTop, r.y * 0.5 + 0.5) * fresnel;
   vec3 spot = uSpot.xyz - (cameraPosition - vView);

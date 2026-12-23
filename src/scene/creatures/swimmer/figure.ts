@@ -9,15 +9,21 @@ import { buildKid } from "./body.ts";
 import { createSkeleton } from "./bones.ts";
 import { hairJoints } from "./hair.ts";
 import { Moves } from "./moves.ts";
-import { OUTFITS } from "./outfits.ts";
+import { OUTFITS, type Hair } from "./outfits.ts";
 import { TAIL_AT, buildSuit } from "./suits.ts";
 
 export type Figure = { mesh: Group; skeleton: Skeleton; moves: Moves; triangles: number; dispose(): void };
 
 const NONE: V3 = [0, 0.8, 0], RIM = 0x7c4a30;
-/** Where the loose hair of a sculpted head swings: left and right behind the crown. */
-const CROWN: { a: V3; b: V3 } = { a: [0.05, 0.8, -0.05], b: [-0.05, 0.8, -0.05] };
-const SCULPTED = new Set<string>(["wave"]);
+/** Where the hair of a sculpted head swings, see `swing` in art/cast/kidhair.py. Short hair: left and right behind the crown. */
+const CROWN: { a: V3; b: V3; chain: boolean } = { a: [0.05, 0.8, -0.05], b: [-0.05, 0.8, -0.05], chain: false };
+const TAILS: Partial<Record<Hair, typeof CROWN>> = {
+  ponytail: { a: [0, 0.855, -0.243], b: [0, 0.6, -0.41], chain: true },
+  puffs: { a: [0.127, 0.901, -0.052], b: [-0.127, 0.901, -0.052], chain: false },
+  braids: { a: [0.181, 0.65, -0.07], b: [-0.181, 0.65, -0.07], chain: false },
+};
+/** Looks with a file of their own, made by art/cast/swimmer.py. */
+export const SCULPTED = new Set<string>(["wave"]);
 const bodies = new Map<string, ModelPart>();
 const worn = new Map<string, ModelPart>();
 
@@ -30,7 +36,7 @@ export async function loadFigure(look: LookId, flippers: number, bubbles: number
 
 export function createFigure(look: LookId, flipperLevel: number, bubbleLevel: number, fine: number): Figure {
   const outfit = OUTFITS[look] ?? OUTFITS.wave, body = bodies.get(look), group = new Group(), own: BufferGeometry[] = [], looks: Material[] = [];
-  const joints = outfit.suit ? { a: NONE, b: TAIL_AT, back: true, chain: false } : body ? { ...CROWN, chain: false, back: false } : { back: false, ...hairJoints(outfit.hair) };
+  const joints = outfit.suit ? { a: NONE, b: TAIL_AT, back: true, chain: false } : body ? { back: false, ...(TAILS[outfit.hair] ?? CROWN) } : { back: false, ...hairJoints(outfit.hair) };
   const skeleton = createSkeleton(joints);
   let triangles = 0;
   const add = (g: BufferGeometry, look: Material) => { const mesh = new Mesh(g, look); mesh.frustumCulled = false; group.add(mesh); looks.push(look); triangles += g.index!.count / 3; };

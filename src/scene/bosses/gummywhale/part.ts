@@ -87,13 +87,14 @@ export function createGummywhale(): BossView {
     whale.mouth.set(Math.max(clamp((data[1] ?? 0) * (1 - point * 0.85)), close) + spit, point, cheeks * (1 + 0.05 * sin(time * 23)), puff);
     whale.swim.set(beat, mix(0.55, 1, f.fins), curl, 0.10 + f.fins * sin(beat * 0.8));
     whale.wobble.value = jelly;
+    whale.look.warm.setRGB(1, 0.86, 0.72).multiplyScalar(1 - 0.6 * smooth(0.5, 0.84, close)); // the end of the throat is dark, so one does not see it go
     // In its body one can see the heart: that is where the way leads.
     const pulse = Math.max(0, sin(time * 2.6)) ** 6;
     whale.look.core.set(0, -0.1, -0.05, 0.30 + 0.30 * pulse + 0.25 * (data[1] ?? 0) * (1 - point) + 0.3 * cheeks);
     whale.flash.value = 0.5 * exp(-boss.hurtT * 9);
 
     const tremble = act === "squirtUp" && !frame.reduced ? 0.10 * smooth(0.4, 1, actT / actLong) : 0;
-    let x = boss.x + (boss.vx ?? 0) * frame.lead + tremble * sin(time * 53), y = boss.y + (boss.vy ?? 0) * frame.lead + 0.16 * sin(time * 0.9), z = frame.z - boss.z - (boss.vz ?? 0) * frame.lead;
+    let x = boss.x + (boss.vx ?? 0) * frame.lead + tremble * sin(time * 53), y = boss.y + (boss.vy ?? 0) * frame.lead + 0.16 * sin(time * 0.9) - 2.4 * puff, z = frame.z - boss.z - (boss.vz ?? 0) * frame.lead;
     // The mouth comes over the camera, and grows to be as wide as the cave behind it.
     const { position: eye } = frame.camera;
     k = SIZE * mix(1, 2.1, close);
@@ -252,7 +253,7 @@ export function createGummywhale(): BossView {
       wobble(Math.min(frame.dt, 0.033));
       const close = reach(boss, frame.dt), closed = inside || close > 0.6;
       swimIt(boss, frame, close);
-      whale.mesh.visible = !inside && close < 0.93 && whale.ready();
+      whale.mesh.visible = !inside && close < 0.84 && whale.ready();
       // The walls of the cave are there as soon as the lips are around the eye, so that no water is seen beside them.
       cave.mesh.visible = closed;
       heart.mesh.visible = inside && heart.ready();
@@ -267,7 +268,7 @@ export function createGummywhale(): BossView {
       // The water warms up while the mouth comes over the eye.
       const warm = inside ? k : Math.max(k, 0.5 * smooth(0.25, 0.62, close));
       light(warm, Math.max(inside ? open : 0, 4 * warm * (1 - warm)));
-      whale.look.ahead.value = boss.act === "leave" ? 1 : smooth(0.1, 0.4, close);
+      whale.look.ahead.value = smooth(0.1, 0.4, close);
       if (frame.dt > 0) breathe(boss, frame, inside);
       trouble(boss, frame, inside);
       thrown(frame);

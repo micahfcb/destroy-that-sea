@@ -9,9 +9,10 @@ from kit import curve, unit
 from sdf import F, carve, egg, fbm, limb, melt, mix, noise, smooth
 from ships import CREAM, RED, TEAL, model
 
-PLUM, STONE, SAND, MOSS = np.array([.13, .09, .20]), np.array([.36, .26, .33]), np.array([.50, .36, .30]), np.array([.12, .20, .17])
-BONE = np.array([.66, .50, .40])
+PLUM, STONE, SAND, MOSS = np.array([.040, .025, .070]), np.array([.13, .080, .11]), np.array([.20, .12, .09]), np.array([.03, .065, .05])
+BONE = np.array([.36, .23, .155])
 WARM = np.array([1.0, .62, .30])
+#: Colors are linear light here: 0.2 is a middle gray.
 #: Where lanterns hang: x, y, z. Their light is painted on the rock.
 LAMPS = []
 
@@ -77,10 +78,10 @@ def island(k):
     # Old bone: stained in the hollows, bleached on the brow and the cheeks, with cracks over the forehead.
     crack = smooth(.10, .02, np.abs(noise(p, 4.2, 21))) * smooth(13.5, 16, z)
     stain = np.clip(.5 + .55 * noise(p, 2.6, 9) + .35 * (1 - z / 22), 0, 1) * .55 + crack * .6
-    bone = mix(BONE * (.86 + .5 * smooth(6, 20, z))[:, None], np.array([.26, .15, .20]), np.clip(stain, 0, 1)[:, None])
+    bone = mix(BONE * (.86 + .5 * smooth(6, 20, z))[:, None], np.array([.075, .032, .05]), np.clip(stain, 0, 1)[:, None])
     c = mix(c, bone, skull[:, None])
     nose = smooth(1.35, .7, np.hypot((np.abs(x) - .35) / 1.1, (z - 8.1) / 1.3)) * (y < 13)
-    c = mix(c, np.array([.07, .04, .10]), nose[:, None])
+    c = mix(c, np.array([.010, .005, .018]), nose[:, None])
     # Eyes and mouth are caves: dark at the edge, a fire deep inside.
     for s in (-1, 1):
         inside = smooth(1.15, .75, np.sqrt(((x - s * 3.75) / 2.35) ** 2 + ((z - 11.4) / 2.15) ** 2)) * (y < 16.5) * smooth(12.2, 13.0, y - .3 * n[:, 1])
@@ -88,7 +89,7 @@ def island(k):
     c = mix(c, c * .35, smooth(.6, -.6, z)[:, None])
     for lx, ly, lz in LAMPS:
         far = np.sqrt((x - lx) ** 2 + (y - ly) ** 2 + ((z - lz) * .8) ** 2)
-        c = c + (WARM * c * .9 + WARM * .10) * (np.exp(-far / 2.6))[:, None]
+        c = c + (WARM * c * .9 + WARM * .06) * (np.exp(-far / 2.6))[:, None]
     # One quiet spot of the painted boards is the skin of the stone: it is pale and shines a little.
     uv = np.tile([.5605, trim.at("paint", .5)], (len(p), 1))
     k.raw(p, n, uv, np.clip(c, 0, 1), tri)
@@ -187,7 +188,7 @@ def wet_sand(k):
     for lx, ly, lz in LAMPS:
         lit = np.maximum(lit, np.exp(-((p[..., 0] - lx) / 1.7) ** 2) * np.exp(-np.abs(p[..., 1] - ly + 4) / 9) * np.exp(-max(lz - 4, 0) / 5))
     lit = np.maximum(lit, .9 * np.exp(-(p[..., 0] / 3.6) ** 2)) * smooth(-13, -6, p[..., 1])
-    c = mix(np.array([.20, .11, .24]), np.array([.86, .40, .17]), lit[..., None] * .85)
+    c = mix(np.array([.040, .018, .055]), np.array([.55, .19, .055]), lit[..., None] * .85)
     k.grid(p, "paint", np.full((1, len(x)), .5605 * trim.LONG), np.full((len(y), 1), .5), c)
 
 

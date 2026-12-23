@@ -95,7 +95,8 @@ def planks(h):
     for i in range(n):
         x, y = grid(k)
         tone[i * k:(i + 1) * k], up[i * k:(i + 1) * k] = board(x, y / k, k, 40 + i)
-    c = painted(tone, WOOD)
+    # A step lighter than real old wood: in the shade of the water dark boards would turn black.
+    c = painted(tone + .13, WOOD)
     wet = waves(h, SIZE, 300, 160, 7)
     c = over(c, 0x2f6a62, smooth(.35, .75, wet) * .42)
     c = over(c, 0xf6dcae, smooth(.55, .95, -wet) * .28)

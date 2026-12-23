@@ -112,6 +112,7 @@ class Sculpt:
     """Strokes in order. `mat` names what a form is made of; the outermost form gives the material of a place."""
     def __init__(self):
         self.rows, self.pool, self.names, self.skin, self._ready = [], [], [], None, None
+        self.combed = {}  # what a look needs again and again about its strokes
         self.frame = None  # (middle, size): all forms put in now are scaled around that place
     def _mat(self, mat):
         if mat is None: return -1

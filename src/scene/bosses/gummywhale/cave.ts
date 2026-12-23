@@ -26,7 +26,7 @@ const bend = /* glsl */ `{
     // It closes far ahead, breathes, and each beat of the heart runs along it as a soft wave.
     float shut = 1.0 - 0.62 * smoothstep(-24.0, -46.0, p.z) - 0.38 * smoothstep(-46.0, -50.9, p.z), wave = 1.0 + 0.022 * sin(p.z * 0.30 + uTime * 1.5) - uPress.z * 0.05 * exp(-abs(p.z - uHeart.z) * 0.05);
     p.xy = vec2(0.0, ${MID.toFixed(1)}) + (p.xy - vec2(0.0, ${MID.toFixed(1)})) * shut * wave;
-    transformed = p; vIn = vec3(position.xy, position.z) * 0.22;
+    transformed = p; vIn = position * 0.22; vBare = 0.72;
     vLit = (0.30 + 0.85 * (1.0 - aTone.a) * (1.0 - aTone.a)) * (0.85 + 0.15 * sin(uTime * 0.7 + p.z * 0.2 + p.x * 0.3));
   } else if (kind < 1.5) {
     vNear = 1.0;
@@ -37,7 +37,7 @@ const bend = /* glsl */ `{
     // The edge toward the free space burns as a warning.
     vHot = (0.10 + 0.14 * sin(uTime * 9.0) * sin(uTime * 9.0)) * smoothstep(0.5, 0.0, aKind.y) * smoothstep(0.05, 0.4, uPress.y);
   } else {
-    vNear = 1.0;
+    vNear = vBare = 1.0;
     float t = aKind.y;
     vec3 to = vec3(aKind.zw, uHeart.z - 16.0), way = normalize(to - uHeart.xyz);
     transformed = mix(uHeart.xyz + way * 0.9, to, t) + p + vec3(0.35, 0.5, 0.0) * sin(t * 3.1416) * sin(uTime * 1.7 + aKind.z + t * 5.0) * (0.5 + uHeart.w);
@@ -85,7 +85,8 @@ function walls(net: Net, sides: number, perRib: number): void {
     const low = smooth(1.5, 2.7, abs(a)), thick = at[3];
     net.tone.push(...lerp3(lerp3(lerp3(CORAL, HONEY, smooth(0.5, 1.7, abs(a))), ROSE, smooth(0.1, 0.62, thick)), PLUM, low * 0.75), thick);
     net.kind.push(0, 0, 0, 0);
-    if (j && i) { const q = first + j * (sides + 1) + i, o = q - sides - 1; net.index.push(o - 1, q - 1, o, o, q - 1, q); }
+    if (j && i) { const q = first + j * (sides + 1) + i, o = q - sides - 1; // The cut through each square follows the ribs, which lean the other way on the other side.
+      if (a > 1e-6) net.index.push(o - 1, q - 1, q, o - 1, q, o); else net.index.push(o - 1, q - 1, o, o, q - 1, q); }
   }
 }
 /** A cushion as wide as the cave. Its near end is round and lies just in front of the swimmer, so the eye looks past it. */
@@ -118,7 +119,7 @@ function threads(net: Net, sides: number, rings: number): void {
   }
 }
 function build(tier: Tier): BufferGeometry {
-  const net: Net = { p: [], n: [], tone: [], kind: [], index: [] }, [sides, rows] = { low: [36, 5], mid: [56, 10], high: [72, 12] }[tier];
+  const net: Net = { p: [], n: [], tone: [], kind: [], index: [] }, [sides, rows] = { low: [34, 5], mid: [56, 10], high: [68, 11] }[tier];
   walls(net, sides, rows);
   const [across, along] = tier === "low" ? [20, 9] : [36, 18];
   cushion(net, 1, across, along); cushion(net, -1, across, along);
@@ -133,7 +134,7 @@ export type Cave = { mesh: Mesh; look: Gummy; heart: Vector4; press: Vector4; sl
 
 export function createCave(): Cave {
   const heart = new Vector4(0, -5, -17, 0), press = new Vector4(-5, 0, 0, 0), slide = { value: 0 };
-  const look = gummy({ doubleSide: true, near: true, pane: 0.06, bubbles: 0.62, vertex: { pars, bend }, uniforms: { uHeart: { value: heart }, uPress: { value: press }, uSlide: slide } });
+  const look = gummy({ doubleSide: true, near: true, pane: 0.06, bubbles: 0.62, sugar: 0.6, vertex: { pars, bend }, uniforms: { uHeart: { value: heart }, uPress: { value: press }, uSlide: slide } });
   const mesh = new Mesh(new BufferGeometry(), look);
   mesh.name = "cave";
   mesh.frustumCulled = false;

@@ -54,7 +54,7 @@ export function createArms(data: Float32Array) {
     const held = part?.state === "trapped", rises = act === "armUp" && part?.state === "open", strikes = act === "armSwing" && slot >= 0, sweep = slot >= 0 && d[slot + 1] === 1;
     arm.out = toward(arm.out, rises || strikes ? 1 : 0, strikes ? 14 : rises ? 5 : 4, dt);
     arm.curl = toward(arm.curl, strikes ? 0 : 1, strikes ? 16 : 5, dt);
-    arm.glow = toward(arm.glow, rises ? 0.95 + 0.3 * sin(time * 8) : strikes ? 0.3 : held ? 0.25 : 0, 9, dt);
+    arm.glow = toward(arm.glow, rises ? 0.62 + 0.22 * sin(time * 8) : strikes ? 0.3 : held ? 0.25 : 0, 9, dt);
     arm.taut = toward(arm.taut, held ? 1 : 0, 6, dt);
     arm.fat = toward(arm.fat, strikes ? 1 : rises ? 0.32 : 0, 12, dt);
     arm.held = held ? arm.held + dt : 0;

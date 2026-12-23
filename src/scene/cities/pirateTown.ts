@@ -43,7 +43,7 @@ export function pirateTown(): Skyline {
   group.add(near, far);
   // The lights burn at once. The shapes follow as soon as the file is here: in a swim it always is.
   void loadModel("pirate-world").then((file) => {
-    const base = { ...file.part("harbor").maps, vertexColors: true, mask: "glow", glow: 1.5, gloss: 0.3, rim: 0x6a58c0, far: true } as const;
+    const base = { ...file.part("harbor").maps, vertexColors: true, mask: "glow", glow: 1.5, gloss: 0.3, rim: 0x201840, far: true } as const;
     const wood = toy(base), cloth = toy({ ...base, doubleSide: true, through: 0.4, vertex: FLUTTER });
     const add = (to: Group, g: BufferGeometry, look: ShaderMaterial, berths: readonly Berth[]) => {
       const mesh = new InstancedMesh(g, look, berths.length), m = new Matrix4(), q = new Quaternion(), tone = new Color();
@@ -56,7 +56,10 @@ export function pirateTown(): Skyline {
     };
     for (const [name, berths] of Object.entries({ harbor: [at(0, 0, 0, 0)], ...FLEET })) {
       const part = file.part(name), look = name === "sail" ? cloth : wood;
-      add(near, part.near, look, berths);
+      // The back rows are small in the picture, so they keep their light shape.
+      const front = berths.filter((b) => !b.far), back = berths.filter((b) => b.far);
+      if (front.length) add(near, part.near, look, front);
+      if (back.length) add(near, part.far, look, back);
       if (name !== "crates" && name !== "hoard") add(far, part.far, look, berths);
     }
   }).catch((error) => console.warn("pirate harbor:", error));

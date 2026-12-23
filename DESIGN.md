@@ -24,7 +24,7 @@ A landscape 3D browser game. You are a swimmer who crosses a dangerous sea to re
 
 - **Materials:** smooth, glossy, molded toys with crafted, believable shapes. Not balls and boxes pushed together, not a low-poly pack, not a flat blue plane.
 - **Water** gets the most care: the surface seen from below and above, moving light patterns, light shafts, floating specks, foam, bubble trails, depth haze.
-- **Sunny water:** warm sun, turquoise, clear sand, coral, city and boats bright. **Deep:** near-black blue, soft headlamp beam from the swimmer, cyan edge light on animals, glowing jellyfish and plants, yellow eyes that light up before the shark is visible.
+- **Sunny water:** warm sun, turquoise, clear sand, coral, city and boats bright. **Deep:** rich blue that stays friendly, soft headlamp beam from the swimmer, cyan edge light on animals, glowing jellyfish and plants, big bright eyes that show before the shark does.
 - **Colors:** shallow `#35D6E0`, mid `#1487CF`, deep `#0A2560`, abyss `#050A26`, swimmer orange `#FF6420`, treasure gold `#FFC414`, danger yellow `#FFE23A`, glow cyan `#38E8FF`, glow pink `#FF62D8`, hearts `#FF4460`.
 - **Always readable:** the swimmer, the next danger and treasure stand out in a small, gray, blurred picture. Danger differs from treasure by shape and motion, not only by color. Scenery is calmer and darker than anything that matters.
 - **Interface:** one glossy, glowing sea world. Heavy rounded display lettering, few words, large pictures. During play: hearts top left, progress top middle, money top right, bubble button bottom right, small pause. Nothing on the swim path.

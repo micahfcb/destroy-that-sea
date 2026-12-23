@@ -15,12 +15,12 @@ This replaces the "Look" section of `DESIGN.md` wherever they differ. The first 
 | Same smooth plastic on skin, rock, sand and fish | Each material reads by itself: wet skin, rough stone, porous coral, soft sand, clear jelly |
 | Sparse floor with single corals spread evenly; blotches on the sand | Dense, composed clusters with empty rests between them; big, medium and small shapes |
 | The same strong light net over all sand | Light comes in pools and breaks through from above. Shade exists |
-| Mid blue everywhere in the deep, everything glows the same | Real darkness, few strong glows, warm against cold, clear focus |
+| Mid blue everywhere in the deep, everything glows the same | Deeper color instead of darkness, few strong glows, warm against cold, clear focus |
 | Yellow warning triangles and arrows | Warnings through light, body language, sound, and a thin elegant danger mark |
 
 ## Light and color
 
-- **One key light, one story per place.** Beach: low golden sun through clear turquoise. Middle: the sun is a pale disc overhead, colors go. Deep: the swimmer's lamp, living light, and black water behind.
+- **One key light, one story per place.** Beach: low golden sun through clear turquoise. Middle: the sun is a pale disc overhead, colors go. Deep: rich blue that keeps part of the sun (`DEEP_SUN` in `atmosphere.ts`), the swimmer's lamp and living light. Black water was too scary for young players.
 - **Value structure:** three clear steps, foreground, play space, background. What matters has the strongest contrast. Squint, and it still reads.
 - **Air:** distance haze with depth layers, floating particles in the light, soft shafts with moving gaps.
 - **Finish:** filmic tone curve, a color grade per place and depth, gentle bloom on real light sources, soft vignette. On `low`, the grade and curve live in the material shader, and bloom is painted with sprites.
@@ -38,7 +38,7 @@ Every model that can be looked at is sculpted in high detail with the scripts in
 
 ## Characters
 
-Appeal first: a strong line of action, clear big shapes, small parts only where the eye goes. Faces act: brows, lids, pupils. The swimmer must be charming from behind: hair and shirt move in the water, light runs over the back, bubbles leave the hands. Animals are designed, not generic: a shark with weight and scars of shape, not of blood.
+Appeal first: a strong line of action, clear big shapes, small parts only where the eye goes. Faces act: brows, lids, pupils. The swimmer must be charming from behind: hair and shirt move in the water, light runs over the back, bubbles leave the hands. Animals are designed, not generic: a shark is a cheeky rival with big round eyes and blunt teeth, never a monster. Brows of bosses stay below half of angry.
 
 ## Cinema
 

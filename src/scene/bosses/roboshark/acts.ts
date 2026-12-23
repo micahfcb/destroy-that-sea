@@ -17,14 +17,14 @@ const CALM: Stance = { lid: 0.12, low: 0.1, brow: 0.12, anger: 0, nod: 0, pitch:
 const make = (more: Partial<Stance>): Stance => ({ ...CALM, ...more });
 
 const STANCES: Record<string, Stance> = {
-  arrive: make({ lid: 0.1, brow: 0.5, beat: 1.3, swing: 0.5, fins: 0.12 }),
+  arrive: make({ lid: 0.1, brow: 0.2, beat: 1.3, swing: 0.5, fins: 0.12 }),
   idle: CALM,
   // It lowers its head and stares through a slit: somebody is being aimed at.
-  lockOn: make({ lid: 0.34, low: 0.42, brow: 0.95, anger: 1, nod: 0.1, beat: 1.8, swing: 0.16, fins: 0.3, eyes: 1.5 }),
-  rocketFire: make({ lid: 0.0, low: 0.2, brow: 0.8, anger: 1, nod: -0.06, jaw: 0.6, beat: 1.4, swing: 0.22, fins: 0.22, eyes: 1.2 }),
+  lockOn: make({ lid: 0.34, low: 0.42, brow: 0.38, anger: 1, nod: 0.1, beat: 1.8, swing: 0.16, fins: 0.3, eyes: 1.5 }),
+  rocketFire: make({ lid: 0.0, low: 0.2, brow: 0.32, anger: 1, nod: -0.06, jaw: 0.6, beat: 1.4, swing: 0.22, fins: 0.22, eyes: 1.2 }),
   // Eyes wide open and jaw shut: now it looks, and looking hurts.
   scanUp: make({ lid: -0.55, low: -0.25, brow: -0.2, anger: 1, nod: 0.03, beat: 0.7, swing: 0.12, fins: 0.42, shake: 0.015, eyes: 1.9 }),
-  beams: make({ lid: -0.75, low: -0.35, brow: 0.9, anger: 1, pitch: -0.08, jaw: 0.35, beat: 2.6, swing: 0.1, fins: 0.5, shake: 0.05, eyes: 2.6 }),
+  beams: make({ lid: -0.75, low: -0.35, brow: 0.36, anger: 1, pitch: -0.08, jaw: 0.35, beat: 2.6, swing: 0.1, fins: 0.5, shake: 0.05, eyes: 2.6 }),
   // Too much power: it rears up, the doors of its chest spring open.
   overload: make({ lid: -0.5, low: -0.2, brow: -0.95, rear: 1, jaw: 0.75, beat: 2.2, swing: 0.2, fins: 0.35, shake: 0.035, eyes: 0.8 }),
   back: make({ lid: 0.75, low: 0.4, brow: -0.3, nod: 0.18, beat: 0.8, swing: 0.2, fins: -0.12, eyes: 0.6 }),

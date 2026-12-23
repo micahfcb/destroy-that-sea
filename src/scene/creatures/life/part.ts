@@ -17,7 +17,7 @@ import { pose, stand } from "./things.ts";
 const place = new Matrix4(), at = new Vector3(), size = new Vector3(), q = new Quaternion(), turn = new Euler(0, 0, 0, "YXZ"), spot = new Vector3();
 const flip = new Matrix4().makeRotationY(Math.PI), half = new Matrix4();
 
-const GOLD = 0xffb52e, YELLOW = 0xffd21a, CYAN = 0x5fe8ff, RED = 0xff5a4a;
+const GOLD = 0xffb52e, EYES = 0xfff4e0, CYAN = 0x5fe8ff, RED = 0xff5a4a;
 /** Half length in metres below which a ridge has no sign. */
 const LOW_ROCK = 4;
 const SIDES = [1, -1] as const;
@@ -134,14 +134,14 @@ export function createLife(): Life {
     lights(t, m, CAST[t.kind][t.skin] ?? herd.species, frame, k);
   }
 
-  /** Yellow eyes and the lamps of the deep. They reach farther through the dark than the bodies. */
+  /** Bright eyes and the lamps of the deep. They reach farther through the dark than the bodies. */
   function lights(t: Thing, m: Memory, species: Species, frame: Frame, k: number): void {
     const dark = sea.gloom.value, { eye } = species.build;
     if (t.kind === "shark" && eye) {
-      const threat = t.mood === "warn" || t.mood === "attack" || t.mood === "angry", power = (0.1 + 0.42 * dark) * (threat ? 1.25 : 1) * Math.min(1, m.pose.glow);
+      const threat = t.mood === "warn" || t.mood === "attack" || t.mood === "angry", power = (0.06 + 0.2 * dark) * (threat ? 1.25 : 1) * Math.min(1, m.pose.glow);
       for (const side of SIDES) {
         spot.set(eye[0] * side, eye[1], eye[2] + 0.1).applyMatrix4(place);
-        glows.add(spot.x, spot.y, spot.z, (threat ? 0.46 : 0.4) * k, YELLOW, power);
+        glows.add(spot.x, spot.y, spot.z, (threat ? 0.46 : 0.4) * k, EYES, power);
       }
     }
     // Anger is a red light that beats, so it shows on red animals and for small pictures too.

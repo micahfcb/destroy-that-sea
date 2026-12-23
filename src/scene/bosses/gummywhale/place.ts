@@ -8,14 +8,14 @@ import { mix } from "../../ease.ts";
 import { sea } from "../../kit.ts";
 
 const lit = (hex: number, strength: number) => new Color(hex).multiplyScalar(strength);
-/** Shut and open: with the beat of the heart the whole cave goes from deep berry to gold. */
+/** Shut and open: with the beat of the heart the whole cave goes from pink to gold. */
 const COLORS = [
-  [sea.top, lit(0xd03a50, 0.32), lit(0xff9a4a, 0.66)],
-  [sea.mid, lit(0x9a1450, 0.26), lit(0xf0483c, 0.42)],
-  [sea.low, lit(0x4c0832, 0.34), lit(0x9a1c34, 0.42)],
+  [sea.top, lit(0xff7a9a, 0.52), lit(0xff9a4a, 0.66)],
+  [sea.mid, lit(0xf0609a, 0.44), lit(0xff8468, 0.54)],
+  [sea.low, lit(0xa83c78, 0.48), lit(0xc84a64, 0.48)],
   [sea.sunGlow, lit(0, 0), lit(0, 0)],
-  [sea.lightTop, lit(0xff9a8a, 0.50), lit(0xffc890, 0.72)],
-  [sea.lightLow, lit(0xb02058, 0.34), lit(0xe85a48, 0.46)],
+  [sea.lightTop, lit(0xffb4b4, 0.72), lit(0xffc890, 0.72)],
+  [sea.lightLow, lit(0xe070a0, 0.46), lit(0xe85a48, 0.46)],
   [sea.lightKey, lit(0xffc8a4, 0.62), lit(0xffd8a0, 0.95)],
   [sea.shadeTint, lit(0x4a0a3a, 0.26), lit(0x5a1420, 0.20)],
   [sea.shineTint, lit(0xfff0ea, 1), lit(0xfff2dc, 1)],
@@ -27,7 +27,7 @@ export function light(k: number, glow: number): void {
   if (k <= 0) return;
   for (const [value, shut, open] of COLORS) value.value.lerp(goal.lerpColors(shut, open, glow), k);
   sea.fog.value.x = mix(sea.fog.value.x, 0.0205, k) + 0.62 * k * (1 - k);
-  sea.curve.value.set(mix(sea.curve.value.x, 1.02, k), mix(sea.curve.value.y, 0.36, k), mix(sea.curve.value.z, 1.04, k), mix(sea.curve.value.w, 0.46, k));
+  sea.curve.value.set(mix(sea.curve.value.x, 1.02, k), mix(sea.curve.value.y, 0.36, k), mix(sea.curve.value.z, 1.04, k), mix(sea.curve.value.w, 0.28, k));
   sea.caustics.value *= 1 - k;
   sea.pools.value *= 1 - k;
   sea.spill.value.set(mix(sea.spill.value.x, 0.42, k), mix(sea.spill.value.y, 0.74, k));

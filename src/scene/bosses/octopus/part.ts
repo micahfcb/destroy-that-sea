@@ -32,10 +32,10 @@ type Face = { lid: number; brow: number; mouth: number; curl: number };
 const PROUD: Face = { lid: 0.34, brow: 0.15, mouth: 0.05, curl: 0.45 };
 const FACES: Record<string, Face> = {
   arrive: { lid: 0.45, brow: 0.3, mouth: 0, curl: 0.7 }, idle: PROUD,
-  armUp: { lid: 0.12, brow: 0.7, mouth: 0.15, curl: 0.5 }, armSwing: { lid: -0.15, brow: 1, mouth: 0.7, curl: 0.2 },
+  armUp: { lid: 0.12, brow: 0.28, mouth: 0.15, curl: 0.5 }, armSwing: { lid: -0.15, brow: 0.4, mouth: 0.7, curl: 0.2 },
   armTrapped: { lid: -0.6, brow: -0.6, mouth: 0.6, curl: -0.5 }, held: { lid: -0.45, brow: -0.95, mouth: 0.9, curl: -0.9 },
-  inkUp: { lid: 0.55, brow: 0.9, mouth: 0, curl: 0.9 }, ink: { lid: -0.1, brow: 1, mouth: 1, curl: 0.3 },
-  back: { lid: 0.1, brow: 1, mouth: 0.3, curl: 0.1 }, dizzy: { lid: 0.35, brow: -0.9, mouth: 0.35, curl: -0.8 }, leave: { lid: -0.7, brow: -1, mouth: 1, curl: -1 },
+  inkUp: { lid: 0.55, brow: 0.36, mouth: 0, curl: 0.9 }, ink: { lid: -0.1, brow: 0.4, mouth: 1, curl: 0.3 },
+  back: { lid: 0.1, brow: 0.4, mouth: 0.3, curl: 0.1 }, dizzy: { lid: 0.35, brow: -0.9, mouth: 0.35, curl: -0.8 }, leave: { lid: -0.7, brow: -1, mouth: 1, curl: -1 },
 };
 const HURT: Face = { lid: 1, brow: -0.9, mouth: 0.8, curl: -1 };
 

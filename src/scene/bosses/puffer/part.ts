@@ -26,9 +26,9 @@ type Face = { lid: number; brow: number; flap: number };
 const CALM: Face = { lid: 0.22, brow: 0.1, flap: 4 };
 const FACES: Record<string, Face> = {
   arrive: { lid: 0.3, brow: 0.3, flap: 5 }, idle: { lid: 0.3, brow: -0.15, flap: 4 },
-  puffUp: { lid: -0.45, brow: 0.55, flap: 15 }, spikes: { lid: 0.2, brow: 1, flap: 9 },
+  puffUp: { lid: -0.45, brow: 0.22, flap: 15 }, spikes: { lid: 0.2, brow: 0.4, flap: 9 },
   gulp: { lid: -0.6, brow: -0.7, flap: 8 }, inhale: { lid: 0.02, brow: -0.35, flap: 12 },
-  curl: { lid: 0.7, brow: 1, flap: 20 }, roll: { lid: 1, brow: 1, flap: 2 }, back: { lid: -0.1, brow: -0.8, flap: 9 },
+  curl: { lid: 0.7, brow: 0.4, flap: 20 }, roll: { lid: 1, brow: 0.4, flap: 2 }, back: { lid: -0.1, brow: -0.8, flap: 9 },
   dizzy: { lid: 0.3, brow: -0.9, flap: 2 }, leave: { lid: -0.7, brow: -1, flap: 24 },
 };
 /** 0 to 1 and back in a third of a second: the mouth snaps shut around what it caught, and he jumps back. */

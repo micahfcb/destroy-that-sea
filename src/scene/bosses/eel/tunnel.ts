@@ -110,9 +110,11 @@ export type Tunnel = {
 export function createTunnel(): Tunnel {
   const heat = [0, 1, 2].map(() => new Vector4(0, 0, 18, 0)), beam = new Vector4(), hole = new Vector4(1, -6, 14, 0), eel = new Vector4(), ends = new Vector2(0, AHEAD);
   const material = toy({
-    ...blankMaps(), mask: "glow", glow: 1, gloss: 0.55, rim: 0x5a2a1a, reliefPower: 1.1, vertex: { pars, bend },
+    ...blankMaps(), mask: "glow", glow: 1, gloss: 0.55, rim: 0x7a5290, reliefPower: 1.1, vertex: { pars, bend },
     uniforms: { uHeat: { value: heat }, uBeam: { value: beam }, uHole: { value: hole }, uEel: { value: eel }, uEnds: { value: ends } },
   });
+  // The picture of the wall is near black. Lifted toward plum it is an adventure and not a dark hole, and the hot cracks still lead the eye.
+  material.uniforms.uColor.value.setRGB(2.6, 2.3, 3.4);
   material.vertexShader = material.vertexShader.replace(/\}\s*$/, `
     if (wp.y > ${WAVES} && cameraPosition.y < ${WAVES}) {
       vec4 low = projectionMatrix * viewMatrix * vec4(mix(cameraPosition, wp.xyz, (${WAVES} - cameraPosition.y) / (wp.y - cameraPosition.y)), 1.0);

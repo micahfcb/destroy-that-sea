@@ -29,12 +29,25 @@ const convertGround = (g: Ground) => ({
   dustA: new Color(g.dust[0]), dustB: new Color(g.dust[1]),
 });
 
+/** How much of the sunny water stays at dusk and in the deep. The way down is an adventure, not a fright. */
+const DUSK_SUN = 0.3, DEEP_SUN = 0.4;
+/** The net of light keeps its own numbers: at 0 the shader skips it, and the deep saves that cost. */
+const NET = 11;
+const sunlit = (m: Mixed, sunny: Mixed, sun: number) => { for (const p of PARTS) m[p].lerp(sunny[p], sun); return m; };
+const eased = (f: Finish, sunny: Finish, sun: number) => f.map((v, i) => (i === NET ? v : mix(v, sunny[i], sun)));
+
 const cache = new Map<CityLook, Ready>();
 function ready(look: CityLook) {
   let r = cache.get(look);
   if (!r) {
     const { sunny, dusk, deep } = look.water;
-    cache.set(look, (r = { moments: [convert(sunny), convert(dusk), convert(deep)], grades: [row(sunny.grade), row(dusk.grade), row(deep.grade)], ground: convertGround(look.ground) }));
+    const day = convert(sunny), grade = row(sunny.grade), ground = convertGround(look.ground);
+    ground.nightSand.lerp(ground.sand, DEEP_SUN); ground.nightRock.lerp(ground.rock, DEEP_SUN);
+    cache.set(look, (r = {
+      moments: [day, sunlit(convert(dusk), day, DUSK_SUN), sunlit(convert(deep), day, DEEP_SUN)],
+      grades: [grade, eased(row(dusk.grade), grade, DUSK_SUN), eased(row(deep.grade), grade, DEEP_SUN)],
+      ground,
+    }));
   }
   return r;
 }

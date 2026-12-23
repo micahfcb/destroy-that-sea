@@ -14,7 +14,7 @@ export const PULSE = /* glsl */ `float pulseAt(vec3 p) {
   return 0.35 + 0.65 * beat * beat;
 }`;
 const vertex = { pars: PULSE, bend: "vGlowBoost = pulseAt((modelMatrix * instanceMatrix)[3].xyz) * mix(0.6, 1.0, uGloom);" };
-const stone = { mask: "glow", glow: 1.3, fade: true, gloss: 0.42, contact: 1.2, rim: 0x5a3a8a, vertex } as const;
+const stone = { mask: "glow", glow: 1.3, fade: true, gloss: 0.42, contact: 1.2, rim: 0xa88ae8, vertex } as const;
 const life = { mask: "glow", glow: 1.7, wakes: true, fade: true, gloss: 0.5, contact: 0.7, through: 0.35, rim: 0x2f78b8 } as const;
 const leaf = { mask: "cut", glow: 0.5, wakes: true, fade: true, gloss: 0.35, contact: 0.9, through: 0.9, doubleSide: true, rim: 0x59c8ff } as const;
 const ROCKS = "volcano-rocks", LIFE = "reef-life", DEEP = "reef-deep";

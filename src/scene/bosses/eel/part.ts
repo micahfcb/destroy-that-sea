@@ -29,12 +29,12 @@ type Face = { lid: number; brow: number; jaw: number; tongue: number; gill: numb
 const VAIN: Face = { lid: 0.3, brow: 0.25, jaw: 0.1, tongue: 0, gill: 0.25, light: 0.8 };
 const FACES: Record<string, Face> = {
   arrive: { lid: 0.42, brow: 0.35, jaw: 0.16, tongue: 0, gill: 0.7, light: 1.3 },
-  lunge: { lid: 0, brow: 1, jaw: 0.5, tongue: 0, gill: 0, light: 1.7 },
+  lunge: { lid: 0, brow: 0.4, jaw: 0.5, tongue: 0, gill: 0, light: 1.7 },
   weave: VAIN,
   rockFall: { lid: -0.95, brow: -1, jaw: 0.75, tongue: 0.4, gill: 1, light: 0.8 },
   stunned: { lid: 0.12, brow: -0.8, jaw: 1, tongue: 1, gill: -0.3, light: 0.55 },
-  glowUp: { lid: 0.1, brow: 1, jaw: 0, tongue: 0, gill: 1.1, light: 1.6 },
-  sparks: { lid: 0.3, brow: 1, jaw: 0.95, tongue: 0, gill: 1.2, light: 1.8 },
+  glowUp: { lid: 0.1, brow: 0.4, jaw: 0, tongue: 0, gill: 1.1, light: 1.6 },
+  sparks: { lid: 0.3, brow: 0.4, jaw: 0.95, tongue: 0, gill: 1.2, light: 1.8 },
   hide: { lid: -0.7, brow: -1, jaw: 0.2, tongue: 0, gill: -0.3, light: 0.8 },
   dizzy: { lid: 0.1, brow: -1, jaw: 0.55, tongue: 1, gill: -0.3, light: 0.45 },
   dive: { lid: 0.3, brow: -1, jaw: 0.2, tongue: 0, gill: -0.2, light: 0.6 },

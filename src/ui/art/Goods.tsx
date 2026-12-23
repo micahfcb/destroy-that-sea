@@ -1,6 +1,7 @@
 /** Pictures of what the shop sells. Box of 120. */
 import type { ReactNode } from "react";
 import type { LookId, PetId } from "../../contract.ts";
+import { OUTFITS } from "../../scene/creatures/swimmer/outfits.ts";
 import { INK, line, paint, shine } from "./Defs.tsx";
 
 const small = { ...line, strokeWidth: 4 };
@@ -41,22 +42,28 @@ const PETS: Record<PetId, ReactNode> = {
 };
 export const Pet = ({ pet }: { pet: PetId }) => <svg className="goods" viewBox="0 0 120 120" aria-hidden="true">{PETS[pet]}</svg>;
 
-type Kid = { skin: string; hair: string; cap: string; goggles: string; style: "short" | "bun" | "curls" | "long" | "braids" | "wavy" };
-/** The six free swimmers: different kids, with the colors of their suits. */
+type Kid = { skin: string; hair: string; cap: string; goggles: string; style: "bun" | "puffs" | "bob" | "curls" | "braids" | "wavy" };
+const css = (color: number): string => `#${color.toString(16).padStart(6, "0")}`;
+/** The six free swimmers. Skin, hair and goggles come from the model itself, so a picture always shows the swimmer you get. */
+const like = (look: string, cap: string, style: Kid["style"]): Kid => {
+  const o = OUTFITS[look];
+  if (o.suit) throw new Error(`${look} is a suit`);
+  return { skin: css(o.skin), hair: css(o.hairColor), goggles: css(o.goggles), cap, style };
+};
 const KIDS: Record<string, Kid> = {
-  wave: { skin: "#F2B98A", hair: "#5B3420", cap: "orange", goggles: "#38E8FF", style: "wavy" },
-  coral: { skin: "#8D5532", hair: "#231610", cap: "pink", goggles: "#FFE66B", style: "bun" },
-  mint: { skin: "#FFD9BC", hair: "#D8662A", cap: "teal", goggles: "#FFE66B", style: "short" },
-  sunny: { skin: "#C98A5B", hair: "#2C1A12", cap: "yellow", goggles: "#FF6420", style: "braids" },
-  berry: { skin: "#FBCFA6", hair: "#F3C24A", cap: "purple", goggles: "#7CF2D8", style: "long" },
-  storm: { skin: "#5F3822", hair: "#120C0A", cap: "blue", goggles: "#FF7A8E", style: "curls" },
+  wave: like("wave", "orange", "wavy"),
+  coral: like("coral", "pink", "bun"),
+  mint: like("mint", "teal", "puffs"),
+  sunny: like("sunny", "yellow", "braids"),
+  berry: like("berry", "purple", "bob"),
+  storm: like("storm", "blue", "curls"),
 };
 const HAIR: Record<Kid["style"], string> = {
   wavy: "M22 58 C16 26 40 10 62 12 C88 12 104 30 98 58 C92 48 90 42 84 38 C70 46 50 44 38 36 C30 42 26 48 22 58 Z",
-  short: "M24 54 C20 26 40 12 60 12 C82 12 100 26 96 54 L88 42 L80 34 L70 40 L60 32 L50 40 L40 34 L32 42 Z",
   bun: "M24 56 C20 30 40 18 52 18 C44 2 78 2 70 18 C84 20 100 32 96 56 C88 42 76 34 60 34 C44 34 32 42 24 56 Z",
+  puffs: "M24 54 C22 44 24 36 28 30 C10 32 4 8 24 4 C38 0 48 10 44 18 C54 15 66 15 76 18 C72 10 82 0 96 4 C116 8 110 32 92 30 C96 36 98 44 96 54 C88 42 76 36 60 36 C44 36 32 42 24 54 Z",
   curls: "M20 56 C10 46 16 34 26 32 C24 18 40 12 48 18 C54 6 72 8 74 18 C86 12 98 22 94 34 C106 36 110 48 100 56 C94 46 84 38 60 38 C36 38 26 46 20 56 Z",
-  long: "M22 96 C10 60 22 12 60 12 C98 12 110 60 98 96 C92 100 86 98 84 92 C92 70 92 50 82 38 C66 46 50 44 38 36 C28 50 28 70 36 92 C34 98 28 100 22 96 Z",
+  bob: "M22 80 C12 50 24 12 60 12 C96 12 108 50 98 80 C94 86 86 84 86 78 C90 62 90 48 82 38 C66 46 50 44 38 36 C30 48 30 62 34 78 C34 84 26 86 22 80 Z",
   braids: "M24 54 C20 26 40 12 60 12 C80 12 100 26 96 54 C104 64 106 80 100 96 C94 100 90 94 90 88 C94 74 92 62 88 50 C78 36 70 34 60 26 C50 34 42 36 32 50 C28 62 26 74 30 88 C30 94 26 100 20 96 C14 80 16 64 24 54 Z",
 };
 const eyes = (color = INK) => <><ellipse cx="46" cy="64" rx="5.500" ry="7" fill={color} /><ellipse cx="74" cy="64" rx="5.500" ry="7" fill={color} /><circle cx="44" cy="61" r="2" fill="#fff" /><circle cx="72" cy="61" r="2" fill="#fff" /></>;

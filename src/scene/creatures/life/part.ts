@@ -1,11 +1,12 @@
 /** Draws every thing of the swim: finds its species, poses it, places it, and lights its eyes and lamps. */
-import { Euler, Group, Matrix4, Quaternion, Vector3 } from "three";
+import { BufferGeometry, Euler, Group, Matrix4, Quaternion, Vector3 } from "three";
 import { SIGHT, type Kind, type PlainCity, type SwimEvent, type SwimSetup, type Thing } from "../../../contract.ts";
 import { smooth } from "../../ease.ts";
 import { glows, sea } from "../../kit.ts";
 import type { Frame, ScenePart } from "../../parts.ts";
 import { isLoaded, mapsReady } from "../../models.ts";
-import { loadAnimal, type Sculpted } from "../build/sculpted.ts";
+import { Shoal, swimming } from "../build/bend.ts";
+import { blankMaps, loadAnimal, type Sculpted } from "../build/sculpted.ts";
 import { CAST, lives } from "../cast/index.ts";
 import type { Species, Spot } from "../cast/species.ts";
 import { act, extra } from "./animals.ts";
@@ -41,6 +42,8 @@ export function createLife(): Life {
   const herds = new Map<string, Herd>(), memories = new Memories();
   /** Files that wait for a swim, and those that are here and wait for a moment in which nobody sees the change. */
   const later = new Map<string, Species>(), here = new Map<string, Sculpted>();
+  /** Empty meshes that keep the shaders of the late files ready, one for each kind of mask, so that nothing compiles during a swim. */
+  const warm = new Map<string, Shoal>();
   let tier: Parameters<ScenePart["setTier"]>[0] = "mid";
   let last: Frame["swim"] | null = null;
 
@@ -53,13 +56,21 @@ export function createLife(): Life {
         const key = `${kind}:${skin}`;
         if (herds.has(key) || !lives(species, themes)) continue;
         const late = species.late && !isLoaded(species.file![0]);
-        if (late) later.set(key, species);
+        if (late) { later.set(key, species); keepWarm(species); }
         if (!late || species.model) join(key, species, late || !species.file ? undefined : await loadAnimal(species.file, species.light));
         if (performance.now() - since < 40) continue;
         await new Promise((done) => setTimeout(done));
         since = performance.now();
       }
     }
+  }
+  function keepWarm({ build, look }: Species) {
+    const mask = look?.mask ?? "gloss";
+    if (warm.has(mask)) return;
+    const shoal = new Shoal(new BufferGeometry(), swimming(build, { clear: true, vertexColors: false, ...look, ...blankMaps() }), 1);
+    shoal.end();
+    warm.set(mask, shoal);
+    group.add(shoal.mesh);
   }
   function join(key: string, species: Species, shape?: Sculpted) {
     const old = herds.get(key), herd = new Herd(species, shape);
@@ -216,7 +227,7 @@ export function createLife(): Life {
       for (const herd of herds.values()) herd.end();
     },
     setTier(next) { tier = next; for (const herd of herds.values()) herd.setTier(next); },
-    dispose() { for (const herd of herds.values()) herd.dispose(); herds.clear(); },
+    dispose() { for (const herd of herds.values()) herd.dispose(); herds.clear(); for (const shoal of warm.values()) shoal.dispose(); warm.clear(); },
   };
 }
 const TONES = [0xff5a6e, 0xffc21a, 0x3fe89a, 0x5aa8ff];

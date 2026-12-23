@@ -29,10 +29,10 @@ vec3 skinAt(vec3 p, float side, float deep) {
     q.z += uMouth.x * near * ex * front * (side > 0.0 ? 0.05 : -0.10);
     q.x *= 1.0 - 0.14 * uMouth.x * exp(-dy * dy * 5.0) * front;
     // For spitting, the lips come together to a tube.
-    float lips = exp(-dy * dy * 9.0) * front * uMouth.y;
+    float lips = exp(-dy * dy * 14.0) * front * uMouth.y;
     q.x *= 1.0 - 0.76 * lips;
     q.y = mix(q.y, -0.2 + dy + side * 0.10 * ex, lips * 0.85);
-    q.z += lips * (0.20 + 0.75 * p.x * p.x);
+    q.z += lips * 0.20 + uMouth.y * exp(-dy * dy * 60.0) * front * 0.75 * p.x * p.x; // the corners come forward too, but not the eyes above them
     vec3 cheek = vec3(abs(p.x), p.yz) - vec3(0.74, -0.16, 0.42);
     q += normalize(p + vec3(0.0, 0.05, 0.25)) * 0.36 * uMouth.z * exp(-dot(cheek, cheek) * 4.5);
   }

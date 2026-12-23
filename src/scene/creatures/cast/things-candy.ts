@@ -67,22 +67,10 @@ function drawJelly(t: Thing, spot: Spot): void {
 const BALL = (fine: number) => new Model().add(loft({ u: fine > 1.5 ? 8 : 12, v: 20, round: true, color: WHITE, at: (u, v) => { const a = v * PI * 2, b = u * PI; return [sin(b) * cos(a), -cos(b), sin(b) * sin(a)]; } }));
 function drawSyrup(t: Thing, spot: Spot): void {
   spot.pose.phase = (t.id * 0.37) % 1;
-  // A little larger than the rules, because its edge is thin.
+  // A little larger than the rules, because its border flows in and out.
   put(spot, spot.x, spot.y, spot.z, t.hx * 1.12, t.hy * 1.14, t.hz * 1.06);
   spot.pose.glow = 0.4 + 0.5 * sea.gloom.value;
-  put(spot, spot.x, spot.y + 0.12 * sin(spot.frame.time * 0.8 + t.id), spot.z, t.hx / 3, t.hy / 3, t.hz / 4, 0.03 * sin(spot.frame.time * 0.6 + t.id), 0, "hazard:syrup.threads");
   if (sea.gloom.value > 0.1) glows.add(spot.x, spot.y, spot.z, t.hx * 1.5, 0xffa020, 0.22 * sea.gloom.value);
-}
-
-/** Long drops of it that hang in the cloud. They bend with the eye, so the cloud has an inside. */
-function threads(fine: number): Model {
-  const m = new Model(), r = random(3), dark = rgb(0x8a3602), light = rgb(0xe88a18);
-  for (let i = 0; i < 11; i++) {
-    const a = i * 2.4, d = 2.5 * Math.sqrt((i + 0.4) / 11), x = cos(a) * d, z = sin(a) * d * 1.25, half = Math.sqrt(max(9 - d * d, 1)), top = half * (0.35 + 0.5 * r()), end = -half * (0.35 + 0.6 * r()), k = 0.06 + 0.06 * r();
-    // Thin all the way, with one heavy drop at the end.
-    m.add(tube((t) => [x + 0.16 * sin(t * 5 + i), top + (end - top) * t, z], (t) => k * (0.4 + 0.6 * t * t) + 0.11 * Math.exp(-Math.pow((t - 0.94) / 0.05, 2)) * smooth(1.0, 0.985, t), (u) => (u > 0.8 ? light : dark).map((v, n) => v + (light[n] - v) * u) as unknown as Rgb, fine > 1.5 ? 12 : 22, 6, 0.3));
-  }
-  return m;
 }
 
 const FLOOR = -11.5;
@@ -288,7 +276,6 @@ export const candyThings: Partial<Record<Kind, Record<string, Species>>> = {
   hazard: {
     jelly: { ...CANDY, build: still, half: box, model: jelly, skin: () => gel([1.45, 1.35, 1.45], true), draw: drawJelly, room: 10 },
     syrup: { ...CANDY, build: still, half: box, model: BALL, skin: syrupSkin, draw: drawSyrup, room: 6 },
-    "syrup.threads": { ...CANDY, build: still, half: box, model: threads, room: 6, look: { gloss: 1.4, through: 0.8, rim: 0xffb040 } },
     fizz: { ...CANDY, build: still, half: box, model: fizz, skin: fizzSkin, draw: drawFizz, room: 12 },
     "fizz.vent": { ...CANDY, build: still, half: box, model: vent, room: 12, look: { gloss: 0.8, rim: 0x40c8a0 } },
     lollipop: { ...CANDY, build: still, half: box, model: lollipop, skin: lollipopSkin, draw: drawLollipop, room: 24 },

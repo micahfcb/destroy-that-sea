@@ -50,13 +50,15 @@ const bend = /* glsl */ `{
   vLit += uHeart.w * (0.35 + 0.65 * max(dot(n, to * inversesqrt(far)), 0.0)) * 1.15 / (1.0 + far * 0.010);
   // Toward the eye it gets darker, so that the look is drawn along the cave to the heart.
   if (kind < 0.5 && kind > -0.5) vLit *= mix(1.0, 0.42, smoothstep(-13.0, 2.0, transformed.z)) * mix(1.0, 0.55, smoothstep(-3.5, 1.5, transformed.y));
+  // Bright jelly keeps its color instead of turning white.
+  vLit = 1.5 * (1.0 - exp(-vLit / 1.5));
 }`;
 
 /** How far a place of the cave stands inward, and how thick the jelly is there. a: 0 at the top, PI at the bottom. z from rib to rib. */
 function form(a: number, z: number): [inward: number, thick: number] {
   const way = abs(a);
-  const d = abs(((z / RIB) % 1 + 1) % 1 - 0.5) * RIB, wide = mix(1.35, 0.7, smooth(0, 2.4, way));
-  const there = smooth(2.65, 2.05, way), rib = Math.sqrt(Math.max(0, 1 - (d / wide) ** 2)) * there, foot = exp(-((d / (wide * 1.9)) ** 2)) * there;
+  const d = abs(((z / RIB) % 1 + 1) % 1 - 0.5) * RIB, wide = mix(1.75, 1.2, smooth(0, 2.4, way));
+  const there = smooth(2.65, 2.05, way), rib = Math.max(0, 1 - (d / wide) ** 2) ** 1.3 * there, foot = exp(-((d / (wide * 1.4)) ** 2)) * there;
   const spine = exp(-((way / 0.34) ** 2)), floor = smooth(2.2, 2.75, way), folds = 0.5 + 0.5 * cos(a * 26 + 0.5 * sin(z * PI * 2 / RIB));
   return [rib * mix(1.5, 0.8, way / 2.6) + foot * 0.35 + spine * 0.45 + floor * (0.5 + 0.32 * folds) - (1 - foot) * 0.45 * (1 - floor), clamp(0.13 + 0.8 * Math.max(rib, foot * 0.55, spine * 0.8) + floor * (0.35 + 0.35 * folds))];
 }
@@ -79,9 +81,8 @@ function walls(net: Net, sides: number, perRib: number): void {
     const a = (i / sides) * PI * 2 - PI, z = FRONT - (j / perRib) * RIB, e = 0.05, at = place(a, z), one = place(a + e, z), two = place(a, z + e * 4);
     const u = [0, 1, 2].map((k) => one[k] - at[k]), v = [0, 1, 2].map((k) => two[k] - at[k]);
     const n = [v[1] * u[2] - v[2] * u[1], v[2] * u[0] - v[0] * u[2], v[0] * u[1] - v[1] * u[0]], size = hypot(...(n as [number, number, number]));
-    const facing = n[0] * at[0] + n[1] * (at[1] - MID) > 0 ? -1 : 1;
     net.p.push(at[0], at[1], at[2]);
-    net.n.push(...n.map((k) => (k / size) * facing));
+    net.n.push(...n.map((k) => -k / size));
     const low = smooth(1.5, 2.7, abs(a)), thick = at[3];
     net.tone.push(...lerp3(lerp3(lerp3(CORAL, HONEY, smooth(0.5, 1.7, abs(a))), ROSE, smooth(0.1, 0.62, thick)), PLUM, low * 0.75), thick);
     net.kind.push(0, 0, 0, 0);

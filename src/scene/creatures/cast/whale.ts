@@ -66,11 +66,13 @@ function hump(fine: number): Model {
 }
 
 export const whales: Record<string, Species> = {
+  // Made by art/cast/whale.py. Its map says what shines: cold stars on the back. The shape above stands in until the file is here.
   hump: {
-    build: { nose: 5.7, long: 12.6, waves: 0.55, vertical: true, stiff: 0.1, fin: FIN, eye: EYE_AT, look: LOOK },
+    build: { nose: 5.7, long: 12.6, waves: 0.55, vertical: true, stiff: 0.1, fin: FIN, eye: [1.53, -0.1, 2.8], look: norm([0.9, 0.02, 0.42]) },
     half: [1.9, 1.75, 6.4],
     model: hump,
-    look: { gloss: 0.85, rim: 0x5fd8ff },
+    file: ["whale-hump"], late: true, light: [1, 1],
+    look: { mask: "glow", glow: 1.8, gloss: 0.6, rim: 0x3f86a8 },
     room: 4,
   },
 };

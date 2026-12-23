@@ -146,8 +146,8 @@ function links(s: Sprites, f: Frame): void {
 
 /** What flies out of a hot fish that burst: small fires, and a ring at the place where each will pass the swimmer. */
 function fires(s: Sprites, f: Frame): void {
-  // A boss that throws sparks draws them itself.
-  if (f.swim.boss) return;
+  // The other bosses draw all that flies at the swimmer, whoever threw it.
+  if (f.swim.boss && f.swim.boss.id !== "gummywhale") return;
   const { me } = f.swim;
   for (const b of f.swim.bubbles) {
     if (!b.foe || b.skin !== "spark") continue;

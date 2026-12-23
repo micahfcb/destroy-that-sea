@@ -1,23 +1,23 @@
 """The six children: face, hair, clothes and colors of each. Colors are a little deeper than on screen, because the sun of the game adds light.
 
 sleeve: 0 none, 1 above the elbow, 2 at the wrist. legs: 0 a swimsuit in one piece, 1 shorts, 2 a long suit in one piece.
-over: how far the goggles stand off the skull, for thick hair.
+over: how far the goggles stand off the skull in front and behind, for thick hair.
 """
 from sculpt import *
 
 LOOKS = {
     "wave": dict(hair="tousled", girth=1.0, skin=0xd9986c, blush=0xc9503e, iris=0x4f8a4a, hair_dark=0x4a2513, hair_light=0xc07a3a,
                  shirt=0xcf3a0e, panel=0xcf3a0e, dark=0x17305e, trim=0xe8dcc4, shorts=0x14244a, stripe=0xe8dcc4, badge="wave", badge_color=0xe8dcc4, sleeve=1, legs=1),
-    "coral": dict(iris_size=0.64, hair="ponytail", girth=0.94, skin=0xa8683c, blush=0xb04a34, iris=0x6a4020, hair_dark=0x241210, hair_light=0x7a4030, tie=0x1fb8aa, goggles=0xe0b030,
+    "coral": dict(iris_size=0.64, hair="ponytail", over=(1.17, 1.13), girth=0.94, skin=0xa8683c, blush=0xb04a34, iris=0x6a4020, hair_dark=0x241210, hair_light=0x7a4030, tie=0x1fb8aa, goggles=0xe0b030,
                   shirt=0xd42e58, panel=0xe6e2dc, dark=0x5a1430, trim=0x1fb8aa, shorts=0xd42e58, stripe=0x1fb8aa, badge="star", badge_color=0xe8b83a, sleeve=0, legs=0),
     "mint": dict(iris_size=0.64, hair="puffs", girth=1.06, skin=0x643820, blush=0x84382a, iris=0x4a2a14, hair_dark=0x140d10, hair_light=0x4a3038, tie=0xe0b024, goggles=0xd8508a,
                  shirt=0x22b484, panel=0x5228a4, dark=0x24124c, trim=0xe0b024, shorts=0x5228a4, stripe=0x22b484, badge="bolt", badge_color=0x5228a4, sleeve=1, legs=1),
-    "sunny": dict(iris_size=0.64, hair="braids", over=1.16, girth=0.97, freckles=0x9a5a30, skin=0xe6ae88, blush=0xd86a58, iris=0x2f74c4, hair_dark=0xb06a1c, hair_light=0xf0bc62, tie=0xd83444, goggles=0x2272b8,
+    "sunny": dict(iris_size=0.64, hair="braids", over=(1.25, 1.10), girth=0.97, freckles=0x9a5a30, skin=0xe6ae88, blush=0xd86a58, iris=0x2f74c4, hair_dark=0xb06a1c, hair_light=0xf0bc62, tie=0xd83444, goggles=0x2272b8,
                   shirt=0xe6b01e, panel=0xdc5820, dark=0x7a3010, trim=0xe8e4dc, shorts=0x1f6cb8, stripe=0xe8e4dc, badge="sun", badge_color=0xdc5820, sleeve=0, legs=1),
-    "berry": dict(iris_size=0.64, hair="bob", over=1.20, girth=0.95, skin=0xdca67c, blush=0xcf6656, iris=0x4a2c20, hair_dark=0x121020, hair_light=0x4a4678, goggles=0x8cc832,
+    "berry": dict(iris_size=0.64, hair="bob", over=(1.32, 1.15), girth=0.95, skin=0xdca67c, blush=0xcf6656, iris=0x4a2c20, hair_dark=0x121020, hair_light=0x4a4678, goggles=0x8cc832,
                   shirt=0x6a1cb4, panel=0xd84aa8, dark=0x2c0c50, trim=0xe4b4d2, shorts=0x6a1cb4, stripe=0xd84aa8, badge="heart", badge_color=0xe672be, sleeve=2, legs=0),
     "storm": dict(iris_size=0.64, hair="curls", girth=0.92, freckles=0xa8562c, skin=0xe2a47e, blush=0xd66450, iris=0x2f9a86, hair_dark=0x7c220c, hair_light=0xe8702a, goggles=0xdc6e1e,
-                  shirt=0x1a2748, panel=0x2a9cd0, dark=0x0c1428, trim=0x2a9cd0, shorts=0x1a2748, stripe=0x2a9cd0, badge="drop", badge_color=0x2a9cd0, sleeve=2, legs=2),
+                  shirt=0x1a2748, panel=0x2a9cd0, dark=0x0c1428, trim=0x2a9cd0, shorts=0x1a2748, stripe=0x2a9cd0, badge="drop", badge_color=0xe2e8ea, sleeve=2, legs=2),
 }
 
 # mouth: a line from the right to the left corner. laugh: how far it opens. open, slant, arch: the upper lids; an arch above 0 looks friendly, below 0 sly. brow: height at the nose, in the middle, outside.
@@ -28,7 +28,7 @@ FACES = {
     "mint": dict(mouth=[(-0.045, 0.6300, 0.109), (-0.016, 0.6130, 0.1335), (0.016, 0.6120, 0.1335), (0.038, 0.6220, 0.114)], open=0.037, slant=0.09, arch=6.0, brow=(0.764, 0.777, 0.762), cheeks=1.10, nose=1.14, lashes=1.5),
     "sunny": dict(mouth=[(-0.040, 0.6300, 0.111), (-0.018, 0.6160, 0.1310), (0.018, 0.6160, 0.1310), (0.040, 0.6300, 0.111)], laugh=0.85, open=0.043, slant=0.02, arch=9.0, brow=(0.774, 0.778, 0.754), cheeks=1.12, chin=0.92, nose=0.86, lashes=1.2),
     "berry": dict(mouth=[(-0.030, 0.6200, 0.117), (-0.012, 0.6135, 0.1330), (0.012, 0.6135, 0.1330), (0.030, 0.6200, 0.117)], open=0.036, slant=0.06, arch=7.0, brow=(0.764, 0.770, 0.754), cheeks=1.05, chin=0.95, nose=0.88, lashes=1.6),
-    "storm": dict(mouth=[(-0.040, 0.6240, 0.112), (-0.016, 0.6130, 0.1330), (0.014, 0.6150, 0.1330), (0.044, 0.6340, 0.109)], laugh=0.7, open=0.037, slant=0.10, arch=5.0, brow=(0.758, 0.780, 0.768), cheeks=0.94, chin=1.06, nose=1.04),
+    "storm": dict(mouth=[(-0.040, 0.6240, 0.112), (-0.016, 0.6130, 0.1330), (0.014, 0.6150, 0.1330), (0.044, 0.6340, 0.109)], laugh=0.7, open=0.037, slant=0.10, arch=5.0, brow=(0.763, 0.780, 0.763), cheeks=0.94, chin=1.06, nose=1.04),
 }
 
 def _spokes(x, y, n, deep, r):

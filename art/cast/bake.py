@@ -22,7 +22,7 @@ def maps(w, full, paint, size, shade=0.06, dark=0.62, log=print):
         s, r = l.s, l.reach; q = P[k] + N[k] * r; gone = np.zeros(len(q), F)
         for _ in range(14): d = s.full(q)[0] * 0.8; step = np.where(gone + d > 2.2 * r, 0, d); q = (q - N[k] * step[:, None]).astype(F); gone += step
         miss = np.abs(s.full(q)[0]) > 0.002; q[miss] = P[k][miss]; q = s.settle(q, 3); d, m, share, o = s.field(q, True); lost += int((np.abs(d) > 0.004).sum())
-        G[k] = s.normal(q, 0.0009); c[k], a[k] = paint(s, q, G[k], m, share, o + l.tag); sh = full.shade(q, s.normal(q, 0.003, plain=True), shade); c[k] *= (1 - dark + dark * sh)[:, None]
+        G[k] = s.normal(q, l.fine); c[k], a[k] = paint(s, q, G[k], m, share, o + l.tag); sh = full.shade(q, s.normal(q, 0.003, plain=True), shade); c[k] *= (1 - dark + dark * sh)[:, None]
     # The inverse of `relieved` in kit.ts, for each triangle.
     e1, e2 = p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]]; u1, u2 = uv[t[:, 1]] - uv[t[:, 0]], uv[t[:, 2]] - uv[t[:, 0]]; g = np.cross(e1, e2); A = np.maximum(dot(g, g), 1e-16)[:, None]
     gu = (np.cross(e2, g) * u1[:, :1] + np.cross(g, e1) * u2[:, :1]) / A; gv = (np.cross(e2, g) * u1[:, 1:] + np.cross(g, e1) * u2[:, 1:]) / A

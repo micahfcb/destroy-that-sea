@@ -205,7 +205,7 @@ export const pirate: CityRules = {
   id: "pirate",
   length: 1250,
   boss: "octopus",
-  hard: -0.2,
+  hard: 0.04,
   skins: { fish: ["clown"], shark: ["tiger", "hammer"], whale: ["hump"], boat: ["sail"] },
   hazards: { wreck, mast, barrel, cannonball, net },
   patterns: [...hazards, ...thinking],

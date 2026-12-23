@@ -56,6 +56,7 @@ export function Voyage({ game, progress, opened }: { game: Game; progress: Progr
     addEventListener("keydown", key);
     return () => removeEventListener("keydown", key);
   });
+  // A new city has no stars yet, so its row of stars gives its place to the good news. Nothing lies on the town.
   const goals = game.goalsOf(city), stars = progress.stars[city] ?? 0;
   return (
     <section className={`screen map ${locked ? "locked" : ""} ${opened === city ? "opened" : ""}`}
@@ -76,9 +77,8 @@ export function Voyage({ game, progress, opened }: { game: Game; progress: Progr
       <Side way="back" city={ROUTE[at - 1]} onGo={() => go(-1)} />
       <Side way="next" city={ROUTE[at + 1]} onGo={() => go(1)} />
       <div className="place" key={city} data-city={city}>
-        {opened === city && <p className="new">New city</p>}
         <TownName city={city} level={progress.crazyLevel} />
-        <div className="place-row">{!locked && <Stars done={goals.map((_, i) => !!(stars & (1 << i)))} />}<Act game={game} city={city} progress={progress} /></div>
+        <div className="place-row">{opened === city ? <p className="new">New city!</p> : !locked && <Stars done={goals.map((_, i) => !!(stars & (1 << i)))} />}<Act game={game} city={city} progress={progress} /></div>
       </div>
       <ol className="route" aria-hidden="true">{ROUTE.map((one, i) => <li key={one} className={`${i === at ? "here" : ""} ${progress.won.includes(one) ? "won" : ""}`} />)}</ol>
     </section>

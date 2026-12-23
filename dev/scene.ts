@@ -2,16 +2,17 @@
  * Test page for the picture, without the rules: a stand-in swims forward and dives.
  * ?at=0.6 place on the way · &depth=5 fixed depth, otherwise it dives up and down · &gloom=1 · &phase=arrival · &tier=low
  * &show=title|shop|map (map: &city=ice&locked=1) · &w=844&h=390 size of the canvas · &speed=0 stands still · &t=20 seconds that have already passed
- * &real=1 the real rules with a scripted player (&at then jumps there, also &at=boss)
+ * &real=1 the real rules with a scripted player (&at then jumps there, also &at=boss) · &boss=octopus
  * &calm=1 the player does nothing, so that every film moment plays to its end
  * &find=coin&gap=-1 swims on until a coin is that far ahead (&near metres to the side)
  * &real=1&at=boss&mouth=20&depth=3 the boss holds its mouth open that far ahead, at the height of the swimmer
  * &real=1&at=boss&stage=2&open=0.6 the fight as played, 0.6 s after the mouth opened in stage 2
  * &late=1 the large pieces only load during the swim, as in the game
- * &next=ice&mix=0.5 mixed sea · &info=1 numbers. In the console: await bench(60).
+ * &city=fireice a designed mix, with &theme=ice&next=volcano&mix=0.5 for one place of it · &next=ice&mix=0.5 any other mixed sea · &info=1 numbers. In the console: await bench(60).
  */
-import type { CityId, PetId, Phase, PlainCity, Show, Swim, SwimSetup } from "../src/contract.ts";
+import type { BossId, CityId, PetId, Phase, PlainCity, Show, Swim, SwimSetup } from "../src/contract.ts";
 import { AddEquation, CustomBlending, Group, Matrix4, OneFactor, Vector3, type Mesh, type Scene, type ShaderMaterial, type WebGLRenderer } from "three";
+import { freshProgress, setupFor, themesOf } from "../src/game/progress.ts";
 import { createSwim, pilot, skipTo, stepSwim } from "../src/sim/index.ts";
 import { createScene } from "../src/scene/index.ts";
 import { toy } from "../src/scene/kit.ts";
@@ -23,8 +24,11 @@ if (query.has("w")) { canvas.style.width = `${number("w", 1280)}px`; canvas.styl
 info.hidden = !query.has("info");
 
 const LENGTH = number("length", 1000), smooth = (a: number, b: number, v: number) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
-const theme = (query.get("city") ?? "beach") as PlainCity, next = (query.get("next") ?? theme) as PlainCity;
-const setup: SwimSetup = { city: theme as SwimSetup["city"], themes: [...new Set([theme, next])], bosses: ["puffer"], level: 0, seed: number("seed", 4), upgrades: { flippers: 0, bubbles: 0 }, pet: null, help: 0 };
+const city = (query.get("city") ?? "beach") as CityId, mix = themesOf(city), mixed = mix.length > 1;
+const theme = (mixed ? query.get("theme") ?? mix[0] : city) as PlainCity, next = (query.get("next") ?? theme) as PlainCity;
+// A designed mix brings its own themes and its two bosses, as in the game.
+const setup: SwimSetup = mixed ? setupFor({ ...freshProgress(), won: ["beach"] }, city, number("seed", 4))
+  : { city, themes: [...new Set([theme, next])], bosses: [(query.get("boss") ?? "puffer") as BossId], level: 0, seed: number("seed", 4), upgrades: { flippers: 0, bubbles: 0 }, pet: null, help: 0 };
 const real = query.has("real");
 const swim: Swim = real ? createSwim(setup) : {
   setup, phase: (query.get("phase") ?? "swim") as Phase, phaseT: number("phaseT", 0), time: 0, length: LENGTH, progress: 0, gloom: 0, theme, nextTheme: next, themeMix: number("mix", 0),

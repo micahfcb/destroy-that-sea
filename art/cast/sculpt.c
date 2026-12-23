@@ -1,5 +1,6 @@
 /* The fast inner part of sculpt.py: distances to forms, noise. Built on first use. */
 #include <math.h>
+#include <stdlib.h>
 #include <stdint.h>
 #include <string.h>
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
@@ -69,15 +70,30 @@ static void join(int how, float k, float nd, int nm, float nw, int no, float *d,
   else if (how == 4) { int win = nd > *d; *d = MAX(*d, nd); if (win && nm >= 0) *m = nm; }
   else { float h = k > 0 ? MAX(k - fabsf(*d - nd), 0) / k : 0; int win = nd < *d; *d = MIN(*d, nd) - h * h * k * .25f; if (win && nm >= 0) { *m = nm; *op = no; *w = nw; } }
 }
+/* A ball around each line, x y z radius. Whatever is farther from a place than the form so far need not be measured. */
+static float *wrap(const Op *o, int no, const float *pool) {
+  float *B = malloc(no * 4 * sizeof(float));
+  for (int i = 0; i < no; i++) {
+    float *b = B + i * 4; b[3] = -1; if (o[i].kind != 2 || o[i].how != 0) continue;
+    const float *q = pool + o[i].off; V lo = {1e9f, 1e9f, 1e9f}, hi = {-1e9f, -1e9f, -1e9f}; float r = 0, far = 0;
+    for (int k = 0; k < o[i].n; k++, q += 4) { lo.x = MIN(lo.x, q[0]); lo.y = MIN(lo.y, q[1]); lo.z = MIN(lo.z, q[2]); hi.x = MAX(hi.x, q[0]); hi.y = MAX(hi.y, q[1]); hi.z = MAX(hi.z, q[2]); r = MAX(r, q[3]); }
+    V c = mul(add(lo, hi), .5f); q = pool + o[i].off;
+    for (int k = 0; k < o[i].n; k++, q += 4) far = MAX(far, len(sub((V){q[0], q[1], q[2]}, c)));
+    b[0] = o[i].mirror ? -c.x : c.x; b[1] = c.y; b[2] = c.z; b[3] = far + r * (1 + o[i].p[5]) + 1e-5f;
+  }
+  return B;
+}
+static inline int beyond(const float *b, V p, float d) { return b[3] >= 0 && len(sub(p, (V){b[0], b[1], b[2]})) - b[3] > d; }
 /* Which strokes matter within R of c. Returns how many. */
-static int pick(const Op *o, int from, int to, const float *pool, V c, float R, int *list, float *mid) {
+static int pick(const Op *o, const float *B, int from, int to, const float *pool, V c, float R, int *list, float *mid) {
   float d = 1e3f; int n = 0; float w;
   for (int i = from; i < to; i++) {
     if (o[i].how == 2) {
-      int end = o[i].end, at = n; float in; list[n++] = i; int k = pick(o, i + 1, end, pool, c, R, list + n, &in);
+      int end = o[i].end, at = n; float in; list[n++] = i; int k = pick(o, B, i + 1, end, pool, c, R, list + n, &in);
       if (k && in - R < d + R + o[end].k) { n += k; list[n++] = end; } else n = at;
       float h = o[end].k > 0 ? MAX(o[end].k - fabsf(d - in), 0) / o[end].k : 0; d = MIN(d, in) - h * h * o[end].k * .25f; i = end; continue;
     }
+    if (beyond(B + i * 4, c, d + 2 * R + o[i].k)) continue;
     float f = form(o + i, pool, c, &w), k = o[i].k;
     if (o[i].how == 1) { if (-f + R > d - R - k) list[n++] = i; float h = k > 0 ? MAX(k - fabsf(d + f), 0) / k : 0; d = MAX(d, -f) + h * h * k * .25f; }
     else if (o[i].how == 4) { list[n++] = i; d = MAX(d, f); }
@@ -86,22 +102,24 @@ static int pick(const Op *o, int from, int to, const float *pool, V c, float R, 
   *mid = d; return n;
 }
 void field(const Op *o, int no, const float *pool, const float *P, int n, int run, float *D, int *M, float *W, int *O) {
-  int list[4096];
+  int list[4096]; float *B = wrap(o, no, pool);
   for (int s = 0; s < n; s += run) {
     int e = MIN(s + run, n); V lo = {1e9f, 1e9f, 1e9f}, hi = {-1e9f, -1e9f, -1e9f};
     for (int i = s; i < e; i++) { const float *p = P + i * 3; lo.x = MIN(lo.x, p[0]); lo.y = MIN(lo.y, p[1]); lo.z = MIN(lo.z, p[2]); hi.x = MAX(hi.x, p[0]); hi.y = MAX(hi.y, p[1]); hi.z = MAX(hi.z, p[2]); }
-    V c = mul(add(lo, hi), .5f); float R = len(sub(hi, lo)) * .5f * 1.3f + 1e-4f, mid; int k = pick(o, 0, no, pool, c, R, list, &mid);
+    V c = mul(add(lo, hi), .5f); float R = len(sub(hi, lo)) * .5f * 1.3f + 1e-4f, mid; int k = pick(o, B, 0, no, pool, c, R, list, &mid);
     for (int i = s; i < e; i++) {
       V p = {P[i * 3], P[i * 3 + 1], P[i * 3 + 2]}; float d[8], w[8]; int m[8], q[8], top = 0; d[0] = 1e3f; w[0] = 0; m[0] = 0; q[0] = -1;
       for (int j = 0; j < k; j++) {
         const Op *a = o + list[j];
         if (a->how == 2) { top++; d[top] = 1e3f; w[top] = 0; m[top] = 0; q[top] = -1; continue; }
         if (a->how == 3) { top--; join(0, a->k, d[top + 1], m[top + 1], w[top + 1], q[top + 1], d + top, m + top, w + top, q + top); continue; }
+        if (beyond(B + list[j] * 4, p, d[top] + a->k)) continue;
         float way = 0, f = form(a, pool, p, &way); join(a->how, a->k, f, a->mat, way, list[j], d + top, m + top, w + top, q + top);
       }
       D[i] = d[0]; if (M) { M[i] = m[0]; W[i] = w[0]; O[i] = q[0]; }
     }
   }
+  free(B);
 }
 static inline float rnd(int x, int y, int z, int s) { uint32_t h = (uint32_t)x * 374761393u + (uint32_t)y * 668265263u + (uint32_t)z * 2147483647u + (uint32_t)s * 974711u; h = (h ^ h >> 13) * 1274126177u; h = (h ^ h >> 16) * 2246822519u; return ((h ^ h >> 13) & 0xffffff) / 16777215.f; }
 void noise(const float *P, int n, float size, int seed, float *D) {

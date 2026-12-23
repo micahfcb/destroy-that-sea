@@ -17,11 +17,12 @@ class Loft:
     dome: how high to look. Then the first ring is the outline, `rings` are shares of the way from there to the middle, and the
     picture lies flat on it: for a coin, a heart, the end of a barrel. spokes: the way (across, up) and reach of every corner instead of sides and size.
     inside: the sculpt is a hollow place, such as a throat, and is seen from within.
+    soft: how far apart the relief is measured. More makes small pits calm, as in a face.
     mid: (rings, corners) steps of a third shape between near and far, for the lowest tier near the camera. See `parts`."""
-    def __init__(self, name, sculpt, line, rings, sides, size, up=(0, 0, 1), caps=(False, False), reach=0.012, front=0.0, zoom=1.0, tag=0, level=None, hollow=False, hide=0.03, even=False, both=False, rig=None, dome=0.0, spokes=None, inside=False, mid=(2, 2)):
+    def __init__(self, name, sculpt, line, rings, sides, size, up=(0, 0, 1), caps=(False, False), reach=0.012, front=0.0, zoom=1.0, tag=0, level=None, hollow=False, hide=0.03, even=False, both=False, rig=None, dome=0.0, spokes=None, inside=False, mid=(2, 2), soft=0.0009):
         self.name, self.s, self.up, self.caps, self.reach, self.zoom, self.tag, self.hollow, self.hide, self.even, self.both, self.rig = name, sculpt, vec(*up), caps, reach, zoom, tag, hollow, hide, even, both, rig
         self.t = np.linspace(0, 1, rings, dtype=F) if np.ndim(rings) == 0 else np.array(rings, F); self.sides, self.size, self.front, self.level = sides, size, front, level
-        self.line = np.array(line, F); self.dome, self.inside, self.mid = dome, inside, mid; self.spokes = None if spokes is None else np.array(spokes, F); self.flip = vec(*(both if np.ndim(both) else (-1, 1, 1)))
+        self.line = np.array(line, F); self.dome, self.inside, self.mid, self.fine = dome, inside, mid, soft; self.spokes = None if spokes is None else np.array(spokes, F); self.flip = vec(*(both if np.ndim(both) else (-1, 1, 1)))
         if spokes is not None: self.sides = len(spokes) - 1
 
     def _at(self, t):

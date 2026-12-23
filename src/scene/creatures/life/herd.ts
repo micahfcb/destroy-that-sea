@@ -16,6 +16,9 @@ export class Herd {
   private near: Shoal;
   /** Missing when the species has only one shape. */
   private far: Shoal | null = null;
+  /** Takes the place of the near shape on the lowest tier. */
+  private mid: Shoal | null = null;
+  private low = false;
   private from = SWITCH.mid;
 
   constructor(species: Species, sculpted?: Sculpted) {
@@ -25,6 +28,7 @@ export class Herd {
       const skin = species.skin?.(sculpted.maps) ?? swimming(species.build, { clear: true, vertexColors: false, gloss: 1, ...species.look, ...sculpted.maps });
       this.near = new Shoal(sculpted.near, skin, species.room);
       this.group.add(this.near.mesh);
+      if (sculpted.mid) { this.mid = new Shoal(sculpted.mid, skin, species.room); this.group.add(this.mid.mesh); }
       if (!sculpted.far) return;
       this.far = new Shoal(sculpted.far, skin, species.room);
       this.group.add(this.far.mesh);
@@ -39,12 +43,12 @@ export class Herd {
     this.group.add(this.far.mesh);
   }
 
-  setTier(tier: Tier): void { this.from = SWITCH[tier]; }
+  setTier(tier: Tier): void { this.from = SWITCH[tier]; this.low = tier === "low"; }
   /** Nothing of it was in the last picture, so its shape may change now. */
-  get idle(): boolean { return !this.near.mesh.visible && !this.far?.mesh.visible; }
-  begin(): void { this.near.begin(); this.far?.begin(); }
+  get idle(): boolean { return !this.near.mesh.visible && !this.mid?.mesh.visible && !this.far?.mesh.visible; }
+  begin(): void { this.near.begin(); this.mid?.begin(); this.far?.begin(); }
   /** `ahead`: metres between the swimmer and its nearest end. */
-  put(place: Matrix4, pose: Pose, ahead: number): void { ((ahead > this.from && this.far) || this.near).put(place, pose); }
-  end(): void { this.near.end(); this.far?.end(); }
-  dispose(): void { this.near.dispose(); this.far?.dispose(); }
+  put(place: Matrix4, pose: Pose, ahead: number): void { ((ahead > this.from && this.far) || (this.low && this.mid) || this.near).put(place, pose); }
+  end(): void { this.near.end(); this.mid?.end(); this.far?.end(); }
+  dispose(): void { this.near.dispose(); this.mid?.dispose(); this.far?.dispose(); }
 }

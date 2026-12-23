@@ -13,14 +13,15 @@ def cap(s, line=(0.782, 0.055), nape=0.560, grow=1.0, mat="hair"):
     """The hair on the skull with a free face. line: height and depth of the hairline at the brow."""
     with s.group():
         s.add(ball(SKULL + vec(0, 0.010, -0.014), (0.155 * grow, 0.146 * grow, 0.160 * grow)), mat)
-        s.cut(plane((0, line[0], line[1]), (0, 0.62, -0.70)), None, 0.02); s.cut(plane((0, nape, 0), (0, 1, 0.42)), None, 0.03)
+        edges = ((0, line[0], line[1]), (0, 0.62, -0.70)), ((0, nape, 0), (0, 1, 0.42)); s.combed["cap"] = edges
+        s.cut(plane(*edges[0]), None, 0.02); s.cut(plane(*edges[1]), None, 0.03)
 CAP = ("cap", [(0, .565, -.05), (0, .93, -.03)], 13, 22, (.186, .204), (0, 0, -1), (False, True))
 
-def lock(s, pts, wide, belly=0.45, k=0.022, flat=0.60, name="lock", rings=TIP, sides=8, mat="hair", tip=0.0025, face=None):
+def lock(s, pts, wide, belly=0.45, k=0.022, flat=0.60, name="lock", rings=TIP, sides=8, mat="hair", tip=0.0025, face=None, fine=40):
     """One large lock. belly: the share of its length where it is widest. flat: its thickness toward `face`, which may
     never point along the line. Without a face that is the way out of the head."""
-    r = lambda t: wide * np.where(t < belly, 0.45 + 0.55 * np.sin(np.minimum(t / belly, 1) * np.pi / 2), np.maximum(1 - ((t - belly) / (1 - belly)) ** 1.9, 0) ** 0.75) + tip
-    face = vec(*pts[len(pts) // 2]) - SKULL if face is None else vec(*face); s.add(tube(pts, r, 30, flat, face), mat, k)
+    r = lambda t: wide * np.where(t < belly, 0.45 + 0.55 * np.sin(np.minimum(t / belly, 1) * np.pi / 2), np.maximum(1 - np.maximum((t - belly) / (1 - belly), 0) ** 1.9, 0) ** 0.75) + tip
+    face = vec(*pts[len(pts) // 2]) - SKULL if face is None else vec(*face); s.add(tube(pts, r, fine, flat, face), mat, k)
     return name, pts, rings, sides, (wide * 1.5, wide * 1.5 * max(flat, .63)), face, (False, True)
 
 def both(pts): return pts, [(-x, y, z) for x, y, z in pts]
@@ -75,7 +76,7 @@ def braids(s):
     for pts, w in [([(0.012, 0.882, 0.082), (0.078, 0.868, 0.092), (0.136, 0.796, 0.066), (0.158, 0.700, 0.004), (0.156, 0.640, -0.045)], 0.040), ([(0.012, 0.895, 0.000), (0.090, 0.876, 0.010), (0.144, 0.790, -0.030), (0.158, 0.690, -0.055), (0.156, 0.635, -0.060)], 0.050),
                    ([(0.010, 0.880, -0.090), (0.080, 0.840, -0.130), (0.135, 0.745, -0.130), (0.154, 0.665, -0.090), (0.156, 0.625, -0.066)], 0.054), ([(0.006, 0.780, -0.185), (0.050, 0.720, -0.180), (0.110, 0.660, -0.135), (0.156, 0.625, -0.075)], 0.054)]:
         for q in both(pts): o.append(lock(s, q, w, k=0.014, rings=[0, .16, .32, .48, .64, .82, 1], tip=.020))
-    way = curve([(0.160, 0.640, -0.062), (0.186, 0.560, -0.050), (0.192, 0.470, -0.020), (0.196, 0.380, 0.012), (0.200, 0.300, 0.030)], 25)
+    way = curve([(0.160, 0.640, -0.062), (0.180, 0.565, -0.030), (0.172, 0.490, 0.050), (0.158, 0.405, 0.092), (0.156, 0.320, 0.098)], 25)
     for side in (1, -1):
         S = lambda q: (q[0] * side, q[1], q[2])
         for i in range(11):  # strands that lie over each other, left and right in turn
@@ -92,7 +93,7 @@ def bob(s):
         s.add(ball(SKULL + vec(0, 0.008, -0.010), (0.174, 0.162, 0.180)), "hair"); s.add(ball((0, 0.655, -0.022), (0.186, 0.105, 0.172)), "hair", 0.05)
         s.cut(plane((0, 0.578, 0), (0, 1, 0.16)), None, 0.020)
         s.cut(ball((0, 0.655, 0.190), (0.118, 0.118, 0.215)), None, 0.012)
-    o = [("cap", [(0, .575, -.012), (0, .66, -.010), (0, .935, -.012)], [0, .02, .07, .13, .19, .25, .31, .37, .43, .49, .55, .61, .67, .73, .79, .85, .91, .96, 1], 38, (.24, .24), (0, 0, 1), (True, True))]
+    o = [("cap", [(0, .575, -.062), (0, .66, -.060), (0, .80, -.045), (0, .935, -.012)], [0, .02, .07, .13, .19, .25, .31, .37, .43, .49, .55, .61, .67, .73, .79, .85, .91, .96, 1], 38, (.24, .24), (0, 0, 1), (True, True))]
     for x in (-0.085, -0.030, 0.028, 0.082): o.append(lock(s, [(x * 0.35, 0.895, 0.050), (x * 0.80, 0.876, 0.112), (x * 1.12, 0.826, 0.146 - x * x * 3), (x * 1.24, 0.770, 0.150 - x * x * 3.4)], 0.034, 0.62, k=0.012, tip=.010, rings=[0, .25, .5, .7, .86, .96, 1]))
     for q in both([(0.120, 0.850, 0.080), (0.156, 0.775, 0.066), (0.162, 0.675, 0.062), (0.148, 0.595, 0.076), (0.124, 0.566, 0.096)]): o.append(lock(s, q, 0.032, 0.5, k=0.014))
     return o
@@ -104,9 +105,13 @@ def curls(s):
         """A curl that stands on the skull and rolls to one side. yaw 0 is the front, high 1 the crown."""
         up_ = high * np.pi / 2; n = vec(np.sin(yaw) * np.cos(up_), np.sin(up_), np.cos(yaw) * np.cos(up_)); root = c + n * vec(0.146, 0.138, 0.152); x = norm(np.cross(n, vec(np.cos(turn), 0.2, np.sin(turn)))); n = norm(n + vec(0, lift, 0))
         pts = [root + n * (r * (0.95 - 1.0 * np.cos(a) * (1 - 0.20 * i / 5))) + x * (r * np.sin(a) * (1 - 0.20 * i / 5)) for i, a in enumerate(np.linspace(-0.2, 4.4, 6))]
-        o.append(lock(s, [tuple(p) for p in pts], w, 0.42, k=0.010, flat=1.0, rings=[0, .14, .28, .42, .56, .70, .84, .94, 1], sides=7, face=np.cross(n, x)))
-    for a in [(-0.55, .52, .044, .040, 0.4, .5), (0.0, .56, .050, .044, 2.9, .5), (0.55, .52, .044, .040, 3.5, .5), (-0.35, .80, .052, .044, 0.2, .3), (0.45, .80, .052, .044, 3.0, .3), (-1.25, .45, .040, .038, 1.2), (1.25, .45, .040, .038, 2.0), (-1.75, .72, .046, .042, 1.0), (1.75, .72, .046, .042, 2.2),
-              (np.pi, .76, .048, .044, 0.3), (2.3, .42, .044, .042, 0.8), (-2.3, .42, .044, .042, 2.4), (np.pi, .36, .046, .044, 0.0), (2.65, .04, .042, .040, 0.6), (-2.65, .04, .042, .040, 2.6), (-1.75, .06, .036, .034, 1.4), (1.75, .06, .036, .034, 1.8), (np.pi, -.20, .038, .038, 3.0)]: comma(*a)
+        o.append(lock(s, [tuple(p) for p in pts], w, 0.42, k=0.010, flat=1.0, fine=90, rings=[0, .14, .28, .42, .56, .70, .84, .95, 1], sides=8, face=np.cross(n, x)))
+    for a in [(-0.62, .60, .042, .034, 0.4, .5), (-0.22, .68, .048, .037, 0.2, .5), (0.20, .66, .050, .037, 2.9, .5), (0.60, .60, .042, .034, 3.3, .5)]: comma(*a)
+    n = 37
+    for i in range(n):  # the rest spread evenly over the hair, each rolled another way
+        h = 1 - (i + 0.5) / n * 1.42; yaw = np.mod(i * 2.39996 + np.pi, 2 * np.pi) - np.pi
+        if h > 0.97 or np.cos(yaw) > (0.10 if h < 0.80 else 0.45): continue
+        comma(yaw, np.arcsin(h) * 2 / np.pi, 0.039 + 0.007 * np.sin(i * 1.9), 0.035 + 0.004 * np.sin(i * 2.7), i * 1.3, 0.25 * h)
     return o
 
 STYLES = {"tousled": tousled, "ponytail": ponytail, "puffs": puffs, "braids": braids, "bob": bob, "curls": curls}

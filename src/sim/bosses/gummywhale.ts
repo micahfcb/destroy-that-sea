@@ -57,7 +57,7 @@ function spit(boss: Boss, sea: Sea): void {
   const { me } = sea;
   const turn = (boss.data[5] += 1);
   const spots: number[][] = [[0, 0]];
-  const arms = turn % 2 ? 6 : 4;
+  const arms = turn % 2 ? (boss.stage === 2 ? 6 : 5) : 4;
   for (let i = 0; i < arms; i++) {
     const a = (i / arms) * Math.PI * 2 + turn;
     spots.push([2.6 * Math.cos(a), 2.6 * Math.sin(a)]);

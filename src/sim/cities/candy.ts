@@ -186,7 +186,7 @@ export const candy: CityRules = {
   id: "candy",
   length: 1520,
   boss: "gummywhale",
-  hard: -0.22,
+  hard: -0.02,
   skins: { fish: ["clown", "clown", "ember"], shark: ["hammer", "blue"], whale: ["hump"], boat: ["fisher", "sail", "speed"] },
   hazards: { jelly, syrup, fizz, lollipop, wafer },
   patterns: [...hazards, ...thinking],

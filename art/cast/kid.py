@@ -52,8 +52,9 @@ def hand(s, mat="skin", glove=1.0):
     a(tube([(w + 0.016, y - 0.006, 0.034), (w + 0.052, y - 0.013, 0.066), (w + 0.092, y - 0.018, 0.084)], lambda t: (0.0190 - 0.0035 * t) * glove, 9), 0.014)
 
 def head(s, face, skin="skin"):
-    """A wide skull over full cheeks and a small chin: a child that is up to something."""
-    a = lambda f, k=0.03: s.add(f, skin, k, both=True); s.frame = BIG; ex, ey, ez = EYE
+    """A wide skull over full cheeks and a small chin: a child that is up to something. Returns the lines of the lashes and
+    brows, which get a net of their own, because the picture alone is too coarse for them."""
+    a = lambda f, k=0.03: s.add(f, skin, k, both=True); s.frame = BIG; ex, ey, ez = EYE; drawn = []
     s.add(ball((0, 0.752, -0.018), (0.150, 0.142, 0.156)), skin, 0.02)
     s.add(ball((0, 0.664, 0.030), (0.124, 0.096, 0.110)), skin, 0.07)
     size = lambda key, *r: tuple(x * face.get(key, 1.0) for x in r)
@@ -73,11 +74,12 @@ def head(s, face, skin="skin"):
             x = u * side; y = 0.02
             for _ in range(12): z = np.sqrt(max(R * R - x * x - y * y, 1e-6)); y = open_ - (n_[0] * x + n_[2] * (z - 0.03) + bend * x * x) / n_[1]
             edge.append(c + vec(x, y, z) * 1.01)
-        s.add(tube(edge + [edge[-1] + vec(0.007 * side, 0.004, -0.007)], lambda t: 0.0014 + 0.0030 * face.get("lashes", 1.0) * np.sin(np.pi * clamp(t * 0.8 + 0.12)), 16), "lash", 0.001)
+        edge.append(edge[-1] + vec(0.007 * side, 0.004, -0.007)); drawn.append(("lash", len(s.rows), edge))
+        s.add(tube(edge, lambda t: 0.0014 + 0.0030 * face.get("lashes", 1.0) * np.sin(np.pi * clamp(t * 0.8 + 0.12)), 16), "lash", 0.001)
         # Brows: thick soft strokes that sit on the bone.
-        big = lambda x, y: (s.hit((vec(x * side, y, 0.4) - vec(*BIG[0])) * BIG[1] + vec(*BIG[0]), (0, 0, -1)) - vec(*BIG[0])) / BIG[1] + vec(*BIG[0])
-        b = face.get("brow", (0.752, 0.769, 0.757)); pts = [big(x, y) + vec(0, 0, 0.0015) for x, y in ((0.020, b[0]), (0.058, b[1]), (0.100, b[2]))]
-        s.add(tube(pts, lambda t: 0.0088 * (1 - 0.62 * t), 10, 0.6, (0.3 * side, 0.2, 1), 5, 0.12), "brow", 0.002)
+        big = lambda x, y: (s.hit((vec(x, y, 0.4) - vec(*BIG[0])) * BIG[1] + vec(*BIG[0]), (0, 0, -1)) - vec(*BIG[0])) / BIG[1] + vec(*BIG[0])
+        b = face.get("brow", (0.752, 0.769, 0.757)); pts = [big(x * side, y) + vec(0, 0, 0.0015) for x, y in ((0.020, b[0]), (0.058, b[1]), (0.100, b[2]))]
+        drawn.append(("brow", len(s.rows), pts)); s.add(tube(pts, lambda t: 0.0088 * (1 - 0.62 * t), 10, 0.6, (0.3 * side, 0.2, 1), 5, 0.12), "brow", 0.002)
     # Nose: a small button with wings.
     s.add(limb((0, 0.704, 0.132), (0, 0.664, 0.156), *size("nose", 0.012, 0.0165)), skin, 0.024)
     a(ball((0.0150 * face.get("nose", 1.0), 0.656, 0.147), size("nose", 0.0115, 0.010, 0.012)), 0.012)
@@ -88,13 +90,12 @@ def head(s, face, skin="skin"):
     s.add(tube(m + vec(0, 0.0075, -0.0035), lambda t: 0.0056 * fall(t), 14), "lip", 0.012)
     s.cut(tube(m[1:-1] + vec(0, -0.0055 * wide, 0.0045), lambda t: (0.0052 + 0.0070 * wide) * fall(t), 14), "mouth", 0.006)
     if wide: s.add(tube(m[2:-2] + vec(0, 0.0030, -0.0045), lambda t: 0.0058 * fall(t), 12), "teeth", 0.0005)
-    for e in (m[0], m[-1]): s.cut(ball(e + vec(0, 0.001, 0.007), 0.0075), None, 0.012)
     # Ears.
-    T = turned(0.15, -0.5, 0)
+    T = turned(0.15, -0.5, 0); drawn.append(("ear", len(s.rows), None))
     a(ball((0.152, 0.684, -0.016), (0.017, 0.041, 0.028), T), 0.010)
     s.cut(ball((0.171, 0.687, -0.003), (0.010, 0.025, 0.015), T), None, 0.010, both=True)
     a(ball((0.160, 0.678, -0.008), (0.006, 0.010, 0.006)), 0.008)
-    s.frame = None
+    s.frame = None; return drawn
 
 # ---------------------------------------------------------------- clothes
 def folds(p, seed, size=0.07, stretch=(1, 1, 1)):
@@ -113,17 +114,19 @@ def shirt(s, look):
         if sleeve == 1: s.add(limb((0.14, 0.420, 0), (end + 0.05, 0.416, 0), 0.062 * g, 0.066 * g), mat, 0.03, both=True)
         if sleeve == 2: s.add(ball((0.288, 0.420, -0.001), (0.105, 0.053 * g, 0.066 * g)), mat, 0.02, both=True); s.add(limb((0.14, 0.420, 0), (0.40, 0.420, 0), 0.062 * g, 0.049 * g), mat, 0.03, both=True); s.add(limb((0.40, 0.420, 0), (end + 0.04, 0.420, 0), 0.049 * g, 0.036), mat, 0.02, both=True); s.add(ball((0.476, 0.424, 0.006), (0.085, 0.050 * g, 0.050 * g)), mat, 0.02, both=True)
         s.add(limb((-0.045, 0.452, -0.048), (0.045, 0.452, -0.048), 0.037, 0.037), mat, 0.03)  # up to the collar behind
+        s.add(limb((-0.030, 0.440, 0.034), (0.030, 0.440, 0.034), 0.034, 0.034), mat, 0.03)
         # Shoulder blades and the long muscles beside the spine carry the back.
         s.add(ball((0.074, 0.345, -0.078), (0.042, 0.070, 0.030), turned(0, 0, 0.25)), mat, 0.022, both=True)
         s.add(ball((0.050, 0.17, -0.066), (0.034, 0.13, 0.026)), mat, 0.03, both=True)
         s.cut(limb((0, 0.41, -0.126), (0, 0.05, -0.108), 0.014, 0.012), None, 0.045)
         if loose: s.cut(plane((0, hem, 0), (0, 1, -0.10)), None, 0.006); s.cut(ball((0, hem, 0), (0.158 * g, 0.022, 0.124 * g)), "dark", 0.004)
         # Without a sleeve only the hole for the arm is cut, because the hem and the hips are wider than the shoulders.
-        s.cut(plane((end, 0.42, 0), (-1, 0.12, 0)) if sleeve else box((end + 0.10, 0.42, 0), (0.10, 0.125, 0.20), 0.04), None, 0.006, both=True)
+        s.cut(plane((end, 0.42, 0), (-1, 0.12, 0)) if sleeve else box(*ARMHOLE), None, 0.006, both=True)
         if sleeve: r = (0.052, 0.060) if sleeve == 1 else (0.029, 0.030); s.cut(limb((end - 0.025, 0.417, 0), (end + 0.06, 0.417, 0), *(x * (g if sleeve == 1 else 1) for x in r)), "dark", 0.004, both=True)
         s.cut(limb((0, 0.46, 0.004), (0, 0.62, 0.012), 0.056, 0.064), None, 0.008)
-        s.add(ring((0, 0.480, -0.003), (0, 1, 0.24), 0.0650 * max(g, 1), 0.0095), "trim", 0.004)
+    s.add(ring((0, 0.480, -0.003), (0, 1, 0.24), 0.0650 * max(g, 1), 0.0095), "trim", 0.004)
 
+ARMHOLE = (SLEEVE[0] + 0.10, 0.42, 0), (0.10, 0.125, 0.20), 0.04   # of a shirt without sleeves: middle, half size, round edge
 HIGH = {0: 0.55, 1: 0.12, 2: 0.0}   # how much the edge of a leg rises to the outside
 def shorts(s, look, mat="shorts"):
     g, legs, end = look["girth"], look["legs"], LEG[look["legs"]]
@@ -141,14 +144,14 @@ def shorts(s, look, mat="shorts"):
 # ---------------------------------------------------------------- swim goggles, pushed up into the hair
 def _on_skull(x, y, grow):
     r = vec(0.150, 0.143, 0.156) * grow; h = clamp((y - SKULL[1]) / r[1], -0.98, 0.98); return r, np.sqrt(1 - h * h)
-def goggles(s, grow):
+def goggles(s, front, back):
     """Two lenses in soft rubber on a band. Returns the loops of the net, in the measure of the small head."""
     s.frame = BIG; o = []; line = []
     for a in np.linspace(0, 2 * np.pi, 25):
-        y = 0.782 + 0.066 * np.cos(a); r, k = _on_skull(0, y, grow + 0.012); line.append((np.sin(a) * r[0] * k, y, SKULL[2] + np.cos(a) * r[2] * k))
+        y = 0.782 + 0.066 * np.cos(a); r, k = _on_skull(0, y, back + (front - back) * (0.5 + 0.5 * np.cos(a)) ** 3 + 0.012); line.append((np.sin(a) * r[0] * k, y, SKULL[2] + np.cos(a) * r[2] * k))
     s.add(tube(line, 0.0098, 60), "strap", 0.002); o.append(("strap", line, 25, 6, (.018, .018), (0, 1, 0), (False, False)))
     for side in (1, -1):
-        r, k = _on_skull(0, 0.848, grow); x = 0.054; at = vec(x * side, 0.848, SKULL[2] + r[2] * np.sqrt(max(k * k - (x / r[0]) ** 2, 0))); n = norm(vec(0.24 * side, 0.60, 0.80)); at = at + n * 0.010
+        r, k = _on_skull(0, 0.848, front); x = 0.054; at = vec(x * side, 0.848, SKULL[2] + r[2] * np.sqrt(max(k * k - (x / r[0]) ** 2, 0))); n = norm(vec(0.24 * side, 0.60, 0.80)); at = at + n * 0.010
         u = norm(np.cross(vec(0, 1, 0), n)); v = np.cross(n, u); loop = [at + (u * np.cos(a) * 1.16 + v * np.sin(a) * 0.90) * 0.039 for a in np.linspace(-np.pi / 2, 1.5 * np.pi, 25)]
         with s.group(0.004): s.add(tube([at - n * 0.016, at + n * 0.004], 0.036, 4), "rubber"); s.cut(plane(at + n * 0.002, -n), None, 0.002)
         s.add(ball(at + n * 0.002, (0.040, 0.031, 0.012), np.stack([u, v, n])), "glass", 0.001); s.add(tube(loop, 0.0098, 50), "rubber", 0.002)
@@ -160,21 +163,25 @@ def build(name):
     """The whole sculpt, its colors, and the lofts of the light net."""
     look = LOOKS[name]; s = Sculpt()
     bare(s, look["girth"]); hand(s)
-    with s.group(0.016): head(s, FACES[name])
+    with s.group(0.016): drawn = head(s, FACES[name])
     marks = [len(s.rows)]; shorts(s, look); marks.append(len(s.rows)); shirt(s, look); marks.append(len(s.rows)); s.frame = BIG; hair = STYLES[look["hair"]](s); s.frame = None; marks.append(len(s.rows))
-    worn = goggles(s, look.get("over", 1.075)) if "goggles" in look else []; give_relief(s, look); return s, look, lofts(s, look, marks, hair, worn)
+    worn = goggles(s, *look.get("over", (1.075, 1.075))) if "goggles" in look else []; give_relief(s, look); return s, look, lofts(s, look, marks, hair, worn, drawn)
 
-def lofts(s, look, marks, locks, worn):
+def lofts(s, look, marks, locks, worn, drawn):
     """Loops around every limb, garment, finger and lock."""
-    a, b, c, d = marks; skin, short, top, hair, gear = s.only(0, a), s.only(a, b), s.only(b, c), s.only(c, d), s.only(d, len(s.rows)); out = []; up = lambda p: (vec(*p) - vec(*BIG[0])) * BIG[1] + vec(*BIG[0]); y, w = ARM_Y, WRIST
+    a, b, c, d = marks; skin, short, top, hair, gear = s.only(0, a), s.only(a, b), s.only(b, c - 1), s.only(c, d), s.only(d, len(s.rows)); out = []; up = lambda p: (vec(*p) - vec(*BIG[0])) * BIG[1] + vec(*BIG[0]); y, w = ARM_Y, WRIST
     sleeve, legs = look["sleeve"], look["legs"]
     def put(*args, **more): out.append(Loft(*args, **more))
     # The head: rings from the throat to the crown. More of them, and more corners, where the face is.
-    put("head", skin, [up((0, .572, .02)), up((0, .66, .0)), up((0, .75, -.01)), up((0, .86, -.018))], [0, .06, .12, .17, .21, .25, .29, .33, .37, .41, .45, .49, .53, .57, .61, .65, .70, .76, .84, .93, 1], 34, (.2, .23), (0, 0, 1), (False, True), front=1.0, zoom=2.0, level=(0, 1, 0), reach=0.008)
-    put("neck", skin, [(0, .455, -.012), (0, .565, .002)], 5, 14, (.085, .085), (0, 0, 1), zoom=.9)
+    # The first ring lies inside the neck, so the chin is closed below.
+    small = lambda wide: lambda t: .044 if t < .0005 else wide
+    put("head", skin, [up((0, .572, .012)), up((0, .66, .0)), up((0, .75, -.01)), up((0, .86, -.018))], [0, .001, .05, .10, .15, .19, .225, .26, .29, .32, .35, .38, .41, .44, .47, .50, .53, .56, .59, .63, .68, .75, .84, .93, 1], 38, (small(.2), small(.23)), (0, 0, 1), (False, True), front=1.0, zoom=2.5, level=(0, 1, 0), reach=0.008, soft=0.0022)
+    put("neck", s.only(0, 4), [(0, .455, -.012), (0, .592, .005)], 6, 14, (.085, .085), (0, 0, 1), zoom=.9)  # up into the head
+    *drawn, (_, ear, _) = drawn
+    for name, row, line in drawn: put(name, s.only(row, row + 1), [up(q) for q in line], 9 if name == "lash" else 7, 6, (.012, .012) if name == "lash" else (.022, .022), (0, 0, 1), (True, True), reach=.003, hide=.02)
     for side in (1, -1):
         S = lambda *q: (q[0] * side, q[1], q[2]); e = up((.143 * side, .684, -.018))
-        put("ear", skin, [e, up((.180 * side, .690, -.006))], [0, .45, .8, 1], 12, (.055, .055), (0, 1, 0), (False, True), zoom=1.1, reach=.006)
+        put("ear", s.only(ear, ear + 6), [e, up((.180 * side, .690, -.006))], [0, .45, .8, 1], 12, (.055, .055), (0, 1, 0), (False, True), zoom=1.1, reach=.004)
         if sleeve == 2: put("arm", skin, [S(.575, y, 0), S(w + .02, y, 0)], 4, 12, (.09, .09), (0, 1, 0), zoom=.9)
         else: put("arm", skin, [S(.20 if sleeve else .125, y, 0), S(.42, y, 0), S(w + .02, y, 0)], 11 if sleeve else 14, 12, (.09, .09), (0, 1, 0), zoom=.9)
         put("palm", skin, [S(w - .005, y - .002, 0), S(w + .108, y - .003, 0)], 6, 12, (.056, .034), (0, 1, 0), (False, True), reach=.006, zoom=1.1)
@@ -189,18 +196,23 @@ def lofts(s, look, marks, locks, worn):
         line, rings = {0: ([S(.075, -.050, 0), S(.098, -.129, .004)], [0, .4, .7, .9, 1]), 1: ([S(.088, -.095, .001), S(.1035, -.2245, .006)], [0, .3, .6, .8, .92, 1]),
                        2: ([S(.084, -.095, .001), S(.095, -.355, .004), S(.0995, -.55, -.002), S(.1, -.6175, -.004)], [0, .1, .2, .3, .4, .48, .56, .66, .76, .86, .94, .98, 1])}[legs]
         put("trouser", half, line, rings, 20 if legs < 2 else 16, (.14, .14), (0, 0, 1), (False, True), hollow=True, hide=9, level=lambda t, side=side: (HIGH[legs] * side * t, -1, .06 * t))
-        if sleeve == 1: put("sleeve", top, [S(.140, .422, -.002), S(.2885, .416, 0)], [0, .2, .42, .62, .78, .88, .95, 1], 16, (.10, .10), (0, 1, 0), (False, True), hollow=True, level=lambda t, side=side: (side, -.12 * t, 0))
-        if sleeve == 2: put("sleeve", top, [S(.140, .422, -.002), S(.42, .420, 0), S(.597, .418, 0)], [0, .1, .2, .32, .44, .54, .61, .68, .78, .88, .96, 1], 14, (.10, .10), (0, 1, 0), (False, True), hollow=True, level=lambda t, side=side: (side, -.12 * t, 0))
+        # The sleeve starts near the neck: it is the shoulder that turns with the arm, and the trunk ends inside it.
+        end, rings, sides, wide = {0: ((.1375, .420, 0), [0, .3, .6, .88, 1], 18, .115), 1: ((.2885, .416, 0), [0, .12, .24, .36, .50, .64, .78, .88, .95, 1], 16, .11), 2: ((.597, .418, 0), [0, .06, .12, .18, .26, .34, .45, .55, .62, .69, .78, .88, .96, 1], 14, .105)}[sleeve]
+        put("sleeve", top, [S(.070, .422, -.004), S(.140, .422, -.002), *([S(.42, .420, 0)] if sleeve == 2 else []), S(*end)], rings, sides, (wide, wide), (0, 1, 0), (False, True), hollow=True, level=lambda t, side=side: (side, -.12 * t, 0))
+    collar, tilt = vec(0, .480, -.003), norm(vec(0, 1, .24)); r = .065 * max(look["girth"], 1); ahead = np.cross(vec(1, 0, 0), tilt)
+    put("collar", s.only(c - 1, c), [collar + (vec(np.sin(a), 0, 0) - ahead * np.cos(a)) * r for a in np.linspace(0, 2 * np.pi, 29)], 25, 7, (.018, .018), tilt, (False, False), reach=.004)
     neckline = [(0, .492, -.006), (0, .43, -.008), (0, .30, -.004)]
     if legs == 1:
         # Closed below: when the legs move apart, nothing shines through between them.
         put("seat", short, [(0, .04, -.004), (0, -.175, -.006)], [*np.linspace(0, .97, 11), 1], 28, (.24, .16), (0, 0, 1), (False, True), level=lambda t: (0, -1, 0), hide=9)
-        put("shirt", top, [*neckline, (0, -.079, 0)], [0, .03, .07, .11, .16, .22, .29, .36, .44, .52, .60, .68, .76, .83, .90, .95, .985, 1], 30, (lambda t: .185 if t < .4 else .24, .2), (0, 0, 1), (True, True), level=lambda t: (0, -1, .10 * smooth(.6, 1, t)), reach=.016, zoom=1.1, hollow=True)
-    else: put("shirt", s.only(a, c), [*neckline, (0, .06, 0), (0, -.175, -.006)], [0, .025, .055, .09, .13, .18, .24, .30, .37, .44, .51, .58, .65, .72, .79, .86, .93, .98, 1], 30, (lambda t: .185 if t < .33 else .24, .2), (0, 0, 1), (True, True), level=lambda t: (0, -1, 0), reach=.012, zoom=1.1, hide=9)
+        put("shirt", top, [*neckline, (0, -.079, 0)], [0, .03, .07, .11, .16, .22, .29, .36, .44, .52, .60, .68, .76, .83, .90, .95, .985, 1], 30, (lambda t: .150 if t < .4 else .24, .2), (0, 0, 1), (True, True), level=lambda t: (0, -1, .10 * smooth(.6, 1, t)), reach=.016, zoom=1.1, hollow=True)
+    else: put("shirt", s.only(a, c - 1), [*neckline, (0, .06, 0), (0, -.175, -.006)], [0, .025, .055, .09, .13, .18, .24, .30, .37, .44, .51, .58, .65, .72, .79, .86, .93, .98, 1], 30, (lambda t: .150 if t < .33 else .24, .2), (0, 0, 1), (True, True), level=lambda t: (0, -1, 0), reach=.012, zoom=1.1, hide=9, hollow=True)
     # Hair and goggles come in the measure of the small head.
     large = lambda f: (lambda t: f(t) * BIG[1]) if callable(f) else f * BIG[1]
+    # A band around a tail has its own sculpt, so that its color does not run into the hair.
+    bands, tie = hair.only(0, len(hair.rows)), s.mat("tie"); bands.rows = [r for r in hair.rows if r["mat"] == tie]; hair.rows = [r for r in hair.rows if r["mat"] != tie]
     for sculpt, loops in ((hair, locks), (gear, worn)):
-        for name, line, rings, sides, size, face, caps in loops: put(name, sculpt, [up(q) for q in line], rings, sides, tuple(large(x) for x in size), face, caps, reach=.012 if name == "cap" else .010, hide=.008, zoom=.8 if name == "cap" else 1.0, **(dict(level=(0, 1, 0)) if name == "cap" else {}))
+        for name, line, rings, sides, size, face, caps in loops: put(name, bands if name == "tie" else sculpt, [up(q) for q in line], rings, sides, tuple(large(x) for x in size), face, caps, reach=.012 if name == "cap" else .010, hide=9 if name in ("tail", "braid") else .008, zoom=.8 if name == "cap" else 1.0, **(dict(level=(0, 1, 0)) if name == "cap" else {}))
     return out
 
 def panel_edge(q, g):
@@ -240,6 +252,8 @@ def paint(s, look, p, n, m, w, o):
     if k.any():
         c[k] = L["skin"]; q, hq = p[k], h[k]; spot = lambda at, r, src: smooth(r, 0, length(np.stack([np.abs(src[:, 0]), src[:, 1], src[:, 2]], -1) - vec(*at)))
         red = 0.75 * spot((0.088, 0.645, 0.105), 0.055, hq) + 0.55 * spot((0, 0.655, 0.165), 0.032, hq) + 0.6 * spot((0.168, 0.69, -0.01), 0.045, hq) + 0.35 * spot((0.095, -0.36, 0.06), 0.07, q) + 0.5 * smooth(WRIST + 0.09, WRIST + 0.16, np.abs(q[:, 0])) + 0.3 * spot((0.42, 0.42, -0.04), 0.06, q)
+        # The skin under the edge of the hair is dark already, so the hairline is soft.
+        if "cap" in s.combed: a, b = s.combed["cap"]; tint(k, L["hair_dark"], smooth(-0.014, 0.002, np.minimum((hq - vec(*a[0])) @ norm(vec(*a[1])), (hq - vec(*b[0])) @ norm(vec(*b[1]))) + 0.005 * noise(hq, 0.006, 8)) * (hx[k] < 0.147) * (hq[:, 1] > 0.57) * 0.85)
         tint(k, L["blush"], clamp(red) * 0.62); c[k] *= (1 + 0.05 * fbm(q, 0.03, 3, 2))[:, None]; gloss[k] = 0.42 + 0.12 * spot((0, 0.665, 0.17), 0.03, hq); soft[k] = 0.35
         if "freckles" in look:
             f = np.zeros(len(q), F)
@@ -249,18 +263,19 @@ def paint(s, look, p, n, m, w, o):
     k = is_("shirt")
     if k.any():
         q = p[k]; c[k] = L["shirt"]; end, x, y = SLEEVE[look["sleeve"]], np.abs(q[:, 0]), q[:, 1]; loose = look["legs"] == 1
-        if look["panel"] != look["shirt"]: e = panel_edge(q, look["girth"]); body = (x < (0.172 if look["sleeve"] else 0.2)) & (y < 0.40); tint(k, L["panel"], (e > 0) & body); tint(k, L["trim"], (np.abs(e) < 0.0032) & body)
-        tint(k, L["trim"], (x > end - (0.016 if look["sleeve"] else 0.011)) & (y > 0.27))
+        if look["panel"] != look["shirt"]: e = panel_edge(q, look["girth"]); body = ((x < (0.172 if look["sleeve"] else 0.2)) | (y < 0.24)) & (y < 0.40); tint(k, L["panel"], (e > 0) & body); tint(k, L["trim"], (np.abs(e) < 0.0032) & body)
+        out = np.maximum(np.abs(np.stack([x, y, q[:, 2]], 1) - vec(*ARMHOLE[0])) - vec(*ARMHOLE[1]) + ARMHOLE[2], 0)
+        tint(k, L["trim"], (x > end - 0.016) & (y > 0.27) if look["sleeve"] else np.abs(length(out) - ARMHOLE[2] - 0.008) < 0.005)
         if loose: tint(k, L["trim"], y < -0.064)
         # The mark: large on the back, where it is seen while swimming, and small on the chest.
-        for area, middle, size in (((q[:, 2] < -0.03) & (x < 0.13), (0, 0.270), 0.100), ((q[:, 2] > 0.03) & (x < 0.13), (0.050, 0.345), 0.027)):
+        for area, middle, size in (((q[:, 2] < -0.03) & (x < 0.13), (0, 0.270), 0.100), ((q[:, 2] > 0.03) & (x < 0.13), (0.052, 0.345) if loose else (0.034, 0.350), 0.036 if loose else 0.028)):
             if area.any(): mark = np.zeros(len(q), F); mark[area] = BADGES[look["badge"]]((q[area, 0] - middle[0]) / size, (q[area, 1] - middle[1]) / size) < 0; tint(k, L["badge_color"], mark)
         gloss[k] = 0.04; c[k] *= (1 + 0.04 * noise(q, 0.0035, 4))[:, None]
     k = is_("shorts")
     if k.any():
         q = p[k]; c[k] = L["shorts"]; x = np.abs(q[:, 0]); z = q[:, 2] - 0.004; legs = look["legs"]
         if legs: tint(k, L["stripe"], np.where(x > 0.10, np.abs(z), 1.0) < 0.011)
-        if legs != 1: tint(k, L["trim"], q[:, 1] < LEG[legs] + (HIGH[legs] * (x - 0.1) + 0.012))
+        if legs != 1: tint(k, L["trim"], q[:, 1] < LEG[legs] + (HIGH[legs] * (x - 0.1) + 0.016))
         gloss[k] = 0.04; c[k] *= (1 + 0.04 * noise(q, 0.0035, 4))[:, None]
     for name, col, gl in (("trim", L["trim"], 0.35), ("dark", L["dark"] * 0.35, 0.0), ("teeth", lin(0xf0ebe0), 0.7), ("tie", L.get("tie", L["trim"]), 0.2), ("rubber", L.get("goggles", L["trim"]), 0.6), ("strap", L.get("goggles", L["trim"]) * 0.55, 0.35), ("lip", mix(L["skin"], lin(0xc2453f), 0.42), 0.6), ("mouth", lin(0x5a1a1c), 0.4), ("brow", mix(L["hair_dark"], L["hair_light"], 0.25), 0.35), ("lash", lin(0x1c0f0c), 0.4)):
         k = is_(name)
@@ -274,7 +289,7 @@ def paint(s, look, p, n, m, w, o):
     k = is_("hair")
     if k.any():
         t = w[k]; q = p[k]; line = strands(s, q, look["hair"], t, o[k]); tone = np.sin(o[k] * 12.9898) * 43758.5; tone -= np.floor(tone)
-        k2 = clamp(0.12 + 0.55 * smooth(0.15, 0.95, t) + 0.28 * line + 0.22 * (tone - 0.5) + 0.22 * smooth(-0.2, 0.8, n[k][:, 1])); c[k] = mix(L["hair_dark"], L["hair_light"], k2[:, None]); gloss[k] = 0.34
+        k2 = clamp(0.12 + 0.55 * smooth(0.15, 0.95, t) + 0.28 * line + 0.22 * (tone - 0.5) + 0.22 * smooth(-0.2, 0.8, n[k][:, 1])); c[k] = mix(L["hair_dark"], L["hair_light"], k2[:, None]); gloss[k] = 0.20
     k = is_("eye")
     if k.any():
         q = h[k]; side = np.sign(q[:, 0]); e = q - np.stack([side * EYE[0], np.full(len(q), EYE[1]), np.full(len(q), EYE[2])], -1); d = norm(e); look_ = norm(np.stack([side * 0.05, np.full(len(q), -0.03), np.ones(len(q))], -1))
@@ -293,7 +308,7 @@ def bones(s, look, p, m, share, names):
     """How much each bone moves a place. The figure stands with straight limbs, so the place alone says it. names: the loop that each place belongs to."""
     w = np.zeros((len(p), len(BONES)), F); B = BONES.index; x, y = np.abs(p[:, 0]), p[:, 1]; left = p[:, 0] > 0; hair = np.isin(names, HAIR); high = smooth(0.26, 0.34, y) * smooth(0.545, 0.500, y) * ~hair  # head and hair are as wide as the shoulders, but no arm pulls them
     cloth = np.isin(m, [s.mat("shirt"), s.mat("dark"), s.mat("trim")]) & (y > -0.12)
-    arm = smooth(0.105, 0.215, x) * high; fore = smooth(0.375, 0.465, x) * high; hand_ = smooth(0.625, 0.665, x) * high
+    arm = smooth(0.105, 0.215, x) * high * (1 - 0.7 * (cloth & (look["sleeve"] == 0))); fore = smooth(0.375, 0.465, x) * high; hand_ = smooth(0.625, 0.665, x) * high
     leg = smooth(-0.02, -0.15, y) * (1 - cloth * 0.75); shin = smooth(-0.31, -0.41, y); foot = smooth(-0.65, -0.71, y); up = smooth(0.0, 0.24, y); neck = np.maximum(smooth(0.500, 0.565, y), hair)
     for side, mask in (("L", left), ("R", ~left)):
         w[:, B("arm" + side)] = mask * arm * (1 - fore); w[:, B("fore" + side)] = mask * fore * (1 - hand_); w[:, B("hand" + side)] = mask * hand_

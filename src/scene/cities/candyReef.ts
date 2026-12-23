@@ -1,5 +1,7 @@
 /** How the sweets of the candy sea stand together. The way is a row of places, 16 m each: a letter in SCORE says what a place shows. */
 import { between, pick, type Rand } from "../random.ts";
+import { Model } from "../creatures/build/model.ts";
+import { loft } from "../creatures/build/shapes.ts";
 import type { Prop, Put, Spot } from "./look.ts";
 
 /** Chocolate is dark and a little wet. Icing, pearls and gums on it glow in the deep. */
@@ -10,7 +12,34 @@ const gum = { ...sweet, glow: 1.7, through: 0.9 } as const;
 const leaf = { mask: "cut", glow: 0.55, wakes: true, fade: true, gloss: 0.8, contact: 0.9, through: 0.8, doubleSide: true, sway: 0.3, rim: 0xff7aa8 } as const;
 const ROCKS = "candy-rocks", LIFE = "candy-life", DEEP = "candy-deep";
 
+/** Poured icing, 2 m wide, with a thick round border. White with soft swirls: each copy brings its own taste. */
+function icing(far: boolean) {
+  const edge = (a: number) => 1 + 0.16 * Math.sin(a * 2 + 1) + 0.13 * Math.sin(a * 3 + 4) + 0.07 * Math.sin(a * 7);
+  // From the middle to the border: radius and height.
+  const row = [[0, 0.1], [0.45, 0.1], [0.78, 0.13], [0.92, 0.11], [1, 0.02], [1, -0.25]] as const, last = row.length - 1;
+  return new Model().add(loft({
+    u: far ? 5 : 10, v: far ? 14 : 36, round: true, flip: true,
+    color: (u, v) => { const k = 0.82 + 0.18 * Math.sin(u * 9 + v * Math.PI * 4 + Math.sin(v * 19)); return [k, k, k, 1]; },
+    at: (u, v) => {
+      const x = Math.min(u, 1) * last, i = Math.min(Math.floor(x), last - 1), f = x - i, a = v * Math.PI * 2, r = (row[i][0] + (row[i + 1][0] - row[i][0]) * f) * edge(a);
+      return [Math.cos(a) * r, row[i][1] + (row[i + 1][1] - row[i][1]) * f, Math.sin(a) * r];
+    },
+  })).geometry();
+}
+/** A bar of chocolate, 3 by 4 pieces, 1.9 by 2.6 m. It lies flat, so it can lie on the way. */
+function bar(far: boolean) {
+  const cut = far ? [0.5] : [0.09, 0.2, 0.8, 0.91], high = far ? [0.2] : [0.06, 0.2, 0.2, 0.06];
+  const line = (n: number) => { const at: [number, number][] = [[0, -0.3], [0, 0.05]]; for (let i = 0; i < n; i++) cut.forEach((c, k) => at.push([(i + c) / n, high[k]])); at.push([1, 0.05], [1, -0.3]); return at; };
+  const a = line(3), b = line(4), on = (l: [number, number][], t: number) => { const x = Math.min(Math.max(t, 0), 1) * (l.length - 1), i = Math.min(Math.floor(x), l.length - 2), f = x - i; return [l[i][0] + (l[i + 1][0] - l[i][0]) * f, l[i][1] + (l[i + 1][1] - l[i][1]) * f]; };
+  return new Model().add(loft({
+    u: a.length - 1, v: b.length - 1, flip: true, color: [0.13, 0.042, 0.018], glow: 0.12,
+    at: (u, v) => { const [x, h] = on(a, u), [z, k] = on(b, v); return [(x - 0.5) * 1.9, Math.min(h, k), (z - 0.5) * 2.6]; },
+  })).geometry();
+}
+
 export const candyProps: Record<string, Prop> = {
+  icing: { file: "code", part: "candy icing", make: icing, look: { ...sweet, mask: undefined, vertexColors: true, glow: 0.1, contact: 0, gloss: 1.1 }, room: 90, reach: 6 },
+  bar: { file: "code", part: "candy bar", make: bar, look: { ...chocolate, mask: undefined, vertexColors: true, glow: 0.5, contact: 0, gloss: 0.9 }, room: 40, reach: 5 },
   chunk: { file: ROCKS, part: "chunk", look: chocolate, room: 90 },
   cake: { file: ROCKS, part: "cake", look: chocolate, room: 28 },
   tower: { file: ROCKS, part: "tower", look: chocolate, room: 40 },
@@ -32,6 +61,8 @@ export const candyProps: Record<string, Prop> = {
  */
 const SCORE = "rgbargxbllrpgbarxccrpgblr---rxnblpnrgxlnbrccnprlxnrpbnllrccnxrpnbxlnrpccnrbxlnrpnr";
 
+/** Tastes of the poured icing: raspberry, mint, apricot, and vanilla more often. */
+const ICING = [0xfff0d8, 0xe8285c, 0xffe0ba, 0x2cc896, 0xfff0d8, 0xf08a34];
 const SUGAR = [0xffffff, 0xffe0a8, 0xc8ffe6, 0xe6ccff];
 
 type Hand = { put: Put; r: Rand; deep: boolean };
@@ -66,6 +97,29 @@ function bank(hand: Hand, side: number, z: number, long: number, dense: boolean)
   put("chunk", x + side * 3.6, middle + 3.6, { size: 1.3, tall: 1.7, yaw: spin(r), up: -0.4, rank: 1 });
   put(pick(r, ["crystals", "cream"]), x - side * 3.5, middle + 2.4, { size: 1.3, yaw: spin(r) });
   carpet(hand, x - side * 3, middle - 2.4, 2.4, 3.6, 13, 0.6, 1.1);
+}
+
+/** What was poured and dropped on the ground of the way itself: large, flat and bright, so the way is never plain. */
+function spill({ put, r }: Hand, z: number, long: number) {
+  for (let i = 0; i < 5; i++) {
+    const x = (i - 2) * 4.2 + between(r, -1.6, 1.6), at = z + ((i * 2 + r() * 1.5) % 5) / 5 * long, s = between(r, 0.8, 2.2), color = pick(r, ICING), yaw = spin(r);
+    put("icing", x, at, { size: s, tall: 1, yaw, color, up: 0.03, rank: i % 2 ? 1 : 0 });
+    // A smaller splash of the same taste beside it.
+    put("icing", x + Math.cos(yaw) * s * 1.5, at + Math.sin(yaw) * s * 1.4, { size: s * 0.34, tall: 0.8, yaw: spin(r), color, up: 0.03, rank: 1 });
+  }
+  put("bar", between(r, -8, 8), z + r() * long, { size: between(r, 0.8, 1.15), yaw: spin(r), tilt: between(r, -0.07, 0.07), up: -0.02 });
+  if (r() < 0.6) put("bar", between(r, 7, 10) * (r() < 0.5 ? -1 : 1), z + r() * long, { size: between(r, 1, 1.4), yaw: spin(r), tilt: 0.12, rank: 1 });
+}
+/** By day the sea is clear, so both borders of the way are dressed: low sweets that begin right where the way ends. */
+function border(hand: Hand, z: number, long: number) {
+  const { put, r } = hand;
+  for (const side of [-1, 1]) for (let i = 0; i < 2; i++) {
+    const at = z + (i + between(r, 0.2, 0.8)) * long / 2, x = side * between(r, 9.6, 10.6), kind = pick(r, ["drops", "mints", "crystals", "cream", "bush"] as const);
+    put(kind, x, at, { size: between(r, 0.9, 1.4), yaw: spin(r), color: kind === "crystals" ? pick(r, SUGAR) : 0xffffff });
+    put(gums(r), x + side * 1.3, at + 1.2, { size: between(r, 0.7, 1), yaw: spin(r), rank: 1 });
+    put("bush", x + side * 0.4, at - 1.3, { size: between(r, 0.7, 1), yaw: spin(r), rank: 1 });
+    if (r() < 0.35) put("cane", x + side * 0.8, at + 2, { size: between(r, 0.8, 1.1), yaw: side > 0 ? Math.PI : 0 });
+  }
 }
 
 /** Seen from far away, it says where the way goes: a cake almost up to the light. */
@@ -148,6 +202,8 @@ export function composeCandy(spot: Spot, r: Rand, put: Put) {
   const side = index % 2 ? 1 : -1, middle = z + long / 2;
   far(hand, spot);
   if (what === "-") return;
+  spill(hand, z, long);
+  if (!hand.deep) border(hand, z, long);
   // One side speaks while the other one rests.
   if (!"cb".includes(what)) bank(hand, side, z, long, what !== "r");
   if (what !== "c") bank(hand, -side, z, long, what === "n");

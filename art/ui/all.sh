@@ -10,5 +10,6 @@ python=$1 work=$2
 "$python" art/ui/names.py "$work" all 480 64
 "$python" art/ui/things.py "$work" all 440 64
 "$python" art/ui/things.py "$work" bubble,breath,go,pane 640 96
-"$python" art/ui/icon.py "$work" 1024 96
+# The icon needs the picture of the boss first, see art/ui/icon.py.
+if [ -f "$work/boss-puffer.webp" ]; then "$python" art/ui/icon.py "$work" 1024 96; fi
 "$python" art/ui/finish.py "$work" public/ui

@@ -31,8 +31,14 @@ export const volcanoProps: Record<string, Prop> = {
 };
 
 /** Where a chimney smokes: middle and mouth. `volcanoFire.ts` draws the smoke. The newest take the place of the oldest. */
-export const mouths = Array.from({ length: 24 }, () => ({ x: 0, y: 0, z: -1e6, size: 1 }));
+export const mouths = Array.from({ length: 24 }, () => ({ x: 0, y: 0, z: -1e6, size: 1, steam: false }));
 let newest = 0;
+/** White steam instead of smoke, where lava meets something cold. */
+export const steamAt = (x: number, y: number, z: number, size: number) => Object.assign(mouths[newest++ % mouths.length], { x, y, z, size, steam: true });
+/** Light of open lava between other things, for a mix. `volcanoFire.ts` lights it. The newest take the place of the oldest. */
+export const embers = Array.from({ length: 16 }, () => ({ x: 0, y: 0, z: -1e6, size: 1 }));
+let last = 0;
+export const emberAt = (x: number, y: number, z: number, size: number) => Object.assign(embers[last++ % embers.length], { x, y, z, size });
 
 /** From the start to the boss: r rest, s stairs, o organ, c canyon, v chimneys, b bed of round stones, n cold garden. `-` is the gap. */
 const SCORE = "rsbsvrossbvrcccsrobv---rvosrcccvnrsovbrccrnvosrbvccsrnovsr";
@@ -74,8 +80,7 @@ function organ(hand: Hand, x: number, z: number) {
 }
 /** A chimney, and its smoke. */
 function chimney({ put, r, spot }: Hand, x: number, z: number, size: number, tall: number) {
-  put("chimney", x, z, { size, tall, yaw: r() * 6.28, up: -0.3 });
-  Object.assign(mouths[newest++ % mouths.length], { x, z, y: spot.floorAt(x, z) - 0.3 + 11.9 * tall, size });
+  if (put("chimney", x, z, { size, tall, yaw: r() * 6.28, up: -0.3 })) Object.assign(mouths[newest++ % mouths.length], { x, z, y: spot.floorAt(x, z) - 0.3 + 11.9 * tall, size, steam: false });
 }
 function smokers(hand: Hand, x: number, z: number) {
   const { r } = hand, side = Math.sign(x);

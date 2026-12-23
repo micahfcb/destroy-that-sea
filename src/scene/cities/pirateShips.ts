@@ -49,7 +49,7 @@ function growth({ put, r, tones }: Hand, x: number, z: number, wide: number, man
   const color = pick(r, tones);
   for (let i = 0; i < many; i++) {
     const a = i * 2.39996 + r(), d = Math.sqrt((i + 0.5) / many) * wide, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d * 1.3, rank = (i % 3) as 0 | 1 | 2, size = between(r, 0.5, 1);
-    if (Math.abs(px) < 8.9) put(pick(r, ["pebbles", "starfish", "pebbles", "grass"] as const), px, pz, { size: between(r, 0.7, 1.1), yaw: turn(r), rank });
+    if (Math.abs(px) < 9.7) put(pick(r, ["pebbles", "starfish", "pebbles", "grass"] as const), px, pz, { size: between(r, 0.7, 1.1), yaw: turn(r), rank });
     else if (i % 4 === 0) put(pick(r, ["staghorn", "tubes", "fan"] as const), px, pz, { size: size * 1.2, yaw: between(r, -0.6, 0.6), color, up: -0.05, rank });
     else put(i % 2 ? "grass" : "bush", px, pz, { size: size * 1.3, yaw: turn(r), color: i % 2 ? 0xffffff : color, up: -0.05, rank });
   }

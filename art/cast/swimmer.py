@@ -11,6 +11,6 @@ def make(out, name, size=1024):
     c, r = bake.maps(w, s, paint, size); m, share = np.zeros(len(w.p), I), np.zeros(len(w.p), F)
     for i, l in enumerate(lofts): k = w.own == i; _, m[k], share[k], _ = l.s.field(w.p[k], True)
     b, v = kid.bones(s, look, w.p, m, share, np.array([l.name for l in lofts])[w.own])
-    net = parts(w, "swimmer", dict(bone=b, weight=v)); net[0]["images"] = (bake.picture(c, 78), bake.picture(bake.half(r), 80, False)); kb = bake.glb(f"{out}/swimmer-{name}.glb", net); print("  kB", kb // 1024, "seconds", round(time.time() - t0))
+    net = parts(w, "swimmer", dict(bone=b, weight=v)); net[0]["images"] = (bake.picture(c, 86), bake.picture(bake.half(r), 86, False)); kb = bake.glb(f"{out}/swimmer-{name}.glb", net, press=True); print("  kB", kb // 1024, "seconds", round(time.time() - t0))
 
 if __name__ == "__main__": make(sys.argv[1], sys.argv[2], *map(int, sys.argv[3:]))

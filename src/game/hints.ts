@@ -5,7 +5,13 @@
 import type { Swim, SwimEvent, SwimInput, Thing } from "../contract.ts";
 import { CHAIN_REACH } from "../sim/rules.ts";
 
+type SeaHint = "gap" | "hole" | "stream" | "lift" | "vent" | "hot" | "laser" | "rotor" | "key" | "lock" | "row" | "jar";
+type TrickHint = "ice" | "arm" | "lane" | "crack" | "rocket";
 export type HintId = "steer" | "shoot" | "pop" | "dive" | "chain" | "fork" | "listen" | "song"
+  /** A thing that is new in this sea. Each is told once, when it comes near. */
+  | "hide" | SeaHint
+  /** The one trick of a boss, until it has worked. */
+  | TrickHint
   /** In a boss fight: move now, shoot now. Both come back in every fight, so they are never saved as known. */
   | "dodge" | "now";
 
@@ -23,9 +29,23 @@ const LONG_RIDGE = 5;
 const STILL_SINGING = 1.3;
 /** Acts of the bosses in which only moving helps. Acts in which a bubble does something as well are left out. */
 const MOVE: ReadonlySet<string> = new Set([
-  "puffUp", "spikes", "curl", "roll", "chargeUp", "charge", "bellow", "icicles", "inkUp", "ink", "glowUp", "sparks",
+  "puffUp", "spikes", "curl", "roll", "bellow", "icicles", "inkUp", "ink", "glowUp", "sparks",
   "scanUp", "beams", "squirtUp", "squirt", "juiceUp", "juice", "pressUp",
 ]);
+/** What each new thing of a sea teaches, from the skin of the thing. */
+const NEW: Record<string, SeaHint> = {
+  crack: "gap", split: "gap", crust: "gap", slider: "gap", wreck: "hole", wafer: "hole", current: "stream", heatStream: "lift", fizz: "lift",
+  geyser: "vent", ember: "hot", laser: "laser", rotor: "rotor", key: "key", lock: "lock", question: "row", jar: "jar",
+};
+const TOLD_ONCE: ReadonlySet<HintId> = new Set<HintId>(["hide", ...Object.values(NEW)]);
+/** Metres before the swimmer in which a new thing is told. */
+const TOLD: readonly [near: number, far: number] = [14, 50];
+/** A word about a new thing is known once it was shown this long. */
+const READ_NEW = 2.4;
+/** Behind these a shark can be fooled. */
+const COVER: ReadonlySet<string> = new Set(["ridge", "iceberg", "mast"]);
+/** The trick of a boss, by the act in which it can be done. */
+const TRICKS: Record<string, TrickHint> = { chargeUp: "ice", armUp: "arm", follow: "lane", weave: "crack", lockOn: "rocket", rocketFire: "rocket" };
 /** The boss parts that a bubble can hurt. An arm or a crack opens too, but there a bubble only holds or loosens something. */
 const HURTS: ReadonlySet<string> = new Set(["mouth", "belly", "head", "core", "heart"]);
 /** After this many chances without a hit it is said again when to shoot. */
@@ -48,6 +68,9 @@ export function createHints(seen: readonly string[]) {
     const held = swim.things.filter((thing) => thing.mood === "trapped" && ahead(swim, thing, 2, 40));
     return held.some((a, i) => held.some((b, j) => j > i && Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) < CHAIN_REACH));
   }
+  const told = (id: SeaHint) => (swim: Swim) => swim.phase === "swim" && swim.things.some((thing) => NEW[thing.skin] === id && ahead(swim, thing, ...TOLD));
+  /** Shown until the boss was hurt for the first time, and again after two chances that passed. */
+  const trick = (id: TrickHint) => ({ phase, boss }: Swim) => phase === "boss" && !!boss && TRICKS[boss.act] === id && (!hit || (boss.missed ?? 0) >= DRY);
   const matters: Record<HintId, (swim: Swim) => boolean> = {
     steer: (swim) => swim.phase === "swim" || (swim.phase === "start" && swim.phaseT > 0.9),
     listen: () => !done.has("song") && sangAgo < STILL_SINGING,
@@ -60,9 +83,17 @@ export function createHints(seen: readonly string[]) {
     shoot: (swim) => swim.phase === "swim" && swim.things.some((thing) => isPrey(thing) && ahead(swim, thing, 10, 48)),
     now: (swim) => isOpen(swim) && (!hit || (swim.boss!.missed ?? 0) >= DRY),
     dodge: (swim) => !dodged && swim.phase === "boss" && !!swim.boss && MOVE.has(swim.boss.act),
+    // A shark takes aim, and there is something hard to wait behind.
+    hide: (swim) => swim.things.some((thing) => thing.kind === "shark" && thing.mood === "warn" && ahead(swim, thing, 4, 60)) && swim.things.some((thing) => COVER.has(thing.skin) && thing.hx < 5 && ahead(swim, thing, 3, 40)),
+    gap: told("gap"), hole: told("hole"), stream: told("stream"), lift: told("lift"), vent: told("vent"), hot: told("hot"), laser: told("laser"), rotor: told("rotor"),
+    key: told("key"), lock: told("lock"), row: told("row"), jar: told("jar"),
+    ice: trick("ice"), arm: trick("arm"), lane: trick("lane"), crack: trick("crack"), rocket: trick("rocket"),
   };
   // Steering and shooting are learned apart from each other. A fish that is near cannot wait, so the shot comes first.
-  const ORDER: readonly HintId[] = ["now", "dodge", "shoot", "steer", "listen", "song", "chain", "pop", "fork", "dive"];
+  const ORDER: readonly HintId[] = [
+    "now", "ice", "arm", "lane", "crack", "rocket", "dodge", "shoot", "steer", "listen", "song", "hide",
+    "key", "lock", "row", "jar", "gap", "hole", "hot", "laser", "rotor", "vent", "stream", "lift", "chain", "pop", "fork", "dive",
+  ];
 
   function watch(event: SwimEvent) {
     if (event.type === "shoot") done.add("shoot");
@@ -91,6 +122,7 @@ export function createHints(seen: readonly string[]) {
       shown += dt;
       calm += dt;
       if (now === "fork" && shown > READ_FORK) done.add("fork");
+      if (now && shown > READ_NEW && TOLD_ONCE.has(now)) done.add(now);
       // These two cannot wait for the picture that shows.
       const sooner: HintId | null = now !== "now" && matters.now(swim) ? "now" : now === "steer" && !done.has("shoot") && matters.shoot(swim) ? "shoot" : null;
       if (sooner) {

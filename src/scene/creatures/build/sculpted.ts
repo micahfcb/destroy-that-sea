@@ -44,11 +44,12 @@ function own(g: BufferGeometry): BufferGeometry {
 /** Empty pictures, so that a shader with maps can be made before its file is here. */
 export const blankMaps = () => ({ map: new Texture(), relief: new Texture() });
 
-export type Sculpted = { near: BufferGeometry; far: BufferGeometry | null; maps: ModelPart["maps"]; triangles: number };
+export type Sculpted = { near: BufferGeometry; /** For the lowest tier close to the camera, when the file has one: `_mid`. */ mid: BufferGeometry | null; far: BufferGeometry | null; maps: ModelPart["maps"]; triangles: number };
 /** Near and far shape of a part, ready for `swimming`. The part has the name of the file when none is given. */
 export async function loadAnimal([file, name = file]: readonly [string, string?], [body, eyes]: readonly [number, number] = [0.05, 1]): Promise<Sculpted> {
-  const part = (await loadModel(file)).part(name);
+  const model = await loadModel(file), part = model.part(name), between = model.names.includes(`${name}_mid`) ? model.part(`${name}_mid`).near : null;
   unpack(part.near, body, eyes);
   unpack(part.far, body, eyes);
-  return { near: own(part.near), far: part.far === part.near ? null : own(part.far), maps: part.maps, triangles: part.near.index!.count / 3 };
+  if (between) unpack(between, body, eyes);
+  return { near: own(part.near), mid: between && own(between), far: part.far === part.near ? null : own(part.far), maps: part.maps, triangles: part.near.index!.count / 3 };
 }

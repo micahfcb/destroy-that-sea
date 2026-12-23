@@ -321,14 +321,15 @@ export function createGame() {
       screen: box.get().screen, paused: box.get().paused, phase: run?.swim.phase ?? null, swim: run?.swim ?? null,
       time: meter.read(), picture: scene?.stats() ?? null,
     }),
-    jump(to: number | "boss" | Screen) {
+    /** For the checkers. With a city: its arrival, or the map as if it had just been opened. */
+    jump(to: number | "boss" | Screen, city?: CityId) {
       if (typeof to === "number" || to === "boss") return run?.jump(to);
       if (to === "lost" || to === "arrival") {
-        const setup = box.get().setup ?? setupFor(box.get().progress, "beach", 1);
+        const setup = (!city && box.get().setup) || setupFor(box.get().progress, city ?? "beach", 1);
         const goals = goalsFor(setup).map((goal, i) => ({ ...goal, done: i < 2 }));
         box.set({ setup, end: { city: setup.city, money: 86, far: 0.7, bestChain: 3, goals, breathless: false, boss: null, by: "shark", skin: "blue" } });
       }
-      box.set({ screen: to, paused: false });
+      box.set({ screen: to, paused: false, ...(to === "map" && city && { opened: city }) });
     },
   };
   return game;

@@ -58,3 +58,21 @@ How the large ones stand:
 
 Seabed: `seabed-sand`, `seabed-shells`, `seabed-rock` (color, height in alpha) with `-relief` for sand and rock, and `seabed-mask`
 (red: shells, green: rock, blue: broad light and dark). All repeat without a seam.
+
+## Ice of the second sea: `art/ice/build.sh public/models`
+
+All faces are flat with hard edges. Material `ice`: the alpha of the map says what glows or lets light through (`mask: "glow"`).
+
+| File | Part | Material | Triangles near | far | Width x height x depth |
+| --- | --- | --- | --- | --- | --- |
+| ice-things | berg | ice | 501 | 282 | 4.6 x 5.3 x 3.9 |
+| ice-things | icepillar | ice | 389 | 229 | 2.3 x 10.9 x 2.3 |
+| ice-things | icegate | ice | 1426 | 540 | 10.9 x 11.4 x 2.6 |
+| ice-land | icewall | ice | 2014 | 908 | 6.8 x 12.5 x 17.5 |
+| ice-land | crystals | ice | 392 | 195 | 2.6 x 2.5 x 2.1 |
+
+- `berg`, `icepillar`: the middle at 0. The berg hangs from the surface or stands on the ground upside down.
+- `icegate`: one half of a wall with a crack, from the crack at x = 0 to x = 10, the middle at y = 0. Half a turn makes the other side.
+- `icewall`: 16 m along z, the face looks to +x, stands at y = 0. `crystals`: the root at 0.
+
+Seabed: `ice-floor` (color, height in alpha), repeats without a seam.

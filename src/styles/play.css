@@ -115,25 +115,16 @@
 .hit.on { animation: ouch .7s ease-out; }
 @keyframes ouch { 10% { opacity: 1; } }
 /* The name of the boss and a hint use the same place, one after the other. */
-.fight .hint:not(.hint-now, .hint-dodge) { transition-delay: 2.6s; }
+.fight .hint:not(.hint-now, .hint-dodge, .hint-ice, .hint-arm, .hint-lane, .hint-crack, .hint-rocket) { transition-delay: 2.6s; }
 
 /* A puzzle on the same dark glass as the goals, under the way line. A hint makes room for it. */
 .riddle { position: absolute; top: calc(var(--top) + 11 * var(--u)); left: 50%; border-radius: calc(4 * var(--u)); background: linear-gradient(160deg, rgba(10, 58, 92, .80), rgba(4, 22, 47, .86) 60%); opacity: 0; transform: translate(-50%, -14%); transition: opacity .35s, transform .5s var(--rise); }
 .riddle.on { opacity: 1; transform: translate(-50%, 0); }
 .riddle .glass-light { z-index: 0; border: calc(5 * var(--u)) solid; border-image: url("/ui/pane.webp") 25% / calc(5 * var(--u)); }
 .riddle-row { position: relative; display: flex; align-items: center; gap: calc(1.6 * var(--u)); padding: calc(1.8 * var(--u)) calc(3 * var(--u)); }
-.slot { position: relative; display: grid; place-items: center; width: calc(9.5 * var(--u)); height: calc(9.5 * var(--u)); }
-.slot > * { grid-area: 1 / 1; transition: opacity .4s, transform .5s var(--rise); }
+.slot { display: grid; place-items: center; width: calc(9.5 * var(--u)); height: calc(9.5 * var(--u)); animation: swell .5s var(--settle); }
 .slot .thing { width: 100%; height: 100%; }
-.slot .ask { font-size: calc(8.6 * var(--u)); line-height: 1; color: var(--gold); }
-.riddle .sign { width: calc(9 * var(--u)); }
-.keys .ask { opacity: 0; transform: scale(.5); }
-.keys.hidden-key .ask { opacity: 1; transform: none; }
-.keys.hidden-key .thing { opacity: 0; transform: scale(.4); }
-.pattern .thing { animation: swell .5s var(--settle); }
-.sum .riddle-row { display: grid; grid-template-columns: repeat(var(--across), auto); }
-.sum .riddle-row i { width: calc(4.6 * var(--u)); height: calc(4.6 * var(--u)); border-radius: 50%; background: rgba(2, 14, 34, .55); box-shadow: inset 0 0 0 max(1.5px, calc(.35 * var(--u))) rgba(201, 251, 250, .55); }
-.sum .riddle-row i.in { background: radial-gradient(circle at 36% 28%, #FFE9F2 6%, #FF8DB8 34%, #E2367F 78%); box-shadow: 0 0 calc(1.4 * var(--u)) rgba(255, 120, 176, .7); animation: swell .5s var(--settle); }
+.slot .what { font-size: calc(8.6 * var(--u)); line-height: 1; color: var(--gold); }
 .riddle.yes .riddle-row { animation: earn .9s var(--settle); }
 .riddle.no { animation: jolt-mid .5s; }
 @keyframes jolt-mid { 15% { transform: translate(-54%, 0); } 40% { transform: translate(-47%, 0); } 70% { transform: translate(-51%, 0); } }

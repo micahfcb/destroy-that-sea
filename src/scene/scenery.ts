@@ -5,11 +5,12 @@
 import { Color, Euler, Group, Matrix4, Quaternion, Vector3 } from "three";
 import type { Tier } from "../contract.ts";
 import { lookOf } from "./cities/index.ts";
-import type { CityLook, Placing, Prop, Spot } from "./cities/look.ts";
+import type { CityLook, Placing, Prop, Put, Spot } from "./cities/look.ts";
 import { glows, lamps, sea, toy } from "./kit.ts";
 import { createCopies, isLoaded, loadModel, mapsReady, type Copies, type ModelPart } from "./models.ts";
 import type { Frame } from "./parts.ts";
 import { random } from "./random.ts";
+import { mixOf, placeAt } from "./seas.ts";
 import { createShade } from "./water/shade.ts";
 import { deepAt, floorAt } from "./water/land.ts";
 
@@ -113,11 +114,11 @@ export function createScenery() {
   /** The late pieces of this swim have been asked for. */
   let waiting = false;
 
-  /** Puts copies into a slot. `inWay`: it may stand in the way. `x0`, `z0`: where the numbers count from. */
-  function putter(slot: Slot, look: CityLook, mine: () => boolean, inWay = false, x0 = 0, z0 = 0) {
-    return (name: string, dx: number, dz: number, { size = 1, tall = size, yaw = 0, tilt = 0, thin = 1, up = 0, y: fixed, color = 0xffffff, rank = 0 }: Placing = {}) => {
-      const yes = mine(), z = z0 + dz, row = rows.findIndex((w) => w.look === look && w.prop === look.props[name]);
-      if (!yes || row < 0) return;
+  /** Puts copies into a slot. `mine`: what stands at this x belongs to this city. `inWay`: it may stand in the way. `x0`, `z0`: where the numbers count from. */
+  function putter(slot: Slot, look: CityLook, mine: (x: number) => boolean, inWay = false, x0 = 0, z0 = 0): Put {
+    return (name, dx, dz, { size = 1, tall = size, yaw = 0, tilt = 0, thin = 1, up = 0, y: fixed, color = 0xffffff, rank = 0 }: Placing = {}) => {
+      const yes = mine(x0 + dx), z = z0 + dz, row = rows.findIndex((w) => w.look === look && w.prop === look.props[name]);
+      if (!yes || row < 0) return false;
       let x = x0 + dx;
       if (!inWay && (fixed ?? floorAt(x, z) + up) + rows[row].tall * tall > WAY_LOW) {
         const half = (Math.abs(Math.cos(yaw)) * rows[row].halfX * thin + Math.abs(Math.sin(yaw)) * rows[row].halfZ) * size + Math.abs(tilt) * rows[row].tall * tall;
@@ -131,6 +132,7 @@ export function createScenery() {
       c.matrix.compose(at.set(x, y, -z), turn, scale.set(size * thin, tall, size));
       c.color.setHex(color);
       Object.assign(c, { row, rank, x, y: y + (look.props[name].halo?.up ?? 0) * tall, z, size, wide: rows[row].wide * size, tall: rows[row].tall * tall, low: fixed === undefined ? up < 0.3 : fixed < -11.5 });
+      return true;
     };
   }
 
@@ -149,7 +151,7 @@ export function createScenery() {
         if (!slot) break;
         Object.assign(slot, { id: t.id, z: t.z - t.hz, count: 0 });
         // A sea without rocks of its own borrows those of the first sea, which is always ready.
-        const own = lookOf(frame.swim.theme), look = own.ridge ? own : looks.find((l) => l.ridge);
+        const own = lookOf(mixOf(frame.swim) ? placeAt(frame.swim, t.z).here : frame.swim.theme), look = own.ridge ? own : looks.find((l) => l.ridge);
         look?.ridge?.({ x: t.hx, y: t.hy, z: t.hz }, random(seed + t.id * 977), putter(slot, look, () => true, true, t.x, t.z), (name) => rows.some((w) => w.look === look && w.prop === look.props[name]));
         changed = true;
       }
@@ -159,10 +161,18 @@ export function createScenery() {
     return changed;
   }
 
-  function fill(slot: Slot, chunk: number, theme: string, next: string, share: number) {
+  function fill(slot: Slot, chunk: number, { swim }: Frame) {
     slot.chunk = chunk;
     slot.count = 0;
-    const z = chunk * LONG, spot: Spot = { z, long: LONG, share: z / length, deep: deepAt(z + LONG / 2), floorAt };
+    const z = chunk * LONG, spot: Spot = { z, long: LONG, share: z / length, deep: deepAt(z + LONG / 2), floorAt }, plan = mixOf(swim);
+    if (plan) {
+      const { here, other, side } = placeAt(swim, z + LONG / 2), seeded = (more: number) => random(seed * 7919 + chunk * 131 + more);
+      lookOf(here).compose(spot, seeded(0), putter(slot, lookOf(here), (x) => !side || x * side < 0));
+      if (side) lookOf(other).compose(spot, seeded(1), putter(slot, lookOf(other), (x) => x * side > 0));
+      plan.guests(spot, seeded(2), (city) => putter(slot, lookOf(city), () => true), here, side);
+      return;
+    }
+    const theme = lookOf(swim.theme).id, next = lookOf(swim.nextTheme).id, share = swim.themeMix;
     // In a mixed sea both cities compose the chunk, and each copy belongs to one of them.
     for (const look of looks) {
       const part = look.id === theme && look.id === next ? 1 : look.id === theme ? 1 - share : look.id === next ? share : 0;
@@ -261,12 +271,12 @@ export function createScenery() {
     update(frame: Frame) {
       group.position.z = frame.z;
       if (!frame.show) loadLate(frame.z);
-      const from = Math.floor((frame.z - BEHIND) / LONG), { themeMix } = frame.swim, theme = lookOf(frame.swim.theme).id, next = lookOf(frame.swim.nextTheme).id;
+      const from = Math.floor((frame.z - BEHIND) / LONG);
       let changed = findRidges(frame) || stale;
       for (let chunk = from; chunk < from + CHUNKS; chunk++) {
         const slot = slots[((chunk % CHUNKS) + CHUNKS) % CHUNKS];
         if (slot.chunk === chunk) continue;
-        fill(slot, chunk, theme, next, themeMix);
+        fill(slot, chunk, frame);
         changed = true;
       }
       if (changed || Math.abs(frame.z - packedAt) > STEP) pack(from, frame.z, frame.x);

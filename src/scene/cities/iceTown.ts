@@ -12,13 +12,13 @@ import type { Skyline } from "./look.ts";
 import { Builder, type Lamp } from "./townBuild.ts";
 import { PAINT, paintTown } from "./townPaint.ts";
 
-const WALLS = [0xe4eef8, 0xc8dcf0, 0xf0e4e8, 0xb8d4ec, 0xf6eee2], SNOW = 0xf2f8ff, DOOR = 0xffc470;
+export const WALLS = [0xe4eef8, 0xc8dcf0, 0xf0e4e8, 0xb8d4ec, 0xf6eee2], SNOW = 0xf2f8ff, DOOR = 0xffc470;
 const { abs, max, min, sin, PI } = Math;
 /** Height of the land: a terrace for the palace in the middle, low shoulders at the sides. */
 const landAt = (x: number, z: number) => 1.1 + smooth(-14, -34, z) * (4.5 * (1 - smooth(14, 30, abs(x))) + 2.5 + 7 * smooth(26, 54, abs(x))) * (1 - smooth(62, 92, abs(x)));
 
 /** A tower of clear ice. Warm light climbs up inside it. */
-function spire(b: Builder, x: number, y: number, z: number, wide: number, high: number, seed: number, warm = 1) {
+export function spire(b: Builder, x: number, y: number, z: number, wide: number, high: number, seed: number, warm = 1) {
   b.add(iceGeometry(shifted(ice({
     half: [wide, high / 2, wide], parts: [3, max(4, Math.round(high / 4)), 3], seed, rough: 0.12, snow: 0.8, frost: 0.5,
     shape: ([u, v, w]) => {
@@ -32,7 +32,7 @@ function spire(b: Builder, x: number, y: number, z: number, wide: number, high: 
 
 const BULBS = [0xff5a4a, 0xffd050, 0x5affa0, 0x5ac8ff, 0xff7ad8];
 /** A steep roof under thick snow, with its gable to the water: bright slopes, a soft white edge, icicles below it. */
-function snowRoof(b: Builder, r: Rand, x: number, y: number, z: number, w: number, d: number, h: number, wall: number) {
+export function snowRoof(b: Builder, r: Rand, x: number, y: number, z: number, w: number, d: number, h: number, wall: number) {
   const l = x - w / 2 - 0.45, e = x + w / 2 + 0.45, f = z + d / 2 + 0.5, k = z - d / 2, t = y + h, own = { lit: false }, thick = 0.5;
   b.quad([[l + 0.5, y, f - 0.5], [e - 0.5, y, f - 0.5], [x, t, f - 0.5], [x, t, f - 0.5]], PAINT.plaster, wall, 0.55, own);
   b.quad([[e, y - 0.3, f], [e, y - 0.3, k], [x, t + thick, k], [x, t + thick, f]], PAINT.white, 0xdcebf8, 0.24, own);
@@ -52,7 +52,7 @@ function snowRoof(b: Builder, r: Rand, x: number, y: number, z: number, w: numbe
 }
 
 /** A round house of snow blocks with a warm door. */
-function igloo(b: Builder, r: Rand, x: number, y: number, z: number, s: number, lamps: Lamp[]) {
+export function igloo(b: Builder, r: Rand, x: number, y: number, z: number, s: number, lamps: Lamp[]) {
   const dome = new LatheGeometry(Array.from({ length: 9 }, (_, i) => new Vector2(Math.cos((i / 8) * PI * 0.5) * s, Math.sin((i / 8) * PI * 0.5) * s * 0.86)), 16);
   b.add(paint(dome.translate(x, y, z), (px, py, pz) => {
     // The seams between the blocks.
@@ -138,7 +138,7 @@ function shore() {
 }
 
 /** The northern light: curtains that hang in the sky behind the city and wander. */
-function aurora() {
+export function aurora() {
   const g = new PlaneGeometry(620, 150, 60, 1), p = g.attributes.position;
   for (let i = 0; i < p.count; i++) p.setZ(i, Math.pow(abs(p.getX(i)) / 310, 2) * 60);
   const power = { value: 0 }, material = new ShaderMaterial({
@@ -173,7 +173,7 @@ function aurora() {
 }
 
 /** Snow that falls around the camera, wherever the city stands. */
-function snowfall() {
+export function snowfall() {
   const r = random(19), g = new BufferGeometry();
   g.setAttribute("position", new Float32BufferAttribute(Array.from({ length: 700 * 3 }, () => r()), 3));
   const flakes = new Points(g, new ShaderMaterial({

@@ -20,7 +20,7 @@ const { sin, cos, PI } = Math, tone = new Color(), a = new Vector3(), b = new Ve
 /** One step of a round shape: radius and height, and the band between this ring and the next one. */
 type Step = readonly [radius: number, y: number, band?: Band, hex?: number, glow?: number];
 
-class Builder {
+export class Builder {
   private pos: number[] = []; private normal: number[] = []; private uv: number[] = []; private color: number[] = []; private glow: number[] = []; private index: number[] = [];
   /** 0 near, 1 lost in the evening. */
   far = 0;
@@ -78,7 +78,7 @@ class Builder {
 }
 
 /** A round tower. `kind`: 0 stacked drums, 1 a smooth pill, 2 fins under a plate, 3 a waist like a cooling tower. */
-function tower(w: Builder, x: number, z: number, r: number, h: number, kind: number, hex: number, light: number, lamps: Lamp[], sides = 18, flat = 1) {
+export function tower(w: Builder, x: number, z: number, r: number, h: number, kind: number, hex: number, light: number, lamps: Lamp[], sides = 18, flat = 1) {
   const around = Math.max(1, Math.round(r * 0.55)), base = -1;
   if (kind === 0) {
     const steps: Step[] = [], cuts = [1, 0.8, 0.58];
@@ -109,7 +109,7 @@ function tower(w: Builder, x: number, z: number, r: number, h: number, kind: num
 }
 
 /** A dome full of light on a round foot, with a small garden of lamps in it. */
-function dome(w: Builder, x: number, z: number, r: number, light: number, lamps: Lamp[]) {
+export function dome(w: Builder, x: number, z: number, r: number, light: number, lamps: Lamp[]) {
   const steps: Step[] = [[r * 1.16, -2, "steel", SILVER[0], 0.6], [r * 1.16, 1.4, "line", light, 1.4], [r * 1.16, 2.2, "steel", SILVER[1], 0.5], [r, 2.6, "fins", SILVER[0], 1], [r, 3.8, "dome", light, 1]];
   for (let i = 1; i < 6; i++) steps.push([r * cos((i / 6) * PI * 0.5), 3.8 + r * 0.92 * sin((i / 6) * PI * 0.5), "dome", i % 2 ? 0xd8ecff : light, 1]);
   steps.push([r * 0.1, 3.8 + r * 0.92, "plain", light, 1.4], [0.05, 3.8 + r * 1.2]);
@@ -222,7 +222,7 @@ function city(w: Builder, small: Builder, lamps: Lamp[]) {
 const CARS = LINES.reduce((n, l) => n + l.cars * 2, 0), SHUTTLES = 9;
 
 /** One car of a train, along x: a pill with a band of windows. */
-function car() {
+export function car() {
   const w = new Builder(), long = 1.75;
   const side = (y0: number, y1: number, z0: number, z1: number, band: Band, hex: number, glow: number) => {
     w.quad([[-long, y0, z0], [long, y0, z0], [long, y1, z1], [-long, y1, z1]], band, hex, glow, 0.25);

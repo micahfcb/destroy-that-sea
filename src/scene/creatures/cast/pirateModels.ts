@@ -4,7 +4,7 @@ import { brick, curve, dot, lathe, loft, ring, tube } from "../build/shapes.ts";
 
 const { sin, cos, PI, max } = Math;
 const TURN = PI * 2;
-const GOLD = rgb(0xdc9424), PALE = rgb(0xf0c46a), BRONZE = rgb(0xa8602a), IRON = rgb(0x35304a), DARK = rgb(0x1c1428), FOAM = rgb(0xffe8cc), CREAM = rgb(0xfff0c8), EMBER = rgb(0xff6a18);
+const GOLD = rgb(0xeca22c), PALE = rgb(0xf0c46a), BRONZE = rgb(0xa8602a), IRON = rgb(0x35304a), DARK = rgb(0x1c1428), FOAM = rgb(0xffe8cc), CREAM = rgb(0xfff0c8), EMBER = rgb(0xff6a18);
 
 /**
  * Circle teal, triangle orange, square red, star purple: the same on the keys, the locks and in the menus. Here they are deeper
@@ -56,7 +56,7 @@ export const key = (symbol: number) => (fine: number): Model => {
 /** A padlock, 2.6 m high, with the symbol on its front. The bow on top is a shape of its own, because it springs open. */
 export const lock = (symbol: number) => (fine: number): Model => {
   const m = new Model(), y = -0.42;
-  m.add(brick([0, y, 0], [1.02, 0.86, 0.36], 0.24, GOLD, 0.05));
+  m.add(brick([0, y, 0], [1.02, 0.86, 0.36], 0.24, GOLD, 0.12));
   for (const s of [-1, 1]) {
     m.add(brick([s * 0.84, y, 0], [0.09, 0.89, 0.4], 0.05, BRONZE));
     if (fine < 1.5) for (const v of [-0.62, 0.62]) m.add(dot([s * 0.84, y + v, 0.4], [0, 0, 1], 0.07, PALE, 0.2, 8));

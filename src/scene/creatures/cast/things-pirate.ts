@@ -41,13 +41,15 @@ function mast(t: Thing, { x, y, z, put }: Spot): void {
 
 /** The rope is tied to a beam above the water, so the barrel leans while it swings. */
 const TIED = 5, SWING_WIDE = 3.6;
-function barrel(t: Thing, { x, y, z, put }: Spot): void {
+function barrel(t: Thing, { x, y, z, frame, put }: Spot): void {
   const off = t.a * SWING_WIDE, lean = atan2(off, TIED - y);
   place.makeRotationZ(lean).setPosition(x, y, z);
   put(place);
   // It ends at the surface: the rest is in the air.
   const long = (0.25 - y) / cos(lean) - 1.5;
   if (long > 0) put(part.makeScale(1, long, 1).setPosition(0, 1.5, 0).premultiply(place), "hazard:barrelRope");
+  // A red shine around it, so that it stands out from the dark as early as from the light.
+  glows.add(x, y, z - 1.6, 2.1, DANGER, (0.2 + 0.28 * sea.gloom.value) * (0.85 + 0.15 * sin(frame.time * 4 + t.id)) * (1 - smooth(0, 2.5, z)));
 }
 
 /**

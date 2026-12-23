@@ -12,7 +12,7 @@ import forge
 import colonies, gardens, plants, stones  # noqa: E401, F401  forms that both seas share
 
 forge.MODELS.clear()
-import places, small  # noqa: E401, F401, E402  they put their models into forge.MODELS
+import floor, places, small  # noqa: E401, F401, E402  they put their models into forge.MODELS
 import mesh  # noqa: E402
 
 LOOKS = {
@@ -38,6 +38,7 @@ def main():
         return
     mesh.fresh()
     os.makedirs(out, exist_ok=True)
+    floor.make(out)
     rows = []
     for file, group in FILES.items():
         plain = os.path.join(work, f"{file}.glb")

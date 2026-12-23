@@ -25,7 +25,13 @@ export const groundColors = {
   /** `shore`: land close to the surface keeps its color of the day. */
   sand: { value: new Color() }, shore: { value: new Color() }, rock: { value: new Color() }, dustA: { value: new Color() }, dustB: { value: new Color() },
   ripples: { value: 0.7 },
+  /** The dust on the rock, and how much of the ground is crumbs instead of sand (`Ground.crumbs`). */
+  dust: { value: new Color() }, crumbs: { value: 0 },
 };
+
+const other = new Color();
+/** Plain sand on the rock, or the crumbs of this city. */
+const dustOf = (crumbs: number | undefined, out: Color) => (crumbs === undefined ? out.setRGB(0.62, 0.47, 0.32) : out.setHex(crumbs));
 
 function sheet([across, along]: [number, number]) {
   const points: number[] = [], index: number[] = [], step = (AHEAD + BEHIND) / along;
@@ -54,7 +60,7 @@ export function createFloor() {
   const material = new ShaderMaterial({
     uniforms: {
       ...seaUniforms, ...maps, uNextMap: next, uTurn: turn, uLand: land.shape, uSlide: slide,
-      uSand: groundColors.sand, uShore: groundColors.shore, uRock: groundColors.rock, uDustA: groundColors.dustA, uDustB: groundColors.dustB, uRipples: groundColors.ripples,
+      uSand: groundColors.sand, uShore: groundColors.shore, uRock: groundColors.rock, uDustA: groundColors.dustA, uDustB: groundColors.dustB, uRipples: groundColors.ripples, uDust: groundColors.dust, uCrumbs: groundColors.crumbs,
     },
     vertexShader: /* glsl */ `${hazeGlsl}${lightGlsl}${landGlsl}
       uniform float uSlide;
@@ -90,7 +96,8 @@ export function createFloor() {
     fragmentShader: /* glsl */ `${hazeGlsl}${lightGlsl}
       uniform vec3 uSand, uShore, uRock, uDustA, uDustB;
       uniform float uTurn;
-      uniform float uRipples;
+      uniform float uRipples, uCrumbs;
+      uniform vec3 uDust;
       varying vec4 vHaze, vCaustic, vLamp, vMix;
       varying vec3 vN, vPlace, vDrink, vBounce, vView;
       uniform sampler2D uSandMap, uNextMap, uSandRelief, uShellMap, uRockMap, uRockRelief, uWhere;
@@ -109,15 +116,15 @@ export function createFloor() {
           // Sand lies in the low places first.
           rock = smoothstep(-0.22, 0.34, ground.a - 1.08 + rocky * 1.12);
           // A thin dust of sand lies on all of it, so rock and sand belong together.
-          ground.rgb = mix(ground.rgb, vec3(0.62, 0.47, 0.32) * (0.5 + 0.7 * ground.a), 0.42) * uRock;
+          ground.rgb = mix(ground.rgb, uDust * (0.5 + 0.7 * ground.a), 0.42) * uRock;
         }
         if (rock < 0.99) {
           // Ripples lie in fields. In the calm sand between them the same picture is read softly.
-          float bend = 0.75 * sin(at.x * 0.29 + sin(at.y * 0.10472)) + 0.3 * sin(at.x * 0.83 + at.y * 0.20944), calm = 0.42 * (1.0 - field) * (1.0 - field);
+          float bend = 0.75 * sin(at.x * 0.29 + sin(at.y * 0.10472)) + 0.3 * sin(at.x * 0.83 + at.y * 0.20944), calm = 0.42 * (1.0 - field) * (1.0 - field) * (1.0 - uCrumbs);
           vec4 soft = textureGrad(uSandMap, vec2(at.x, at.y + bend) / ${SIZE.sand.toFixed(1)}, (dx + vec2(calm, 0.0)) / ${SIZE.sand.toFixed(1)}, (dy + vec2(0.0, calm)) / ${SIZE.sand.toFixed(1)});
           if (uTurn > 0.0) soft = mix(soft, textureGrad(uNextMap, vec2(at.x, at.y + bend) / ${SIZE.sand.toFixed(1)}, dx / ${SIZE.sand.toFixed(1)}, dy / ${SIZE.sand.toFixed(1)}), uTurn);
           // Rubble and broken shells gather where the rock begins.
-          float shell = max(where.r, smoothstep(0.12, 0.42, rocky)) * full;
+          float shell = max(where.r, smoothstep(0.12, 0.42, rocky)) * full * (1.0 - uCrumbs);
           if (shell > 0.03) {
             vec4 shells = textureGrad(uShellMap, at / ${SIZE.shells.toFixed(1)}, dx / ${SIZE.shells.toFixed(1)}, dy / ${SIZE.shells.toFixed(1)});
             soft = mix(soft, shells, smoothstep(-0.12, 0.12, shells.a - 1.0 + shell * 1.15));
@@ -173,11 +180,14 @@ export function createFloor() {
       come.forEach((map, i) => { if (map.status === "fulfilled") maps[wanted[i][0]].value = map.value; else console.error("floor:", map.reason); });
       sand = maps.uSandMap.value;
     })()),
-    update(frame: Frame, here: CityLook, ahead: CityLook) {
+    update(frame: Frame, here: CityLook, ahead: CityLook, share: number) {
       const a = own.get(here.ground.map ?? ""), b = own.get(ahead.ground.map ?? "");
       maps.uSandMap.value = a ?? sand;
       next.value = b ?? sand;
-      turn.value = a === b ? 0 : frame.swim.themeMix;
+      turn.value = a === b ? 0 : share;
+      const one = here.ground.crumbs, two = ahead.ground.crumbs;
+      groundColors.crumbs.value = (one === undefined ? 0 : 1 - share) + (two === undefined ? 0 : share);
+      dustOf(one, groundColors.dust.value).lerp(dustOf(two, other), share);
       land.shape.value.w = frame.z;
       slide.value = ((frame.z % step) + step) % step;
     },

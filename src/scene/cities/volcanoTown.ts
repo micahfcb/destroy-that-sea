@@ -4,9 +4,10 @@
  *
  * Everything stands on circles around the crater: `at(d, a)` is the place d metres from it, a radians to the right of the front.
  */
-import { BufferGeometry, Color, Float32BufferAttribute, Group, LatheGeometry, Mesh, Vector2 } from "three";
+import { BufferGeometry, Color, Float32BufferAttribute, Group, LatheGeometry, Mesh, Vector2, type Object3D } from "three";
 import { clamp, mix, smooth } from "../ease.ts";
 import { glows, toy } from "../kit.ts";
+import type { Frame } from "../parts.ts";
 import { between, pick, random, type Rand } from "../random.ts";
 import { blend, lumps, paint, stone } from "../shapes.ts";
 import type { Skyline } from "./look.ts";
@@ -14,8 +15,24 @@ import { Builder, type Lamp } from "./townBuild.ts";
 import { EVENINGS, PAINT, paintTown } from "./townPaint.ts";
 
 type Point = readonly [number, number, number];
-const CENTER = -56, OVAL = 1.2;
-const at = (d: number, a: number, y: number): Point => [OVAL * d * Math.sin(a), y, CENTER + d * Math.cos(a)];
+/** In a mixed city the right half belongs to the other people. The mountain, the terraces and the baths are shared. */
+export type Half = {
+  /** Dark and light: the streets, the walls, the cone. */
+  floor: readonly [number, number]; wall: readonly [number, number]; cone: readonly [number, number];
+  /** Light at the foot of each wall, the lamps, what flows in the canal, and what grows on the edges (dark and light). */
+  foot: number; lamp: number; stream: number; plants: readonly [number, number];
+  /** One house: the middle of its place, and how many windows wide. `level` counts the terraces from the sea. */
+  house(b: Builder, r: Rand, x: number, y: number, z: number, bays: number, level: number, lamps: Lamp[]): void;
+  landmarks(b: Builder, r: Rand, lamps: Lamp[]): void;
+  /** Mountains far to the right. */
+  range: number;
+  /** What needs a look of its own or moves. `z` is the front of the city. */
+  more(): { parts: Object3D[]; update(frame: Frame, z: number, distance: number, night: number): void };
+};
+export const CENTER = -56;
+const OVAL = 1.2;
+/** The place `d` metres from the crater, `a` radians to the right of the front. */
+export const at = (d: number, a: number, y: number): Point => [OVAL * d * Math.sin(a), y, CENTER + d * Math.cos(a)];
 /** The ground from the sea to the crater: distance and height. Two neighbours close together are a wall. */
 const GROUND: readonly (readonly [number, number])[] = [[60, -3], [54.4, -1], [53.8, 1.2], [43.2, 1.3], [42.5, 5.7], [34.8, 5.8], [34.1, 10.6], [27.4, 10.7], [26.7, 15.8], [20.6, 15.9], [20, 19.2], [15.5, 23.6], [11.4, 28.6], [8, 33.4], [6.2, 35.4], [5, 35], [3.6, 32.6]];
 /** The four terraces: where their houses stand, their height, and how far away they look. */
@@ -30,7 +47,7 @@ const heightAt = (d: number) => {
 const canalAt = (side: number, d: number) => side * (0.43 + 0.06 * Math.sin(d * 0.13 + side));
 
 /** The mountain with its terraces. Walls are folded like columns, the cone has ribs of old lava. */
-function mountain(b: Builder) {
+function mountain(b: Builder, half?: Half) {
   const SIDES = 150, FROM = -1.9, pos: number[] = [], index: number[] = [], row = SIDES + 1;
   for (const [j, [d, y]] of GROUND.entries()) for (let i = 0; i <= SIDES; i++) {
     const a = FROM + (i / SIDES) * -2 * FROM, cone = smooth(20.5, 14, d), wall = j > 1 && j < 11;
@@ -44,13 +61,16 @@ function mountain(b: Builder) {
   // Flat faces: columns have edges.
   g = g.toNonIndexed();
   g.computeVertexNormals();
-  const n = g.attributes.normal, warm = new Color(0xff9a5c), hot = new Color(0xff5a20);
+  const n = g.attributes.normal, warm = new Color(0xff9a5c), hot = new Color(0xff5a20), foot2 = new Color(half?.foot);
   b.add(paint(g, (x, y, z, i) => {
     const d = Math.hypot(x / OVAL, z - CENTER), a = Math.atan2(x / OVAL, z - CENTER);
+    // The border between two halves is no straight line.
+    const right = half && x + 0.8 * Math.sin(y * 1.1 + d * 0.4) > 0 ? half : null, light = right ? foot2 : warm;
+    if (right && n.getY(i) > 0.8 && d > 20.5) return blend(...right.floor, 0.5 + 0.35 * Math.sin(a * 60) * Math.sin(d * 3));
     if (n.getY(i) > 0.8 && d < 54 && d > 20.5) return blend(0x8a6468, 0xd8a48c, 0.5 + 0.35 * Math.sin(a * 60) * Math.sin(d * 3)).multiplyScalar(d < 34 ? 0.75 : 0.95);
-    const c = blend(0x3c2e46, 0x6e5468, clamp(0.45 + 0.12 * n.getZ(i) + 0.03 * y + 0.06 * Math.sin(a * 190)));
+    const c = blend(...(right ? (d > 20.5 ? right.wall : right.cone) : [0x3c2e46, 0x6e5468] as const), clamp(0.45 + 0.12 * n.getZ(i) + 0.03 * y + 0.06 * Math.sin(a * 190)));
     // Lamps at the foot of each wall, and the crater lights its own rim.
-    if (d > 20.5) { const foot = [1.2, 5.7, 10.6, 15.8].filter((f) => y > f - 0.2).pop() ?? 1.2; return c.lerp(warm, 0.3 * Math.exp(-(y - foot) / 1.6)); }
+    if (d > 20.5) { const foot = [1.2, 5.7, 10.6, 15.8].filter((f) => y > f - 0.2).pop() ?? 1.2; return c.lerp(light, 0.3 * Math.exp(-(y - foot) / 1.6)); }
     return c.lerp(hot, 0.85 * smooth(30.5, 36, y) + 0.12 * Math.max(0, Math.sin(a * 14 + d * 0.5)) * smooth(18, 26, y));
   }, (x, y, z) => { const d = Math.hypot(x / OVAL, z - CENTER); return d < 5.6 ? 1 : 0.5 * smooth(30, 36, y); }));
 }
@@ -86,7 +106,7 @@ function tower(b: Builder, r: Rand, x: number, y: number, z: number, wide: numbe
   lamps.push([x, top + 1.6, z + 0.6, 3.2, 0xff8a3a, 0.62]);
 }
 
-function houses(b: Builder, lamps: Lamp[]) {
+function houses(b: Builder, lamps: Lamp[], half?: Half) {
   const r = random(23);
   for (const [level, { d, y, far }] of TERRACES.entries()) {
     b.street = y; b.far = far;
@@ -96,6 +116,7 @@ function houses(b: Builder, lamps: Lamp[]) {
       a += turn + (r() < 0.35 ? 1.6 : 0.3) / (d * OVAL);
       // Room for the canals and for the baths in the middle.
       if ([-1, 1].some((s) => Math.abs(x - at(d, canalAt(s, d), 0)[0]) < w / 2 + 2.9) || Math.abs(x) < w / 2 + 7.6 - level * 0.7) continue;
+      if (half && x > 0) { half.house(b, r, x, y, z, bays, level, lamps); continue; }
       const color = pick(r, PLASTER), kind = r();
       const base = level === 0 ? b.shop(r, x, y, z, bays, 2, color, lamps) : y - 0.2;
       const top = b.block(r, x, base, z, bays, level === 0 ? 1 + Math.floor(r() * 1.8) : 1 + Math.floor(r() * 2.6), 2, color, Math.floor(r() * 4), 0.78, r() < 0.35 ? 1 : 0);
@@ -107,13 +128,16 @@ function houses(b: Builder, lamps: Lamp[]) {
   }
   b.far = 0.1;
   // Landmarks: two gate towers at the sea, a tall watch tower on the left, an observatory on the right.
-  for (const s of [-1, 1]) { b.street = 1.2; tower(b, r, s * 9.6, 1.1, -6.6, 1.5, 3, 0xe8b49a, lamps); }
+  for (const s of half ? [-1] : [-1, 1]) { b.street = 1.2; tower(b, r, s * 9.6, 1.1, -6.6, 1.5, 3, 0xe8b49a, lamps); }
   b.street = 5.7;
   tower(b, r, -33.5, 5.6, -31, 2.2, 6, 0xf0c8a8, lamps);
-  b.street = 10.6;
-  tower(b, r, 25.5, 10.5, -29.5, 2.7, 3, 0xf4dcc8, lamps, false);
-  dome(b, 25.5, 10.5 + 8.3, -29.5, 3.1, COPPER[1]);
-  lamps.push([25.5, 20.4, -26, 3.4, 0x9affe0, 0.3]);
+  if (half) half.landmarks(b, r, lamps);
+  else {
+    b.street = 10.6;
+    tower(b, r, 25.5, 10.5, -29.5, 2.7, 3, 0xf4dcc8, lamps, false);
+    dome(b, 25.5, 10.5 + 8.3, -29.5, 3.1, COPPER[1]);
+    lamps.push([25.5, 20.4, -26, 3.4, 0x9affe0, 0.3]);
+  }
   b.street = 1.2; b.far = 0;
 }
 
@@ -145,64 +169,67 @@ function baths(b: Builder, water: Builder, lamps: Lamp[]) {
 }
 
 /** Lava between low banks. It falls over each wall and ends in the sea. */
-function canals(b: Builder, lava: Builder, lamps: Lamp[]) {
+function canals(b: Builder, lava: Builder, lamps: Lamp[], half?: Half) {
   for (const s of [-1, 1]) {
-    band(lava, (d) => canalAt(s, d), 6.4, 59, 1.15, 0.22, (y) => blend(0xff8a2a, 0xff4a14, smooth(30, 0, y)).getHex(), 0.9);
+    const other = s > 0 ? half?.stream : undefined;
+    band(lava, (d) => canalAt(s, d), 6.4, 59, 1.15, 0.22, (y) => other ?? blend(0xff8a2a, 0xff4a14, smooth(30, 0, y)).getHex(), 0.9);
     for (const { d, y } of TERRACES) {
       // A bridge with an arch of light below it, and banks on both sides.
       const front = d + (d > 40 ? 4.4 : 2.4), [x, , z] = at(front, canalAt(s, front), 0);
       for (const [dx, up] of [[-2.1, 0], [-1.05, 0.42], [0, 0.6], [1.05, 0.42], [2.1, 0]]) b.box(x + dx, y + 0.5 + up, z, 1.1, 0.4, 1.7, 0xe8b89c);
       for (const e of [-1, 1]) { b.box(x + e * 2.7, y, z + 0.7, 0.3, 2.3, 0.3, 0x5a4458); b.box(x + e * 2.7, y + 2.3, z + 0.7, 0.44, 0.44, 0.44, 0xffd08a, 1); lamps.push([x + e * 2.7, y + 2.5, z + 1, 1.5, 0xffb050, 0.42]); }
       const [lx, , lz] = at(d + 1, canalAt(s, d + 1), 0);
-      lamps.push([lx, y + 0.8, lz + 1.4, 3.4, 0xff5a1e, 0.36]);
+      lamps.push([lx, y + 0.8, lz + 1.4, 3.4, other ?? 0xff5a1e, 0.36]);
     }
     const [x, , z] = at(56.5, canalAt(s, 56.5), 0);
-    lamps.push([x, 0.5, z + 1, 4.4, 0xff6a2a, 0.5]);
+    lamps.push([x, 0.5, z + 1, 4.4, other ?? 0xff6a2a, 0.5]);
   }
 }
 
 /** Lamps along the edges of the terraces, and gardens of pink flowers that hang over the walls. */
-function edges(b: Builder, small: Builder, lamps: Lamp[]) {
+function edges(b: Builder, small: Builder, lamps: Lamp[], half?: Half) {
   const r = random(41);
   for (const [i, d] of [53.2, 42.2, 33.8, 26.4].entries()) {
     const y = heightAt(d - 1), step = 3.5 / (d * OVAL);
     for (let a = -1.25; a < 1.25; a += step) {
       const [x, , z] = at(d, a, 0);
       if (Math.abs(x) < 7.4 - i || [-1, 1].some((s) => Math.abs(a - canalAt(s, d)) * d < 2.6)) continue;
+      const right = x > 0 ? half : undefined, plants = right?.plants ?? [0x7a2450, 0xff6aa0] as const;
       small.box(x, y, z, 0.14, 1.1, 0.14, 0x4a3a4e);
-      small.box(x, y + 1.1, z, 0.3, 0.3, 0.3, 0xffdc9a, 1);
-      if (r() < 0.45) lamps.push([x, y + 1.3, z + 0.3, 1.3, 0xffb45c, 0.4]);
-      if (i && r() < 0.5) small.add(paint(stone(1, i + Math.floor(a * 40), 0.3, 1).scale(between(r, 0.7, 1.3), between(r, 0.5, 0.8), 0.6).translate(x + step * d * 0.5, y - 0.1, z + 0.3), (_x, py) => blend(0x7a2450, 0xff6aa0, smooth(y - 1, y + 0.8, py))));
+      small.box(x, y + 1.1, z, 0.3, 0.3, 0.3, right?.lamp ?? 0xffdc9a, 1);
+      if (r() < 0.45) lamps.push([x, y + 1.3, z + 0.3, 1.3, right?.lamp ?? 0xffb45c, 0.4]);
+      if (i && r() < 0.5) small.add(paint(stone(1, i + Math.floor(a * 40), 0.3, 1).scale(between(r, 0.7, 1.3), between(r, 0.5, 0.8), 0.6).translate(x + step * d * 0.5, y - 0.1, z + 0.3), (_x, py) => blend(...plants, smooth(y - 1, y + 0.8, py))));
     }
   }
   b.street = 1.2;
 }
 
 /** Older mountains on both sides, low and hazy, one with a small fire of its own. */
-function range(b: Builder) {
+function range(b: Builder, half?: Half) {
   const high = (x: number, k: number) => (Math.max(0, 20 - Math.abs(Math.abs(x) - 118 - k * 9) * 0.42) + Math.max(0, 12 - Math.abs(Math.abs(x) - 205 + k * 20) * 0.2) + 2.5 + 1.2 * Math.sin(x * 0.11 + k)) * (1 - smooth(300, 500, Math.abs(x)));
   for (const [k, z, hex, step] of [[0.4, -100, 0x7a5080, 12], [2.2, -78, 0x4c3260, 10]] as const) for (let x = -520; x < 520; x += step) {
     const grow = k > 1 ? 0.55 : 1.15;
-    b.quad([[x, -2.5, z], [x + step, -2.5, z], [x + step, high(x + step, k) * grow, z - 5], [x, high(x, k) * grow, z - 5]], PAINT.white, hex, k > 1 ? 0.1 : 0.2, { lit: false });
+    b.quad([[x, -2.5, z], [x + step, -2.5, z], [x + step, high(x + step, k) * grow, z - 5], [x, high(x, k) * grow, z - 5]], PAINT.white, half && x > 0 ? half.range : hex, k > 1 ? 0.1 : 0.2, { lit: false });
     if (k > 1 && Math.abs(x) > 74 && Math.abs(x) < 300 && Math.floor(x * 7.3) % 3 === 0) b.box(x, high(x, k) * 0.2 + 0.4, z + 1, 0.9, 0.7, 0.2, 0xff9a50, 1);
   }
 }
 
-export function volcanoTown(): Skyline {
+export function volcanoTown(half?: Half): Skyline {
   const lamps: Lamp[] = [], group = new Group(), surface = { map: paintTown(4), mask: "glow", vertexColors: true, gloss: 0.12, rim: 0xa878d8, far: true } as const;
   const look = toy({ ...surface, glow: 1.1 });
   // Lava and water run down: bands of light that sink along them.
   const flow = toy({ ...surface, glow: 1.25, doubleSide: true, vertex: { bend: "vGlowBoost = 0.86 + 0.2 * sin(uTime * 1.7 + position.y * 1.4 - position.z * 0.9 + position.x * 0.4);" } });
   const main = new Builder(), small = new Builder(), liquid = new Builder();
-  mountain(main);
-  houses(main, lamps);
+  mountain(main, half);
+  houses(main, lamps, half);
   caves(main);
   baths(main, liquid, lamps);
-  canals(main, liquid, lamps);
-  range(main);
-  edges(main, small, lamps);
+  canals(main, liquid, lamps, half);
+  range(main, half);
+  edges(main, small, lamps, half);
   const town = new Mesh(main.build(), look), near = new Mesh(small.build(), look), running = new Mesh(liquid.build(), flow);
-  group.add(town, near, running);
+  const more = half?.more();
+  group.add(town, near, running, ...(more?.parts ?? []));
   for (const mesh of [town, near, running]) mesh.frustumCulled = false;
   return {
     group,
@@ -210,6 +237,7 @@ export function volcanoTown(): Skyline {
     update(frame, distance, night) {
       const { z } = group.position, { time } = frame, shine = mix(0.35, 1, night), breath = 0.8 + 0.2 * Math.sin(time * 1.05);
       near.visible = distance < 260;
+      more?.update(frame, z, distance, night);
       const skip = distance > 160 ? 3 : 1, grow = 1 + smooth(60, 300, distance) * 2.5;
       for (let i = 0; i < lamps.length; i += skip) {
         const [x, y, lz, radius, color, power = 0.6] = lamps[i];

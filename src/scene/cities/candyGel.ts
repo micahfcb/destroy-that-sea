@@ -112,35 +112,59 @@ export function gel(half: readonly [number, number, number], fruit: boolean): Sh
   });
 }
 
-/** Syrup: a cloud that the look goes through, from inside too. It is drawn on its far wall, so the swimmer stays clear in it. The copy is a ball of radius 1, stretched. */
+/**
+ * Syrup: a glossy lump of amber that one can swim through. Threads of darker caramel and a few bubbles hang in it. They are found
+ * along the look inside the lump, so they stay behind its skin from every side. aPose.x: its own beat. The shape is a ball with radius 1.
+ */
 export const syrupSkin = (): ShaderMaterial => new ShaderMaterial({
   uniforms: { ...seaUniforms }, vertexColors: true, transparent: true, depthWrite: false, side: BackSide,
   vertexShader: vertex("vPaint = vec3(length(m[0].xyz), length(m[1].xyz), length(m[2].xyz));"),
   fragmentShader: /* glsl */ `${PARS}
   void main() {
     vec3 d = normalize(vP - vEye);
-    float b = dot(vEye, d), h = b * b - dot(vEye, vEye) + 1.0;
+    float b = dot(vEye, d), beat = vPose.x * 6.28;
+    // Slow lumps push the border in and out: it is heavy and flows.
+    vec3 m = vEye - d * b;
+    float lump = sin(m.x * 3.1 + uTime * 0.5 + beat) * sin(m.y * 2.7 - uTime * 0.4 + beat * 2.0) + 0.6 * sin(m.y * 5.3 + m.x * 4.1 + uTime * 0.6 + beat);
+    float h = b * b - dot(vEye, vEye) + 0.86 + 0.085 * lump;
     if (h <= 0.0) discard;
-    float s = sqrt(h), from = max(-b - s, 0.0), to = max(-b + s, from), way = (to - from) / 5.0;
-    float real = length(d * vPaint) * way, thick = 0.0, lines = 0.0, high = 0.0;
-    for (int i = 0; i < 5; i++) {
-      vec3 q = vEye + d * (from + way * (float(i) + 0.5)), w = q * vPaint;
-      float k = float(i);
-      // Slow threads: noise that is drawn out from top to bottom and sinks.
-      vec2 at = vec2(w.x * 0.13 + w.z * 0.09 + 0.03 * sin(w.y * 0.7 + uTime * 0.3 + w.z), w.y * 0.02 + uTime * 0.006 + vPose.x + w.z * 0.03);
-      float a = texture2D(uTile, at).g, lump = texture2D(uTile, w.xy * 0.045 + vec2(w.z * 0.05 + vPose.x, uTime * 0.006)).g;
-      // Lumps push the edge in and out, so it is a cloud and not a ball.
-      float inside = clamp((1.05 - dot(q, q) - (lump - 0.42) * 1.5) * 2.4, 0.0, 1.0);
-      thick += inside * (0.35 + 1.1 * smoothstep(0.35, 0.65, lump)) * real;
-      float thread = 1.0 - smoothstep(0.0, 0.10, abs(a - 0.5));
-      lines += thread * inside * (1.0 - 0.13 * k);
-      high += (q.y * 0.5 + 0.5) * 0.2;
+    float s = sqrt(h), from = max(-b - s, 0.0), to = max(-b + s, from), metre = length(d * vPaint), real = (to - from) * metre;
+    vec3 q = vEye + d * from, w0 = vEye * vPaint, w = d * vPaint;
+    // The threads: upright lines in metres. The nearest point of the look to each one, and only between the two skins.
+    float dark = 0.0, spark = 0.0;
+    for (int i = 0; i < 9; i++) {
+      float k = float(i), a = k * 2.4 + beat, r = 0.62 * sqrt((k + 0.4) / 9.0);
+      vec2 at = vec2(cos(a), sin(a)) * r * vPaint.xz;
+      float t = clamp(dot(at - w0.xz, w.xz) / max(dot(w.xz, w.xz), 1e-4), from, to), y = w0.y + w.y * t;
+      at += 0.16 * vec2(sin(y * 1.3 + uTime * 0.5 + k), cos(y * 1.1 + uTime * 0.4 + k * 2.0));
+      // It sways, so its nearest point has moved a little too.
+      t = clamp(dot(at - w0.xz, w.xz) / max(dot(w.xz, w.xz), 1e-4), from, to);
+      float side = length(w0.xz + w.xz * t - at), half_ = vPaint.y * sqrt(max(0.72 - r * r, 0.0)), low = -half_ * (0.45 + 0.35 * fract(k * 0.618)) - 0.25 * sin(uTime * 0.35 + k), top = half_ * (0.5 + 0.4 * fract(k * 0.37));
+      // Thin above, heavier below, with one drop at its end.
+      float thick = mix(0.14, 0.06, clamp((y - low) / (top - low), 0.0, 1.0)), line = smoothstep(thick, thick * 0.35, side) * smoothstep(low, low + 0.15, y) * smoothstep(top, top - 0.7, y);
+      float drop = length(vec2(side, y - low)), ball = smoothstep(0.23, 0.15, drop);
+      // The deeper it lies, the more amber lies in front of it.
+      float seen = exp(-(t - from) * metre * 0.09) * smoothstep(0.0, 0.05, t - from) * smoothstep(0.0, 0.05, to - t);
+      dark = max(dark, max(line, ball) * seen);
+      spark = max(spark, smoothstep(0.10, 0.02, length(vec2(side, y - low - 0.07))) * seen);
     }
-    float fog = 1.0 - exp(-thick * 0.62), line = 1.0 - exp(-lines * 0.6);
-    vec3 all = vLight + vKey * 0.55, deep = vec3(0.30, 0.045, 0.001), gold = vec3(0.80, 0.20, 0.004), pale = vec3(1.0, 0.50, 0.07);
-    vec3 c = mix(deep, gold, clamp(high * 0.9 + fog * 0.25, 0.0, 1.0)) * (all * 0.9 + 0.10 + 0.22 * uGloom);
-    c += mix(gold, pale, high) * line * (all * 0.55 + 0.10 + 0.30 * uGloom);
-    float a = clamp(fog * 0.78 + line * 0.22, 0.0, 0.88);
+    float thickness = 1.0 - exp(-real * 0.42), outside = smoothstep(0.0, 0.3, from);
+    // The skin: round like the ball, with folds that sink slowly.
+    vec3 n = normalize(q / vPaint + 0.10 * vec3(sin(q.y * 6.0 + uTime * 0.7 + beat), sin(q.x * 5.0 - uTime * 0.5), sin(q.y * 4.0 + q.x * 3.0)) / vPaint.x), v = -normalize(d * vPaint);
+    float face = clamp(dot(n, v), 0.0, 1.0), edge = pow(1.0 - face, 3.0);
+    vec3 all = vLight + vKey * 0.6 + 0.12 + 0.25 * uGloom;
+    // It stays amber in the berry light of the deep.
+    all = mix(all, vec3(dot(all, vec3(0.3333))), 0.75 * uGloom);
+    vec3 pale = vec3(0.95, 0.36, 0.02), amber = vec3(0.62, 0.13, 0.003), deep = vec3(0.20, 0.026, 0.001);
+    vec3 c = mix(pale, amber, smoothstep(0.1, 0.75, thickness));
+    // Light falls in from above and gathers low on the far side, as in a glass of honey.
+    c = mix(c, deep, smoothstep(0.5, -0.9, q.y) * 0.62 * thickness) + pale * 0.35 * smoothstep(0.1, 0.9, -n.y) * face * face;
+    c = mix(c, vec3(0.055, 0.007, 0.001), dark * 0.94) + pale * spark * 0.9;
+    c *= all * 0.8;
+    vec3 r = reflect(-v, n), up = normalize(v + uKeyDir);
+    float gloss = pow(max(dot(n, up), 0.0), 90.0) * 1.6 + smoothstep(0.55, 0.95, r.y) * (0.16 + 0.6 * edge);
+    c += outside * (gloss * (vLight + vKey * 0.7 + 0.15) * vec3(1.0, 0.93, 0.78) + edge * 0.35 * uLightTop);
+    float a = clamp(0.30 + 0.72 * thickness + dark * 0.3 + gloss * outside, 0.0, 0.95) * mix(thickness * 0.8, 1.0, outside) * smoothstep(0.0, 0.05, h);
     gl_FragColor = vec4(finish(mix(vHaze.rgb, c, vHaze.a)), a * smoothstep(0.0, 0.35, vHaze.a));
   }`,
 });

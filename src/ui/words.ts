@@ -35,12 +35,12 @@ export const itemHelp = (item: Item): string =>
 /** A goal, at most four words. */
 export const goalWords = ({ id, need }: Pick<Goal, "id" | "need">): string => ({
   arrive: "Get to the city", chain: `Pop ${need} at once`, clam: "Open the clam", hearts: `Keep ${need} ${need === 1 ? "heart" : "hearts"}`,
-  chests: `Get ${need} ${need === 1 ? "chest" : "chests"}`, clever: "Trick an animal", boss: "Beat the boss",
+  chests: `Get ${need} ${need === 1 ? "chest" : "chests"}`, clever: `Make ${need} fish crash`, boss: "Beat the boss",
 })[id];
 
 /** The one trick of each boss, in words that fit between two tries. */
 const BOSS_TIP: Record<BossId, string> = {
-  puffer: "Shoot its open mouth", walrus: "Make it hit the ice", octopus: "Shoot the arms first",
+  puffer: "Shoot its open mouth", walrus: "Hide behind the ice", octopus: "Shoot the arms first",
   eel: "Shoot the crack above it", roboshark: "Shoot the blue rockets", gummywhale: "Shoot the open heart",
 };
 

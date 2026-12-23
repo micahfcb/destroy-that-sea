@@ -13,7 +13,7 @@ import { sink, vents } from "./volcano.ts";
 
 /** Shorter than the last cities, because two bosses wait at the end. */
 const LENGTH = 1380;
-const HARD = -0.4;
+const HARD = -0.26;
 
 const riddles: Pattern[] = [
   {
@@ -42,8 +42,8 @@ const riddles: Pattern[] = [
   },
 ];
 
-/** What only happens where two worlds meet. */
-const meetings: readonly { of: readonly [PlainCity, PlainCity]; patterns: readonly Pattern[] }[] = [
+/** What only happens where two worlds meet. harder: added to the difficulty of a sea with these two. */
+const meetings: readonly { of: readonly [PlainCity, PlainCity]; patterns: readonly Pattern[]; harder?: number }[] = [
   {
     of: ["volcano", "ice"],
     patterns: [
@@ -75,6 +75,8 @@ const meetings: readonly { of: readonly [PlainCity, PlainCity]; patterns: readon
   },
   {
     of: ["candy", "pirate"],
+    // Both worlds leave wide ways, so together they need more.
+    harder: 0.26,
     patterns: [
       {
         id: "barrelsAndSweets", group: "hazard", length: 64, weight: 3, alone: true,
@@ -136,11 +138,11 @@ export function seaOf(themes: readonly PlainCity[]): CityRules {
   const city = CITIES[themes[0]];
   if (!city) throw new Error(`No rules for city ${themes[0]}`);
   if (themes.length < 2) return city;
-  const both = meetings.filter((m) => m.of.every((t) => themes.includes(t))).flatMap((m) => m.patterns);
+  const met = meetings.filter((m) => m.of.every((t) => themes.includes(t)));
   return {
     ...city,
-    length: LENGTH, hard: HARD, opening: [], without: [],
-    patterns: [...riddles, ...both],
+    length: LENGTH, hard: HARD + Math.max(0, ...met.map((m) => m.harder ?? 0)), opening: [], without: [],
+    patterns: [...riddles, ...met.flatMap((m) => m.patterns)],
     rhythm: {
       shallow: ["hazard", "chain"],
       open: ["riddle", "fork", "song", "fork", "hazard"],

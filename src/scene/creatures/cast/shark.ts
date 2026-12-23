@@ -132,14 +132,18 @@ const species = (coat: Coat): Species => ({
   room: 8,
 });
 
-const sculpted: Species = {
-  ...species({ back: 0, side: 0, belly: 0, fin: 0, lid: 0 }),
-  build: { nose: 1.62, long: 3.5, waves: 0.85, stiff: 0.08, fin: [0.3, -0.16], jaw: [-0.2, 0.42], eye: [0.3, 0.165, 0.955], look: norm([0.8, 0.1, 0.6]) },
-  look: { rim: 0x3f7088 },
+const SCULPTED = { nose: 1.62, long: 3.5, waves: 0.85, stiff: 0.08, fin: [0.3, -0.16], jaw: [-0.2, 0.42] } as const;
+const blue: Species = {
+  build: { ...SCULPTED, eye: [0.3, 0.165, 0.955], look: norm([0.8, 0.1, 0.6]) },
+  half: [0.52, 0.5, 1.62], room: 8, look: { rim: 0x3f7088 }, file: ["shark-blue"],
 };
+/** Made by art/cast/sharks.py. Their map says what shines: warm light on the body is the place to shoot at. The shape of `species` stands in until the file is here. */
+const later = (skin: string, coat: Coat, eye: V3, look: V3, more: Partial<Species> = {}): Species => ({
+  ...species(coat), build: { ...SCULPTED, eye, look: norm(look) }, look: { rim: 0x3f7088, mask: "glow", gloss: 0.55 }, light: [1, 1], file: [`shark-${skin}`], late: true, ...more,
+});
 
 export const sharks: Record<string, Species> = {
-  blue: { ...sculpted, file: ["shark-blue"] },
-  tiger: species({ back: 0x3e6a6a, side: 0x7fb3a4, belly: 0xfdf6e0, fin: 0x3a6464, lid: 0x2c5052, stripes: 0x1f3f46, armor: true }),
-  hammer: { ...species({ back: 0x5a4f8c, side: 0x8d86c4, belly: 0xf6f2ff, fin: 0x54498a, lid: 0x40376e, hammer: true }), seas: ["ice", "pirate", "volcano", "robot", "candy"] },
+  blue,
+  tiger: later("tiger", { back: 0x3e6a6a, side: 0x7fb3a4, belly: 0xfdf6e0, fin: 0x3a6464, lid: 0x2c5052, stripes: 0x1f3f46, armor: true }, [0.31, 0.16, 1.0], [0.7, 0.06, 0.72]),
+  hammer: later("hammer", { back: 0x5a4f8c, side: 0x8d86c4, belly: 0xf6f2ff, fin: 0x54498a, lid: 0x40376e, hammer: true }, [0.895, 0.125, 1.085], [0.72, 0.04, 0.7], { seas: ["ice", "pirate", "volcano", "robot", "candy"] }),
 };

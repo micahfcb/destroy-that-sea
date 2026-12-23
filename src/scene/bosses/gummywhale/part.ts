@@ -10,7 +10,7 @@ import { Crumbs } from "../../creatures/effects/crumbs.ts";
 import { AIR, GOLD, HOT, WHITE, fizz, ripple, sparks } from "../../creatures/effects/recipes.ts";
 import { rgb } from "../../creatures/build/model.ts";
 import { SHAPE } from "../../creatures/effects/shapes.glsl.ts";
-import { ink, stars, threat } from "../../creatures/effects/signs.ts";
+import { ink, threat } from "../../creatures/effects/signs.ts";
 import { Sprites, effectMaterial } from "../../creatures/effects/sprites.ts";
 import { clamp, mix, smooth, toward } from "../../ease.ts";
 import { cover, glows, lamps } from "../../kit.ts";
@@ -44,8 +44,8 @@ export function createGummywhale(): BossView {
   const ball = mergeVertices(new IcosahedronGeometry(1, 2).deleteAttribute("uv").deleteAttribute("normal")), corners = ball.attributes.position.count;
   ball.setAttribute("normal", ball.attributes.position.clone());
   ball.setAttribute("aTone", new BufferAttribute(Float32Array.from({ length: corners * 4 }, (_, i) => [1, 0.17, 0.03, 0.6][i % 4]), 4));
-  const juiceLook = gummy({ bubbles: 0.3, vertex: { bend: "vLit = 1.25; vBare = 1.0; transformed *= 1.0 + 0.09 * sin(position.y * 3.0 + uTime * 17.0 + instanceMatrix[3].x * 3.0);" } });
-  juiceLook.core.set(0, 0, 0, 0.55);
+  const juiceLook = gummy({ bubbles: 0.3, vertex: { bend: "vLit = 1.05; vBare = 1.0; transformed *= 1.0 + 0.09 * sin(position.y * 3.0 + uTime * 17.0 + instanceMatrix[3].x * 3.0);" } });
+  juiceLook.core.set(0, 0, 0, 0.4);
   const juice = new InstancedMesh(ball, juiceLook, BALLS);
   juice.instanceMatrix.setUsage(DynamicDrawUsage); juice.frustumCulled = false; juice.count = 0;
   group.name = "gummywhale";
@@ -123,7 +123,7 @@ export function createGummywhale(): BossView {
     heart.mesh.rotation.set(0.05 * sin(time * 1.1), 0.10 * sin(time * 0.8), 0.07 * sin(time * 1.3) + 0.2 * jelly);
     heart.mesh.scale.set(s * (1 - jelly * 0.3), s, s);
     cave.heart.set(x, y, z, 0.07 + 0.93 * open + 0.4 * flash + 0.25 * juiceUp);
-    cave.look.spot.set(x, y, z + 1, 0.22 + 1.5 * open);
+    cave.look.spot.set(x, y, z + 1, 0.22 + 0.55 * open);
     cave.look.warm.setRGB(1, 0.80, 0.66).multiplyScalar(0.62 + 0.38 * open);
     juiceLook.spot.set(x, y, z, open);
     const seam = Math.max(swell, juiceUp) * (1 - open);
@@ -227,7 +227,13 @@ export function createGummywhale(): BossView {
     const { act, actT, actLong } = boss, z = frame.z - boss.z;
     if (boss.tell && act === "squirtUp") threat(sprites, mouth.x, mouth.y, mouth.z + 0.5, 3.4, smooth(0, 1, actT / actLong), smooth(0, 0.2, actT), 0.1 * sin(frame.time * 2));
     if (boss.tell && act === "juiceUp") threat(sprites, boss.x, boss.y, z + 1, 2.3, smooth(0, 1, actT / actLong), smooth(0, 0.2, actT), 0.1 * sin(frame.time * 2));
-    if (act === "dizzy" && !inside) stars(sprites, boss.x, boss.y + SIZE * 0.55, z + 1, SIZE * 0.8, frame.time);
+    // Larger stars than the usual ones: its head is as big as a house, and they fly under the surface of the water.
+    if (act === "dizzy" && !inside) for (let i = 0; i < 6; i++) {
+      const w = i * 1.047 + frame.time * 3.2, b = sprites.start(SHAPE.star, boss.x + 4.6 * cos(w), Math.min(boss.y + 3.6, -1.2) + 0.7 * sin(w), z + 3.5 + 3.2 * sin(w), 0.62);
+      b.turn = frame.time * 2 + i; b.near = 0.8; b.light = 0.5;
+      ink(sprites, GOLD, smooth(0, 0.2, actT) * smooth(actLong, actLong - 0.3, actT));
+      sprites.put();
+    }
   }
 
   /** Air: from the blowhole while it rests, and a long squeaking jet when it flies away. */
@@ -256,6 +262,7 @@ export function createGummywhale(): BossView {
       whale.mesh.visible = !inside && close < 0.84 && whale.ready();
       // The walls of the cave are there as soon as the lips are around the eye, so that no water is seen beside them.
       cave.mesh.visible = closed;
+      cave.look.depthWrite = inside; // until then it is only a backdrop, and must not poke through the mouth
       heart.mesh.visible = inside && heart.ready();
       cover.on = closed;
       if (inside) {

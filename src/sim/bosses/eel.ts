@@ -56,15 +56,15 @@ const other: Act[][] = [
   [...sparks, { ...follow, long: 1.8 }, lunge, weave, hide],
 ];
 
-/** Balls of light in a ring. With a ball in the middle the swimmer must move, without one it is best to stay. */
+/** A net of sparks through the whole water with the swimmer in one of its windows. Who stays calm is safe, who always moves runs into it. */
+const NET = [-3, -2, -1, 0, 1, 2, 3].flatMap((i) => [-3, -2, -1, 0, 1, 2, 3].map((j) => [i * 2.6, j * 2.6])).filter(([x, y]) => x || y);
+
+/** A ring with a ball in the middle, where the swimmer must move, and the net, where it is best to stay, take turns. */
 function throwSparks(boss: Boss, sea: Sea): void {
-  const { me } = sea;
-  boss.data[9] += 1;
-  const count = 4 + boss.stage, open = boss.data[9] % 2;
-  if (!open) throwAt(sea, "spark", boss.x, boss.y, boss.z - 1, 0.45, me.x, me.y, FLIGHT);
-  for (let i = 0; i < count; i++) {
-    const turn = (i / count) * Math.PI * 2 + boss.data[9], far = open ? 2.1 : 2.8;
-    const x = me.x + far * Math.cos(turn), y = me.y + far * Math.sin(turn);
+  const { me } = sea, turn = (boss.data[9] += 1), count = 4 + boss.stage;
+  const ring = Array.from({ length: count }, (_, i) => (i / count) * Math.PI * 2 + turn).map((a) => [2.8 * Math.cos(a), 2.8 * Math.sin(a)]);
+  for (const [dx, dy] of turn % 2 ? NET : [[0, 0], ...ring]) {
+    const x = me.x + dx, y = me.y + dy;
     if (Math.abs(x) < 9 && y > -11 && y < 0.5) throwAt(sea, "spark", boss.x, boss.y, boss.z - 1, 0.45, x, y, FLIGHT);
   }
 }

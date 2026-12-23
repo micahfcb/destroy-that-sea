@@ -187,7 +187,7 @@ export const volcano: CityRules = {
   id: "volcano",
   length: 1340,
   boss: "eel",
-  hard: -0.26,
+  hard: -0.12,
   skins: { fish: ["clown", "clown", "ember"], shark: ["blue", "hammer"], whale: ["hump"], boat: ["fisher", "speed"] },
   hazards: { geyser, heatStream, rock, crust, smoke },
   patterns: [...hazards, ...thinking],

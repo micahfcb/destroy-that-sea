@@ -6,12 +6,12 @@ import { candyTown } from "./candyTown.ts";
 export const candy: CityLook = {
   id: "candy",
   water: {
-    // Late sun through clear apricot syrup. The sky behind the waves is mint, and so is the light from above: the shade stays fresh.
+    // Clear raspberry lemonade under a mint sky. The light from above is mint too: the shade stays fresh, and cocoa and cream stand out.
     sunny: {
-      top: [0xbcf4d0, 0.92], mid: [0xff9a98, 0.78], low: [0xd0708c, 0.66], sun: [0xffe0cc, 0.5],
-      skyTop: [0x18b890, 1.05], skyLow: [0xffd9b0, 0.95],
-      above: [0xc4f8ea, 0.5], below: [0xd88060, 0.3], key: [0xfff0e4, 1.75],
-      grade: { exposure: 0.92, contrast: 0.36, color: 1.14, corners: 0.4, shade: [0x5a2058, 0.24], shine: [0xfff8ea, 1], pools: 0.88, net: 0.9, haze: 0.0156, spill: 0.4, from: 0.9 },
+      top: [0x7af0c4, 0.8], mid: [0xf64c7c, 0.6], low: [0xb02868, 0.56], sun: [0xffd89a, 0.55],
+      skyTop: [0x08b890, 1.05], skyLow: [0xffc890, 0.9],
+      above: [0xc4f8ea, 0.5], below: [0xd86a60, 0.26], key: [0xfff2dc, 1.7],
+      grade: { exposure: 0.95, contrast: 0.5, color: 1.16, corners: 0.38, shade: [0x4a1450, 0.2], shine: [0xfffaf0, 1], pools: 0.85, net: 0.85, haze: 0.0108, spill: 0.36, from: 0.92 },
     },
     dusk: {
       top: [0xff9a86, 0.5], mid: [0xa8305c, 0.56], low: [0x4a1238, 0.6], sun: [0xffc9a0, 0.4],
@@ -27,7 +27,7 @@ export const candy: CityLook = {
       grade: { exposure: 1, contrast: 0.42, color: 1.04, corners: 0.42, shade: [0x3a0c3c, 0.3], shine: [0xfff4e8, 1], pools: 0.6, net: 0, haze: 0.0176, spill: 0.52, from: 0.62 },
     },
   },
-  ground: { sand: 0xffdafa, rock: 0x86625c, nightSand: 0x9a6280, nightRock: 0x6a4450, dust: [0x4dffc0, 0xffa24d], ripples: 0.55 },
+  ground: { map: "candy-floor", crumbs: 0xb87a58, sand: 0xe6d4d4, rock: 0x8a5a48, nightSand: 0xa07088, nightRock: 0x6a4450, dust: [0x4dffc0, 0xffa24d], ripples: 0.12 },
   props: candyProps,
   compose: composeCandy,
   ridge: candyRidge,

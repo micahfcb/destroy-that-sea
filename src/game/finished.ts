@@ -1,11 +1,12 @@
 /**
  * The plain cities whose rules, picture and boss are all finished. The map shows the others as "Soon!".
- * A mixed city opens by itself when each of its themes is in this list.
+ * The mixed cities open together, when `MIXES` is on and each of their themes is in this list.
  */
 import type { PlainCity } from "../contract.ts";
 import { hasCity } from "../sim/index.ts";
 
-const FINISHED: readonly PlainCity[] = ["beach", "ice"];
+const FINISHED: readonly PlainCity[] = ["beach", "ice", "pirate", "volcano", "robot", "candy"];
+const MIXES = false;
 
 export const canSwim = (themes: readonly PlainCity[]): boolean =>
-  hasCity(themes) && themes.every((theme) => FINISHED.includes(theme));
+  hasCity(themes) && (MIXES || themes.length === 1) && themes.every((theme) => FINISHED.includes(theme));

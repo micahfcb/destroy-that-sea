@@ -121,7 +121,7 @@ function connect(root: HTMLElement, name: string) {
         chain.style.setProperty("--n", String(Math.min(6, event.chain)));
         replay(chain, "on");
       } else if (event.type === "song" && event.what === "open") cheer("The clam opens");
-      else if (event.type === "clever") cheer("Smart trick", "goal-clever");
+      else if (event.type === "clever") cheer(event.trick === "bait" ? "Crash!" : "Smart trick", "goal-clever");
       else if (event.type === "puzzle" && event.what === "right") cheer("Yes");
     }
   };

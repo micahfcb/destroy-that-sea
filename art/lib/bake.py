@@ -116,13 +116,34 @@ def lay(near, far, pixels, gap=2.0):
     done = uv_of(o).reshape(-1, 3, 2)
     bpy.data.objects.remove(o)
     out = np.zeros_like(far.uv)
+    piece = islands(near.uv, near.chart)
     for k in np.unique(far.chart):
-        a, b = near.uv[near.chart == k].reshape(-1, 2), done[near.chart == k].reshape(-1, 2)
-        turn = np.linalg.lstsq(np.concatenate([a, np.ones((len(a), 1))], 1), b, rcond=None)[0]
-        mine = far.chart == k
-        # The far outline may be a little wider than the chart.
-        out[mine] = np.clip(np.concatenate([far.uv[mine].reshape(-1, 2), np.ones((mine.sum() * 3, 1))], 1) @ turn, b.min(0), b.max(0)).reshape(-1, 3, 2)
+        mine = np.flatnonzero(far.chart == k)
+        names = np.unique(piece[near.chart == k])
+        # Hidden triangles are gone, so a chart may have come apart, and each piece was turned on its own. A far triangle follows the piece that is nearest.
+        middle = far.uv[mine].mean(1)
+        away = np.stack([np.linalg.norm(middle[:, None] - near.uv[piece == i].mean(1)[None], axis=2).min(1) for i in names])
+        for i, name in enumerate(names):
+            a, b = near.uv[piece == name].reshape(-1, 2), done[piece == name].reshape(-1, 2)
+            turn = np.linalg.lstsq(np.concatenate([a, np.ones((len(a), 1))], 1), b, rcond=None)[0]
+            its = mine[away.argmin(0) == i]
+            # The far outline may be a little wider than the chart.
+            out[its] = np.clip(np.concatenate([far.uv[its].reshape(-1, 2), np.ones((len(its) * 3, 1))], 1) @ turn, b.min(0), b.max(0)).reshape(-1, 3, 2)
     return done, out
+
+
+def islands(uv, chart):
+    """A number for each triangle: the same for triangles of one chart that hang together on the map."""
+    corner = np.concatenate([np.round(uv.reshape(-1, 2) * 1e4), np.repeat(chart, 3)[:, None]], 1).astype(np.int64)
+    corner = np.unique(corner, axis=0, return_inverse=True)[1].reshape(-1, 3)
+    name = np.arange(corner.max() + 1)
+    while True:
+        low = name[corner].min(1)
+        new = name.copy()
+        np.minimum.at(new, corner.reshape(-1), np.repeat(low, 3))
+        if (new == name).all():
+            return name[corner[:, 0]]
+        name = new
 
 
 def uv_of(o):

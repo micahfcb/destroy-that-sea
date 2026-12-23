@@ -324,36 +324,19 @@ def goal_boss():
 
 
 def goal_clever():
-    """An idea: a glass bulb with a star of light in it."""
-    clear = film(((1.0, 0.86, 0.55), (0.7, 0.95, 1.0), (1.0, 0.8, 0.5)), 1.0, clear=True)
-    shape = [(0.27, -0.42), (0.30, -0.30), (0.42, -0.12), (0.60, 0.10), (0.685, 0.34), (0.66, 0.60), (0.52, 0.83), (0.30, 0.97), (0.0, 1.02)]
-    bulb = lathe("bulb", [(r, z) for r, z in shape], 96)
-    bulb.rotation_euler.x = math.pi / 2
-    subdivided = bulb.modifiers.new("round", "SUBSURF")
-    subdivided.levels = subdivided.render_levels = 2
-    dress(bulb, clear)
-    inner = pillow("light", smooth_line(star_line(5, 0.42, 0.22), 5), puff=0.8, depth=0.02, smooth=10)
-    inner.location = (0, 0, 0.34)
-    lit = gold(scratches=0.2)
-    lit.node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 0.75
-    dress(inner, lit)
-    metal = gold()
-    for i in range(4):
-        bpy.ops.mesh.primitive_torus_add(major_radius=0.27 - i * 0.012, minor_radius=0.062, major_segments=64, minor_segments=16, location=(0, 0, -0.44 - i * 0.105))
-        bpy.context.object.data.shade_smooth()
-        dress(bpy.context.object, metal)
-    ball(0.20, (0, 0, -0.84), metal)
-    halo = ball(0.98, (0, 0.8, 0.30))
-    material, n, node = skin("halo")
-    near = n.math("POWER", n.math("SUBTRACT", 1.0, n.add("ShaderNodeLayerWeight", 0.5).outputs["Facing"]), 3.0)
-    glow = n.add("ShaderNodeEmission", (1.0, 0.62, 0.18, 1), 1.0)
-    n.add("ShaderNodeOutputMaterial", n.add("ShaderNodeMixShader", n.math("MULTIPLY", near, 0.35), n.add("ShaderNodeBsdfTransparent"), glow), is_active_output=True)
-    dress(halo, material)
-    waves(scale=0.8, strength=0.6, rest=0.8)
-    view(size=2.1, height=0.08)
-
-
-FLIPPER = [(-.15, .98), (.15, .98), (.22, .78), (.20, .46), (.30, .05), (.44, -.42), (.52, -.86), (.36, -.97), (.17, -.90), (0, -.99), (-.17, -.90), (-.36, -.97), (-.52, -.86), (-.44, -.42), (-.30, .05), (-.20, .46), (-.22, .78)]
+    """A fish that was led into a rock, and the stars that it sees now."""
+    stone = skin("stone", Base_Color=(0.10, 0.13, 0.24), Roughness=0.45, Coat_Weight=0.6, Coat_Roughness=0.2)[0]
+    for size, place in (((0.50, 0.42, 0.95), (0.62, 0.15, -0.10)), ((0.62, 0.40, 0.40), (0.42, 0.0, -0.72))):
+        dress(rock(size, place), stone)
+    small_fish((-0.36, -0.30, -0.12), 0.62, -0.16, (0.10, 0.36, 0.95), (0.86, 0.95, 1.0))
+    metal = gold(scratches=0.3)
+    metal.node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 0.5
+    for x, z, size, turn in ((-0.62, 0.66, 0.24, 0.2), (-0.10, 0.84, 0.29, -0.15), (-0.98, 0.36, 0.16, 0.5)):
+        one = pillow("star", smooth_line(star_line(5, size, size * 0.54, turn), 4), puff=0.8, depth=0.02, smooth=8)
+        one.location = (x, -0.45, z)
+        dress(one, metal)
+    waves(scale=0.8, strength=1.0, rest=0.9)
+    view(size=2.5, aim=(-0.02, 0, 0.0))
 
 
 def flippers(level):

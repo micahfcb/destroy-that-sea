@@ -1,7 +1,8 @@
 # How to add a city look
 
 1. Copy `beach.ts` to a file of your own and fill in a `CityLook` (all fields are explained in `look.ts`).
-2. Add one import and one line in `index.ts`. Until then the city borrows the beach.
+2. Add one line in `index.ts`: `ice: () => import("./ice.ts").then((m) => m.ice)`. The file loads when the city is wanted.
+   Do not import it anywhere else, or every player pays for it at the start. Until then the city borrows the beach.
 3. Look at it: `npx vite --port <yours>`, then `/dev/scene.html?city=ice&real=1&at=0.2&t=1&info=1`.
    One hazard: `&find=crack&gap=24&near=30`. Arrival: `&phase=arrival&phaseT=0&t=7&still=1`. Map: `&show=map`.
    Mixed seas: `&next=beach&mix=0.5`. All parameters are listed at the top of `dev/scene.ts`.

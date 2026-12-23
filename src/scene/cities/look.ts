@@ -44,6 +44,8 @@ export type Ground = {
   ripples: number;
   /** A painted ground of this city instead of the sand: a picture in public/models, 4.8 m wide, with its height in alpha. */
   map?: string;
+  /** Only for a `map` that is no kind of sand: it is never softened, no sea shells lie on it, and this color dusts the rock instead of sand. */
+  crumbs?: number;
 };
 
 /** Where a chunk of scenery lies. */
@@ -73,7 +75,8 @@ export type Placing = {
   /** 0 always there, 1 from `mid` on, 2 only on `high`. */
   rank?: 0 | 1 | 2;
 };
-export type Put = (prop: string, x: number, z: number, how?: Placing) => void;
+/** False when it was left out: its model is not there, or the place belongs to the other sea of a mix. */
+export type Put = (prop: string, x: number, z: number, how?: Placing) => boolean;
 
 /** One kind of scenery: one sculpted model, at most two draw calls, many copies. */
 export type Prop = {
@@ -102,6 +105,19 @@ export type Skyline = {
   update(frame: Frame, distance: number, night: number): void;
 };
 
+/** How the two seas of a designed mix become one. Only the look of the mix itself has this. */
+export type Mix = {
+  /** Share of the water that each sea takes from the other, everywhere. */
+  keep: number;
+  /** How strong the lava still runs under the ground of the other sea, 0 to 1. */
+  lava?: number;
+  /**
+   * What each sea has of the other, and what stands where they meet. `put` has the props of both by city. `side` is 0 in the
+   * middle of a stretch. Where they meet each sea fills one side by itself, and `side` is the one of `other`.
+   */
+  guests(spot: Spot, r: Rand, put: (city: PlainCity) => Put, here: PlainCity, side: -1 | 0 | 1): void;
+};
+
 export type CityLook = {
   id: PlainCity;
   /** Three moments of one slow change: gloom 0, 0.5 and 1. */
@@ -123,6 +139,7 @@ export type CityLook = {
    */
   ridge?(half: { x: number; y: number; z: number }, r: Rand, put: Put, has: (prop: string) => boolean): void;
   skyline(): Skyline;
+  mix?: Mix;
   /** Something that moves by itself all over this sea, for example lava light or falling snow. */
   extra?(): ScenePart;
 };

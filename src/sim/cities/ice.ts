@@ -210,7 +210,7 @@ export const ice: CityRules = {
   id: "ice",
   length: 1150,
   boss: "walrus",
-  hard: 0.04,
+  hard: 0.07,
   skins: { fish: ["clown"], shark: ["hammer", "blue"], whale: ["hump"], boat: ["fisher", "sail"] },
   hazards: { iceberg, current, crack, split, icicle },
   patterns: [...hazards, ...thinking],

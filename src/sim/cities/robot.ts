@@ -184,7 +184,7 @@ export const robot: CityRules = {
   id: "robot",
   length: 1430,
   boss: "roboshark",
-  hard: -0.12,
+  hard: -0.05,
   skins: { fish: ["clown"], shark: ["tiger", "hammer", "blue"], whale: ["hump"], boat: ["speed"] },
   hazards: { laser, rotor, slider },
   patterns: [...hazards, ...thinking],

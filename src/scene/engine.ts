@@ -1,5 +1,5 @@
 /** Owns the renderer, the order of work in one frame, and the warm-up. The parts own everything that is drawn. */
-import { LinearSRGBColorSpace, Scene, Vector2, Vector3, WebGLRenderer, type Material, type Mesh, type Object3D } from "three";
+import { LinearSRGBColorSpace, Scene, Vector2, Vector3, WebGLRenderer, type Material, type Mesh, type Object3D, type ShaderMaterial, type Texture } from "three";
 import type { GameScene, LookId, Show, Swim, SwimEvent, SwimSetup, Tier } from "../contract.ts";
 import { STEP } from "../contract.ts";
 import { createCamera } from "./camera.ts";
@@ -39,9 +39,17 @@ export function createEngine(canvas: HTMLCanvasElement, parts: ScenePart[]): Gam
   renderer.outputColorSpace = LinearSRGBColorSpace;
   renderer.info.autoReset = false;
   const finish = createFinish(renderer);
-  const scene = new Scene(), rig = createCamera(), world = createWorld(), stage = createStage();
+  const scene = new Scene(), rig = createCamera(), world = createWorld(warm), stage = createStage();
   scene.matrixWorldAutoUpdate = true;
   scene.add(world.group, glows.mesh, ...parts.map((p) => p.group));
+
+  /** Programs and pictures of something new, while the picture goes on. */
+  async function warm(what: Object3D) {
+    const maps = new Set<Texture>();
+    what.traverse((o) => { for (const m of [(o as Mesh).material].flat() as (ShaderMaterial | undefined)[]) for (const u of Object.values(m?.uniforms ?? {})) if ((u.value as Texture | null)?.isTexture) maps.add(u.value as Texture); });
+    for (const map of maps) { if (lost || disposed) return; renderer.initTexture(map); await nextFrame(); }
+    if (!lost && !disposed) await renderer.compileAsync(what, rig.camera, scene);
+  }
 
   const real = new Vector2();
   const frame: Frame = { swim: stage.swim, x: 0, y: 0, z: 0, lead: 0, dt: 0, time: 0, camera: rig.camera, reduced: false, show: null };
@@ -189,23 +197,35 @@ export function createEngine(canvas: HTMLCanvasElement, parts: ScenePart[]): Gam
     paint();
   }
 
-  async function prepare(setup: SwimSetup, look: LookId, bubbleLook: LookId, onProgress: (part: number) => void = () => {}) {
+  /** One after the other: the next one throws away materials that this one may still wait for. */
+  let line: Promise<unknown> = Promise.resolve(), asked = 0;
+  function prepare(setup: SwimSetup, look: LookId, bubbleLook: LookId, onProgress: (part: number) => void = () => {}): Promise<void> {
+    const mine = ++asked;
     preparing++;
     setSwimming(false);
+    const work = line.then(() => getReady(setup, look, bubbleLook, onProgress, () => lost || disposed || (setup === stage.setup && mine !== asked)));
+    line = work.catch(() => {});
+    return work;
+  }
+
+  /** `over` says that nobody waits for it any more: the title gives way to a swim. */
+  async function getReady(setup: SwimSetup, look: LookId, bubbleLook: LookId, onProgress: (part: number) => void, over: () => boolean) {
     try {
+      if (over()) return;
       onProgress(0.05);
       resize();
       let done = 0.05;
       const pause = () => { onProgress((done = Math.min(0.5, done + 0.08))); return nextFrame(); };
       await world.prepare(setup, look, bubbleLook, pause);
       for (const [i, part] of parts.entries()) {
+        if (over()) return;
         try { await part.prepare(setup, look, bubbleLook); } catch (error) { console.error("scene: a part could not prepare", error); }
         onProgress(0.5 + (0.25 * (i + 1)) / parts.length);
         await nextFrame();
       }
-      if (lost || disposed) return;
+      if (over()) return;
       await uploadMaps(renderer, () => { onProgress(0.76); return nextFrame(); });
-      if (lost || disposed) return;
+      if (over()) return;
       onProgress(0.78);
       await renderer.compileAsync(scene, rig.camera);
       onProgress(0.9);

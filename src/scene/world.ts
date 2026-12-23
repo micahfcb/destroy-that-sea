@@ -1,7 +1,7 @@
 /** Everything of the sea itself, in the order it is updated. The engine sees it as one part. */
-import { Group } from "three";
+import { Group, type Object3D } from "three";
 import type { SwimSetup, Tier } from "../contract.ts";
-import { lookOf } from "./cities/index.ts";
+import { loadLook, lookOf } from "./cities/index.ts";
 import type { CityLook } from "./cities/look.ts";
 import { mix, smooth } from "./ease.ts";
 import { createHorizon } from "./horizon.ts";
@@ -9,6 +9,7 @@ import { cover, glows, lamps, sea } from "./kit.ts";
 import { createMarks } from "./marks.ts";
 import type { Frame, ScenePart } from "./parts.ts";
 import { createScenery } from "./scenery.ts";
+import { findSeas, seas } from "./seas.ts";
 import { setAtmosphere } from "./water/atmosphere.ts";
 import { createBackdrop } from "./water/backdrop.ts";
 import { createDrifters } from "./water/drifters.ts";
@@ -23,11 +24,11 @@ import { createWaterline } from "./water/waterline.ts";
 
 const SHARP: Record<Tier, number> = { low: 2, mid: 4, high: 8 };
 
-export function createWorld() {
+export function createWorld(warm: (what: Object3D) => Promise<void>) {
   const group = new Group(), open = new Group();
   group.name = "sea";
   const backdrop = createBackdrop(), floor = createFloor(), surface = createSurface(), shafts = createShafts(), specks = createSpecks();
-  const drifters = createDrifters(), scenery = createScenery(), horizon = createHorizon(), waterline = createWaterline(), marks = createMarks();
+  const drifters = createDrifters(), scenery = createScenery(), horizon = createHorizon(warm), waterline = createWaterline(), marks = createMarks();
   open.add(backdrop.mesh, floor.mesh, surface.group, shafts.mesh, specks.mesh, drifters.group, scenery.group, scenery.shade, horizon.group, waterline.mesh);
   group.add(open, marks.group);
   const moving = [surface, shafts, specks, drifters, scenery, horizon, waterline], tiered = [floor, surface, shafts, specks, drifters, scenery];
@@ -38,7 +39,9 @@ export function createWorld() {
     group,
     /** The slow work before a swim, one piece per call of `pause`, so the loading picture keeps moving. */
     async prepare(setup: SwimSetup, look: string, bubbleLook: string, pause: () => Promise<void>) {
+      const code = Promise.all([...setup.themes, setup.city].map(loadLook));
       if (!sea.tile.value) { sea.tile.value = paintTile(SHARP[tier]); await pause(); }
+      await code;
       if (!ripples) { surface.setRipples((ripples = paintRipples(SHARP[tier]))); await pause(); }
       if (!sea.iceMap.value && setup.themes.some((t) => lookOf(t).ceiling)) { sea.iceMap.value = paintIce(SHARP[tier]); await pause(); }
       // The title always shows the beach, so its scenery stays ready.
@@ -64,19 +67,22 @@ export function createWorld() {
       // The city waits in the evening light, whatever the sea was like before.
       dusk = swim.phase === "arrival" ? smooth(0, 3, swim.phaseT) : 0;
       // On the map each city lies under its own sky.
-      const own = show?.type === "map" ? lookOf(show.city) : null;
-      setAtmosphere(frame, own ?? lookOf(swim.theme), own ?? lookOf(swim.nextTheme), swim.themeMix, swim.gloom + (0.46 - swim.gloom) * dusk, veil);
+      const map = show?.type === "map" ? show : null, { mist, sky } = horizon.aim(frame);
+      findSeas(swim, frame.dt, dusk);
+      setAtmosphere(frame, map ? lookOf("beach") : seas.here, map ? lookOf(map.city) : seas.ahead, map ? sky : seas.share, swim.gloom + (0.46 - swim.gloom) * dusk, veil);
       // Without spilling light the deep would look darker on the lowest tier, so it gets that much more of its own.
       sea.curve.value.x *= 1 + 0.07 * low * swim.gloom;
-      // A city that is still a secret lies in mist: far things lose themselves in the color of the sky.
-      if (show?.type === "map" && show.locked) { sea.fog.value.y = 0.075; sea.curve.value.x *= 0.8; sea.curve.value.z *= 0.72; } else sea.fog.value.y = show?.type === "map" ? 0.02 : mix(0.003, 0.02, dusk);
+      // A city that is still a secret, or on its way, lies in mist: far things lose themselves in the color of the sky.
+      sea.fog.value.y = map ? mix(0.02, 0.075, mist) : mix(0.003, 0.02, dusk);
+      sea.curve.value.x *= mix(1, 0.8, mist);
+      sea.curve.value.z *= mix(1, 0.72, mist);
     },
     update(frame: Frame) {
       // Before a city the picture belongs to the town: what lives under water leaves it when the camera has come up.
       const { show, swim } = frame, above = (show?.type === "map" || swim.phase === "arrival") && frame.camera.position.y > -0.1;
       scenery.group.visible = scenery.shade.visible = drifters.group.visible = specks.mesh.visible = !above;
       sea.calm.value = above ? 0.94 : 0;
-      floor.update(frame, lookOf(swim.theme), lookOf(swim.nextTheme));
+      floor.update(frame, seas.here, seas.ahead, seas.share);
       for (const part of moving) part.update(frame);
       shineBeam();
       for (const part of extras.values()) if (part.group.visible) part.update(frame);

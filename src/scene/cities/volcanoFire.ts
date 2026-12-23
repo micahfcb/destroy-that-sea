@@ -1,15 +1,17 @@
 /**
  * What moves by itself in the volcano sea, three draw calls: fire in the cracks of the ground, pale ash that sinks, and
- * smoke over the chimneys. All of it moves on the graphics chip. In a mixed sea it is as strong as the share of this city.
+ * smoke over the chimneys. All of it moves on the graphics chip. In a mixed sea it is as strong as the share of this city,
+ * but a designed mix may let some lava run on under the ground of the other sea.
  */
 import { AdditiveBlending, BufferGeometry, DataTexture, Float32BufferAttribute, Group, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, LinearMipmapLinearFilter, Mesh, RepeatWrapping, RGBAFormat, ShaderMaterial } from "three";
 import type { Tier } from "../../contract.ts";
 import { clamp } from "../ease.ts";
-import { hazeGlsl, lamps, sea, seaUniforms } from "../kit.ts";
+import { glows, hazeGlsl, lamps, sea, seaUniforms } from "../kit.ts";
 import type { ScenePart } from "../parts.ts";
 import { random } from "../random.ts";
+import { mixOf, seas } from "../seas.ts";
 import { land, landGlsl } from "../water/land.ts";
-import { mouths, PULSE } from "./volcanoBasalt.ts";
+import { embers, mouths, PULSE } from "./volcanoBasalt.ts";
 
 /** One picture of cracks covers this many metres. It fits into the wrapped travel of 240 m. */
 const TILE = 24;
@@ -70,12 +72,12 @@ const quad = (g: InstancedBufferGeometry) => {
 };
 
 export function volcanoFire(): ScenePart {
-  const group = new Group(), share = { value: 1 }, slide = { value: 0 }, cracks = crackMap();
+  const group = new Group(), share = { value: 1 }, lava = { value: 1 }, slide = { value: 0 }, cracks = crackMap();
   group.name = "volcano fire";
   const shared = { ...seaUniforms, uShare: share };
 
   const fire = new ShaderMaterial({
-    uniforms: { ...shared, uLand: land.shape, uSlide: slide, uCracks: { value: cracks } },
+    uniforms: { ...seaUniforms, uShare: lava, uLand: land.shape, uSlide: slide, uCracks: { value: cracks } },
     transparent: true, depthWrite: false, blending: AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -12,
     vertexShader: /* glsl */ `${hazeGlsl}${landGlsl}${PULSE}
       uniform float uSlide;
@@ -156,19 +158,19 @@ export function volcanoFire(): ScenePart {
   clouds.setAttribute("aPlace", place);
   clouds.setAttribute("aWhich", which);
   const smoke = new ShaderMaterial({
-    uniforms: shared, transparent: true, depthWrite: false,
+    uniforms: seaUniforms, transparent: true, depthWrite: false,
     vertexShader: /* glsl */ `${hazeGlsl}
-      attribute vec4 aPlace; // mouth and size
+      attribute vec4 aPlace; // mouth and size, below 0 for steam
       attribute float aWhich;
       varying vec2 vAt;
       varying vec4 vTint;
       varying float vAge, vSeed, vBelow;
       varying vec3 vFire;
       void main() {
-        float age = fract(aWhich / ${PUFFS.toFixed(1)} + uTime * 0.11 + aPlace.z * 0.137), own = aPlace.x * 3.1 + aWhich * 1.7;
+        float age = fract(aWhich / ${PUFFS.toFixed(1)} + uTime * 0.11 + aPlace.z * 0.137), own = aPlace.x * 3.1 + aWhich * 1.7, steam = step(aPlace.w, 0.0);
         vec3 p = aPlace.xyz + vec3(0.5 * sin(own + age * 3.0) * age + 1.5 * age * age, 4.6 * age, 0.0);
         // It spreads out flat under the surface.
-        float over = max(p.y + 0.7, 0.0), size = aPlace.w * (0.45 + 1.7 * age) + over * 0.5;
+        float over = max(p.y + 0.7, 0.0), size = abs(aPlace.w) * (0.45 + 1.7 * age) + over * 0.5;
         p.y = min(p.y, -0.7);
         vec4 v = viewMatrix * vec4(p, 1.0);
         v.xy += position.xy * size;
@@ -178,12 +180,13 @@ export function volcanoFire(): ScenePart {
         vSeed = own;
         vec4 h = seaHaze(p);
         vec3 c = mix(vec3(0.05, 0.035, 0.07), vec3(0.2, 0.15, 0.2), age) + uLightTop * 0.10 + uLightKey * 0.05;
+        c = mix(c, vec3(0.34, 0.40, 0.46) + uLightTop * 0.35, steam);
         vTint = vec4(finish(mix(h.rgb, c, h.a)), sqrt(h.a) * smoothstep(0.0, 0.1, age) * (1.0 - age) * 0.85 * smoothstep(3.0, 8.0, -v.z));
         vFire = vec3(0.8, 0.13, 0.03) * exp(-age * 9.0) * h.a;
         gl_Position = projectionMatrix * v;
       }`,
     fragmentShader: /* glsl */ `
-      uniform float uShare, uTime;
+      uniform float uTime;
       uniform sampler2D uTile;
       varying vec2 vAt;
       varying vec4 vTint;
@@ -192,7 +195,7 @@ export function volcanoFire(): ScenePart {
       void main() {
         float r = length(vAt), puff = texture2D(uTile, vAt * 0.16 + vSeed * 0.37 + vec2(0.0, -uTime * 0.012)).g;
         float cover = smoothstep(1.0, 0.25, r + (puff - 0.5) * 1.1) * smoothstep(0.1, 1.8, vBelow);
-        gl_FragColor = vec4(vTint.rgb * (0.82 + 0.5 * puff) + vFire * max(1.0 - r, 0.0), vTint.a * cover * uShare);
+        gl_FragColor = vec4(vTint.rgb * (0.82 + 0.5 * puff) + vFire * max(1.0 - r, 0.0), vTint.a * cover);
       }`,
   });
   const plumes = new Mesh(clouds, smoke);
@@ -204,26 +207,33 @@ export function volcanoFire(): ScenePart {
 
   return {
     group,
-    prepare() { for (const m of mouths) m.z = -1e6; },
+    prepare() { for (const m of [...mouths, ...embers]) m.z = -1e6; },
     update(frame) {
-      const { swim } = frame, mine = (swim.theme === "volcano" ? 1 - swim.themeMix : 0) + (swim.nextTheme === "volcano" ? swim.themeMix : 0);
-      share.value = clamp(mine);
-      const under = frame.camera.position.y < 0.3 && share.value > 0.01;
-      for (const mesh of [ground, falling, plumes]) mesh.visible = under;
+      share.value = clamp(seas.of("volcano"));
+      lava.value = Math.max(share.value, mixOf(frame.swim)?.lava ?? 0);
+      const under = frame.camera.position.y < 0.3;
+      ground.visible = under && lava.value > 0.01;
+      falling.visible = under && share.value > 0.01;
+      plumes.visible = false;
       if (!under) return;
       slide.value = ((frame.z % STEP) + STEP) % STEP;
       let n = 0;
-      // A chimney of a mixed sea may be missing, so there is smoke only where this city stands alone.
-      if (share.value > 0.99) for (const m of mouths) {
+      for (const m of mouths) {
         const z = frame.z - m.z;
         if (z > 3 || z < -70 || n + PUFFS > most) continue;
-        for (let i = 0; i < PUFFS; i++) { place.setXYZW(n, m.x, m.y, z, m.size * 1.2); which.setX(n++, i); }
+        for (let i = 0; i < PUFFS; i++) { place.setXYZW(n, m.x, m.y, z, m.size * (m.steam ? -1.2 : 1.2)); which.setX(n++, i); }
       }
       clouds.instanceCount = n;
       plumes.visible = n > 0;
       place.needsUpdate = which.needsUpdate = true;
+      for (const e of embers) {
+        const z = frame.z - e.z, beat = 0.8 + 0.2 * Math.sin(frame.time * 1.05 + e.z);
+        if (z > 4 || z < -70) continue;
+        glows.add(e.x, e.y, z, 2.6 * e.size, 0xff5a1c, 0.8 * beat * (0.35 + 0.65 * sea.gloom.value));
+        lamps.add(e.x, e.y + 0.6, z, 13 * e.size, 0xff6a24, 6 * beat * (0.25 + 0.75 * sea.gloom.value));
+      }
       // The lava on both sides lights the bellies of what swims above it.
-      const glow = sea.gloom.value * share.value * (0.75 + 0.25 * Math.sin(frame.time * 1.05));
+      const glow = sea.gloom.value * lava.value * (0.75 + 0.25 * Math.sin(frame.time * 1.05));
       for (const side of [-1, 1]) lamps.add(side * 11, -13.5, -12, 17, 0xff4a1c, 1.1 * glow);
     },
     setTier(tier) { flakes.instanceCount = ASH[tier]; most = SMOKE[tier]; },

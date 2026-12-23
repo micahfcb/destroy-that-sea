@@ -18,3 +18,11 @@ export async function keepAwake(on: boolean): Promise<void> {
     else void next.release();
   } catch { /* battery saver, or not supported */ }
 }
+
+/**
+ * Runs at every touch, click and key, wherever it lands. Some browsers allow sound only at the end of a touch,
+ * others only in the click, so one kind of event alone can leave the game silent.
+ */
+export function onEveryTouch(target: EventTarget, run: () => void): void {
+  for (const type of ["pointerdown", "pointerup", "click", "keydown"]) target.addEventListener(type, () => run(), { capture: true, passive: true });
+}

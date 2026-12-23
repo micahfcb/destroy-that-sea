@@ -4,8 +4,10 @@ import { SIGHT, type Kind, type PlainCity, type SwimEvent, type SwimSetup, type 
 import { smooth } from "../../ease.ts";
 import { glows, sea } from "../../kit.ts";
 import type { Frame, ScenePart } from "../../parts.ts";
+import { isLoaded, mapsReady } from "../../models.ts";
+import { loadAnimal, type Sculpted } from "../build/sculpted.ts";
 import { CAST, lives } from "../cast/index.ts";
-import type { Species } from "../cast/species.ts";
+import type { Species, Spot } from "../cast/species.ts";
 import { act, extra } from "./animals.ts";
 import { Herd } from "./herd.ts";
 import { Memories, type Memory } from "./memory.ts";
@@ -15,6 +17,7 @@ const place = new Matrix4(), at = new Vector3(), size = new Vector3(), q = new Q
 const flip = new Matrix4().makeRotationY(Math.PI), half = new Matrix4();
 
 const GOLD = 0xffb52e, YELLOW = 0xffd21a, CYAN = 0x5fe8ff, RED = 0xff5a4a;
+/** Half length in metres below which a ridge has no sign. */
 const LOW_ROCK = 4;
 const SIDES = [1, -1] as const;
 
@@ -23,10 +26,10 @@ const leaves = (z: number, kind: Kind): number => {
   if (kind === "whale" || kind === "boat" || kind === "hazard") return 1;
   return kind === "coin" ? 1 - smooth(0.4, 3, z) : 1 - smooth(2.2, 6, z);
 };
-/** The picture of a thing. Shells differ by tone, and a short ridge is a lone rock. */
+/** The picture of a thing. Shells differ by tone. A short ridge is a lone rock, which the scenery draws. */
 function looksLike(t: Thing): string {
   if (t.kind === "shell") return `tone${t.a & 3}`;
-  if (t.kind === "hazard" && t.skin === "ridge" && t.hz < LOW_ROCK) return "rock";
+  if (t.kind === "hazard" && t.skin === "ridge" && t.hz < LOW_ROCK) return "";
   return t.skin;
 }
 
@@ -36,6 +39,8 @@ export function createLife(): Life {
   const group = new Group();
   group.name = "life";
   const herds = new Map<string, Herd>(), memories = new Memories();
+  /** Files that wait for a swim, and those that are here and wait for a moment in which nobody sees the change. */
+  const later = new Map<string, Species>(), here = new Map<string, Sculpted>();
   let tier: Parameters<ScenePart["setTier"]>[0] = "mid";
   let last: Frame["swim"] | null = null;
 
@@ -47,14 +52,35 @@ export function createLife(): Life {
       for (const [skin, species] of Object.entries(skins)) {
         const key = `${kind}:${skin}`;
         if (herds.has(key) || !lives(species, themes)) continue;
-        const herd = new Herd(species);
-        herd.setTier(tier);
-        herds.set(key, herd);
-        group.add(herd.group);
+        const late = species.late && !isLoaded(species.file![0]);
+        if (late) later.set(key, species);
+        if (!late || species.model) join(key, species, late || !species.file ? undefined : await loadAnimal(species.file, species.light));
         if (performance.now() - since < 40) continue;
         await new Promise((done) => setTimeout(done));
         since = performance.now();
       }
+    }
+  }
+  function join(key: string, species: Species, shape?: Sculpted) {
+    const old = herds.get(key), herd = new Herd(species, shape);
+    if (old) { group.remove(old.group); old.dispose(); }
+    herd.setTier(tier);
+    herds.set(key, herd);
+    group.add(herd.group);
+  }
+  /** During a swim: fetches the late files, and changes each stand-in while it is out of the picture. */
+  function change() {
+    for (const [key, species] of later) {
+      later.delete(key);
+      loadAnimal(species.file!, species.light).then((shape) => here.set(key, shape), () => {}); // without the file the stand-in stays
+    }
+    if (!here.size || !mapsReady()) return;
+    for (const [key, shape] of here) {
+      const old = herds.get(key), [kind, skin] = key.split(":");
+      if (old && !old.idle) continue;
+      here.delete(key);
+      join(key, CAST[kind][skin], shape);
+      return; // one for each frame
     }
   }
   /** Unknown animals borrow the first look of their kind. An unknown hazard stays away, because its size says nothing. */
@@ -72,7 +98,7 @@ export function createLife(): Life {
     turn.set(t.pitch + extra.pitch, t.yaw + extra.yaw, m.roll);
     place.compose(at, q.setFromEuler(turn), size.setScalar(k));
     herd.put(place, m.pose, ahead - t.hz);
-    lights(t, m, herd.species, frame, k);
+    lights(t, m, CAST[t.kind][t.skin] ?? herd.species, frame, k);
   }
 
   /** Yellow eyes and the lamps of the deep. They reach farther through the dark than the bodies. */
@@ -87,6 +113,7 @@ export function createLife(): Life {
     }
     // Anger is a red light that beats, so it shows on red animals and for small pictures too.
     if (t.mood === "angry") glows.add(at.x, at.y, at.z, 1.5 * t.hz, 0xff3418, 0.5 + 0.2 * Math.sin(frame.time * 14));
+    if (species.halo) glows.add(at.x, at.y, at.z, species.halo.size * k, species.halo.color, 0.42 + 0.12 * Math.sin(frame.time * 5 + t.id));
     if (t.kind === "fish" && species.lamp) {
       spot.set(...species.lamp).applyMatrix4(place);
       const hidden = t.a > 0.5 && t.mood !== "trapped";
@@ -97,8 +124,17 @@ export function createLife(): Life {
     }
   }
 
+  /** For the things that place their parts themselves. */
+  const own: { herd?: Herd; ahead: number } = { ahead: 0 };
+  const ownSpot = { x: 0, y: 0, z: 0, put: (matrix, name, ahead = own.ahead) => (name ? herds.get(name) : own.herd)?.put(matrix, ownSpot.pose, ahead) } as Spot;
+
   function thing(t: Thing, m: Memory, herd: Herd, frame: Frame, z: number, ahead: number): void {
     pose(t, m, frame, ahead);
+    if (herd.species.draw) {
+      own.herd = herd; own.ahead = ahead - t.hz;
+      ownSpot.x = t.x + t.vx * frame.lead; ownSpot.y = t.y + t.vy * frame.lead; ownSpot.z = z; ownSpot.frame = frame; ownSpot.pose = m.pose;
+      return herd.species.draw(t, ownSpot);
+    }
     const { half: h } = herd.species, k = stand.size * leaves(z, t.kind);
     const x = t.x + t.vx * frame.lead + stand.x, y = t.y + t.vy * frame.lead + stand.y;
     if (t.skin === "sandbank") return bank(t, m, herd, z, ahead);
@@ -112,7 +148,8 @@ export function createLife(): Life {
     const dark = sea.gloom.value, calm = 0.8 + 0.2 * Math.sin(frame.time * 2 + t.id);
     if (t.kind === "coin") { if (dark > 0.2) glows.add(x, y, z, 0.62, GOLD, 0.3 * dark); }
     // A steady warm light: this one does not pulse, and the light of an angler does.
-    else if (t.kind === "chest") glows.add(x, y + 0.35, z + 0.2, 1.5 + Math.max(0, -m.pose.jaw) * 0.7, GOLD, 0.24 + 0.42 * dark - 0.2 * (m.pose.jaw + 0.2));
+    // It shines out of the open chest from behind, so that wood and iron keep their colors.
+    else if (t.kind === "chest") glows.add(x, y + 0.45, z - 0.7, 1.3 + Math.max(0, -m.pose.jaw) * 0.6, GOLD, 0.1 + 0.3 * dark - 0.12 * (m.pose.jaw + 0.2));
     else if (t.kind === "heart") glows.add(x, y, z, 1.3, 0xff5a80, (0.25 + 0.35 * dark) * calm);
     else if (t.kind === "shell") glows.add(x, y, z + 0.3, 1 + m.pose.glow * 0.9, TONES[t.a & 3], 0.06 + 0.24 * m.pose.glow);
     else if (t.kind === "clam") glows.add(x, y + 0.5, z + 0.6, 2 + 1.4 * m.pose.glow, t.a >= t.b ? GOLD : 0x8a7aff, t.a < 0 ? 0 : 0.1 + 0.1 * m.pose.glow);
@@ -137,10 +174,11 @@ export function createLife(): Life {
     for (const side of SIDES) {
       place.makeScale(1, t.hy / h[1], t.hz / h[2]);
       if (side < 0) place.premultiply(flip);
-      half.makeTranslation(t.a + side * t.b, t.y, z);
-      herd.put(place.premultiply(half), m.pose, ahead - t.hz);
+      // The sculpted half stands on its foot, the stand-in hangs around its middle.
+      place.premultiply(half.makeTranslation(t.a + side * t.b, t.y - (herd.sculpted ? t.hy : 0), z));
+      herd.put(place, m.pose, ahead - t.hz);
       // A lamp on each side of the gap shows the way in the dark.
-      glows.add(t.a + side * (t.b + 0.4), t.y + 3.2, z + t.hz, 1.1, GOLD, 0.25 + 0.45 * sea.gloom.value);
+      glows.add(t.a + side * (t.b + 0.95), t.y + 1.9, z + t.hz + 0.15, 1.1, GOLD, 0.35 + 0.4 * sea.gloom.value);
     }
   }
 
@@ -164,6 +202,7 @@ export function createLife(): Life {
     update(frame) {
       if (last !== frame.swim) { memories.clear(); last = frame.swim; }
       memories.nextFrame();
+      if (!frame.show) change();
       for (const herd of herds.values()) herd.begin();
       for (const t of frame.swim.things) {
         const herd = herdOf(t);

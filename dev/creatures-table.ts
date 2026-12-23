@@ -1,8 +1,9 @@
 /** First half of the test page: single models on a turntable, side by side. The parameters are in creatures.ts. */
 import { Matrix4, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from "three";
 import { Shoal, newPose, swimming } from "../src/scene/creatures/build/bend.ts";
+import { loadAnimal } from "../src/scene/creatures/build/sculpted.ts";
 import { CAST } from "../src/scene/creatures/cast/index.ts";
-import { createFigure } from "../src/scene/creatures/swimmer/figure.ts";
+import { createFigure, loadFigure } from "../src/scene/creatures/swimmer/figure.ts";
 import type { Drive } from "../src/scene/creatures/swimmer/poses.ts";
 import { sea } from "../src/scene/kit.ts";
 import { addBackdrop, setSea } from "./creatures-sea.ts";
@@ -23,14 +24,16 @@ const built = new Map<string, Shoal>();
 const place = new Matrix4();
 const pairs = (text: string) => Object.fromEntries(text.split(",").filter(Boolean).map((x) => { const [k, v] = x.split("="); return [k, Number(v)]; }));
 
-function animal(kind: string, skin: string, pose: string, scene: Scene): Pick<Cell, "size" | "draw"> {
+async function animal(kind: string, skin: string, pose: string, scene: Scene): Promise<Pick<Cell, "size" | "draw">> {
   const s = CAST[kind][skin];
   const key = `${kind}:${skin}`;
   let shoal = built.get(key);
   if (!shoal) {
     const t = performance.now();
-    const model = s.model(num("fine", 1));
-    shoal = new Shoal(model.geometry(), swimming(s.build, s.look), 1);
+    const model = s.file ? await loadAnimal(s.file, s.light) : s.model!(num("fine", 1));
+    shoal = "maps" in model
+      ? new Shoal(q.has("far2") && model.far ? model.far : model.near, swimming(s.build, { vertexColors: false, gloss: 1, ...s.look, ...model.maps }), 1)
+      : new Shoal(model.geometry(), swimming(s.build, s.look), 1);
     console.log(key, model.triangles, "triangles", Math.round(performance.now() - t), "ms");
     built.set(key, shoal);
   }
@@ -48,9 +51,10 @@ function animal(kind: string, skin: string, pose: string, scene: Scene): Pick<Ce
   };
 }
 
-function swimmer(look: string, pose: string, scene: Scene): Pick<Cell, "size" | "draw"> {
+async function swimmer(look: string, pose: string, scene: Scene): Promise<Pick<Cell, "size" | "draw">> {
   const o = { flip: 0, bub: 0, ...pairs(pose) } as Record<string, number>;
   const t = performance.now();
+  await loadFigure(look, o.flip, o.bub);
   const figure = createFigure(look, o.flip, o.bub, num("fine", 1));
   console.log(look, figure.triangles, "triangles", Math.round(performance.now() - t), "ms");
   figure.mesh.position.y = -3 + (o.up ?? 0);
@@ -67,12 +71,12 @@ function swimmer(look: string, pose: string, scene: Scene): Pick<Cell, "size" | 
   };
 }
 
-const cells: Cell[] = (q.get("cells") ?? "shark:blue:front;shark:blue:side;shark:blue:back;shark:blue:q").split(";").map((text) => {
+const cells: Cell[] = await Promise.all((q.get("cells") ?? "shark:blue:front;shark:blue:side;shark:blue:back;shark:blue:q").split(";").map(async (text): Promise<Cell> => {
   const [kind, skin, view = "q", pose = ""] = text.split(":");
   const scene = new Scene();
   addBackdrop(scene);
-  return { scene, view, name: text, ...(kind === "swimmer" ? swimmer(skin, pose, scene) : animal(kind, skin, pose, scene)) };
-});
+  return { scene, view, name: text, ...(await (kind === "swimmer" ? swimmer(skin, pose, scene) : animal(kind, skin, pose, scene))) };
+}));
 
 const cols = num("cols", Math.ceil(Math.sqrt(cells.length)));
 const rows = Math.ceil(cells.length / cols);

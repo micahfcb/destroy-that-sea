@@ -11,8 +11,10 @@ export const SAFE = 1.5;
 export const BODY = { x: 0.45, y: 0.32, z: 0.8 };
 /** How near treasure must be. Larger than the picture, so that it never slips past. */
 export const GRAB = { coin: 1.15, chest: 1.9, heart: 1.5, clam: 3.2 };
-/** Extra reach for popping a trapped animal with the body. */
-export const POP_REACH = 0.9;
+/** Extra reach for popping a trapped animal. Only the body pops, bubbles fly through. */
+export const POP_REACH = 1.1;
+/** A trapped animal floats no higher than this, in the sunny half and in the dark half. */
+export const FLOATS_TO = { sunny: -1.2, dark: -2.5 };
 
 export const TRAP_TIME = 5;
 /** The last part of the trapped time, in which the bubble shakes. */
@@ -25,25 +27,26 @@ export const ESCAPE_ROOM = 10;
 /** A pop sets off trapped animals this near, one after the other. */
 export const CHAIN_REACH = 4.6;
 /** How many times its pay each animal in a chain brings. The set-up is worth far more than single pops. */
-export const CHAIN_PAY = [1, 2, 8, 18, 32, 48, 64, 80];
+export const CHAIN_PAY = [1, 2, 5, 20, 36, 52, 68, 84];
 
 /**
  * empty: breath that is needed again after running out. wait: seconds after a bubble before breath comes back.
  * heldRefill: breath a second while the button stays down, almost nothing. Letting go is part of shooting well.
+ * armor: the same at a boss whose weak part is shut, so who always taps has no breath when it opens.
+ * back: breath that a trapped animal gives. miss: breath that a bubble costs on top when it hits nothing that counts.
  */
-export const BUBBLE = { speed: 34, life: 1.5, empty: 0.4, wait: 0.3, heldRefill: 0.03 };
+export const BUBBLE = { speed: 34, life: 1.5, empty: 0.4, wait: 0.3, heldRefill: 0.03, back: 0.09, miss: 0.05, armor: 0.12 };
 /**
- * Aim help: how far off the line an animal may be, in metres at the bubble and more for each metre ahead. Height is
+ * Aim help: how far off the line an animal may be, in metres at the swimmer and more for each metre ahead. Height is
  * hard to judge in the picture, so the help reaches `tall` times as far and bends as much stronger up and down.
- * boss: how far above or below an open part of a boss a bubble may be.
  */
-export const AIM = { near: 1.6, far: 0.06, shark: 1.2, tall: 2, boss: 3.4 };
+export const AIM = { near: 1.6, far: 0.06, shark: 1.2, tall: 2, boss: 1, ring: 20 };
 export const SHARK_NEED = 3;
 
 export const PAY = {
-  coin: 1, chest: 8, fish: 2, shark: 10,
+  coin: 1, chest: 20, bigChest: 30, fish: 2, shark: 10,
   /** The pearl of a song with two shells, and for each shell more. */
-  clam: 60, clamMore: 20,
+  clam: 75, clamMore: 20,
   /** A weakness that was used, on a small animal and on a shark. */
   trick: 8, sharkTrick: 30,
   /** A solved token and gate puzzle, for each level. */
@@ -52,10 +55,13 @@ export const PAY = {
 };
 
 /**
- * Quiet help after losses, at help = -1: calmer water and fewer boss hits. From `heartFrom` on also a heart back
- * after each stage of a boss, and hearts on the way at these shares of it.
+ * Quiet help after losses, at help = -1. It gives time and clear signs and never hearts, so it helps who watches and tries,
+ * and nobody wins by doing nothing. easier: calmer water and simpler patterns. slower: the swim itself.
+ * signs: longer warnings. opens: a boss stays open longer.
  */
-export const HELP = { easier: 0.3, harder: 0.15, bossHits: 0.3, heartFrom: -0.5, heartsAt: [0.4, 0.62, 0.82] };
+export const HELP = { easier: 0.5, harder: 0.15, slower: 0.1, signs: 0.4, opens: 0.2 };
+/** How much help there is, from 0 to 1. */
+export const gentle = (setup: SwimSetup): number => clamp(-setup.help, 0, 1);
 
 /** What the upgrades give one swimmer. */
 export type Kit = {
@@ -76,7 +82,7 @@ export function kitFor(setup: SwimSetup, citySpeed = SPEED): Kit {
   return {
     follow: 15 + f * 1.8,
     top: 16 + f * 2.5,
-    speed: citySpeed + f * 0.2,
+    speed: (citySpeed + f * 0.2) * (1 - HELP.slower * gentle(setup)),
     bubbleR: 0.45 + b * 0.1,
     every: 0.22 - b * 0.02,
     cost: 0.11 - b * 0.012,

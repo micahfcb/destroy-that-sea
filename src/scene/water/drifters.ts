@@ -5,7 +5,7 @@
 import { BufferGeometry, Color, Float32BufferAttribute, Group, InstancedBufferAttribute, InstancedMesh, LatheGeometry, Matrix4, Vector2 } from "three";
 import type { Tier } from "../../contract.ts";
 import { smooth } from "../ease.ts";
-import { glows, sea, toy } from "../kit.ts";
+import { glows, lamps, sea, toy } from "../kit.ts";
 import type { Frame } from "../parts.ts";
 import { between, pick, random } from "../random.ts";
 import { gray, join, paint } from "../shapes.ts";
@@ -16,7 +16,7 @@ const ROOM = 110;
 const COLORS = [0x38e8ff, 0xff62d8, 0x9a7bff, 0x4dffc3];
 
 function jelly() {
-  const bell = new LatheGeometry([[0, 1], [0.35, 0.96], [0.68, 0.78], [0.92, 0.42], [1, 0.05], [0.9, -0.1], [0.72, 0.02], [0.4, 0.3], [0, 0.42]].map(([x, y]) => new Vector2(x, y)), 14);
+  const bell = new LatheGeometry([[0, 1], [0.24, 0.98], [0.46, 0.91], [0.66, 0.79], [0.83, 0.6], [0.95, 0.34], [1, 0.06], [0.9, -0.1], [0.72, 0.04], [0.4, 0.3], [0, 0.42]].map(([x, y]) => new Vector2(x, y)), 20);
   paint(bell, (_x, y) => gray(0.55 + 0.45 * Math.max(0, 1 - Math.abs(y - 0.1) * 1.6)), (_x, y) => (y < 0.12 ? 1 : 0.42));
   const arms: BufferGeometry[] = [bell];
   for (let i = 0; i < 7; i++) {
@@ -49,7 +49,7 @@ function smallFish() {
 export function createDrifters() {
   const r = random(19), group = new Group();
   const jellies = new InstancedMesh(jelly(), toy({
-    vertexColors: true, glow: 0.85, gloss: 0.5, doubleSide: true, rim: 0xb8c8ff,
+    vertexColors: true, glow: 1.3, gloss: 0.5, doubleSide: true, fade: true, rim: 0xb8c8ff,
     vertex: {
       bend: /* glsl */ `
         float beat = sin(uTime * 1.6 + instanceMatrix[3].x * 3.0 + min(transformed.y, 0.0) * 0.9);
@@ -69,19 +69,22 @@ export function createDrifters() {
     color: 0xffffff, gloss: 1,
     vertex: {
       pars: "attribute vec4 aStart;",
-      // Six swarms. Each turns around its own middle, and the middle slides past with the sea.
+      // Six swarms. Each flows along its own loop, and the loop slides past with the sea. All fish of a swarm turn at nearly
+      // the same moment, the front ones first, so the flash of their sides runs through it like a wave.
       bend: /* glsl */ `
-        float swarm = floor(aStart.w * 6.0);
-        float side = mod(swarm, 2.0) * 2.0 - 1.0;
-        float round = uTime * (0.32 + 0.05 * swarm) + aStart.x * 6.283;
-        vec3 middle = vec3(side * (19.0 + swarm * 1.6), -4.5 - mod(swarm * 1.7, 4.0), mod(swarm * 20.0 + uTravel, 120.0) - 100.0);
-        vec3 ring = vec3(cos(round), 0.0, sin(round));
-        float wide = 2.2 + 2.6 * aStart.y;
+        float swarm = floor(aStart.w * 6.0), side = mod(swarm, 2.0) * 2.0 - 1.0;
+        vec3 own = vec3(aStart.x - 0.5, aStart.y - 0.5, aStart.z - 0.5);
+        own *= 1.4 - 1.1 * length(own);
+        float t = uTime * (0.3 + 0.03 * swarm) * side + swarm * 2.1, late = t - own.x * 0.5 - own.z * 0.35;
+        vec3 middle = vec3(side * (18.5 + swarm * 1.5), -4.2 - mod(swarm * 1.7, 4.0), mod(swarm * 20.0 + uTravel, 120.0) - 100.0);
+        vec3 path = vec3(sin(t) * 4.5, sin(t * 2.0) * 0.8, sin(t * 2.0 + 0.6) * 3.4);
+        vec3 ahead = normalize(vec3(cos(late) * 4.5, cos(late * 2.0) * 1.2, cos(late * 2.0 + 0.6) * 6.8) * side);
         transformed.x += sin(uTime * 11.0 + aStart.x * 50.0 + transformed.z * 4.0) * 0.12 * (0.5 - transformed.z);
-        transformed *= 0.75 + 0.5 * aStart.z;
-        mat3 face = mat3(ring.x, 0.0, ring.z, 0.0, 1.0, 0.0, -ring.z, 0.0, ring.x);
-        transformed = face * transformed + middle + ring * wide * vec3(1.0, 1.0, 1.7);
-        transformed.y += (aStart.z - 0.5) * 3.2 + sin(round * 2.0 + swarm) * 0.7;
+        transformed *= 0.75 + 0.5 * fract(aStart.z * 7.0);
+        vec3 right = normalize(vec3(ahead.z, 0.0, -ahead.x));
+        mat3 face = mat3(right, cross(ahead, right), ahead);
+        transformed = face * transformed + middle + path + own * vec3(7.0, 3.4, 6.0);
+        transformed.y += sin(uTime * 0.9 + aStart.x * 40.0) * 0.12;
         objectNormal = face * objectNormal;`,
     },
   }), FISH.high);
@@ -109,7 +112,9 @@ export function createDrifters() {
         const h = homes[i], z = (((h.z + frame.z) % ROOM) + ROOM) % ROOM - 100;
         const y = h.y + Math.sin(frame.time * 0.5 + h.beat) * 0.8, s = h.size * awake;
         jellies.setMatrixAt(i, m.makeScale(s, s, s).setPosition(h.x, y, z));
-        glows.add(h.x, y + s * 0.2, z, s * 3, h.color, 0.4 * awake * (0.85 + 0.15 * Math.sin(frame.time * 1.6 + h.x * 3)));
+        const power = awake * (0.85 + 0.15 * Math.sin(frame.time * 1.6 + h.x * 3));
+        glows.add(h.x, y + s * 0.2, z, s * 3, h.color, 0.4 * power);
+        lamps.add(h.x, y, z, 9 * s, h.color, 1.1 * power);
       }
       jellies.instanceMatrix.needsUpdate = true;
     },

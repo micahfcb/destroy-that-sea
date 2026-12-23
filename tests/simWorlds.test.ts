@@ -100,7 +100,7 @@ test("walrus: its armor takes no bubbles, an iceberg on its way breaks it", () =
 test("pirate: a key opens the lock with its shape, another lock closes the chance without a hit", () => {
   for (const right of [true, false]) {
     for (let level = 1; level <= 3; level++) {
-      const course = placePattern({ id: "test", group: "riddle", length: 99, place: (p) => p.keys(8, 90) }, CITIES.pirate!, 100, 0.5, { s: 3 }, SPEED, 1, 2, { keys: level });
+      const course = placePattern({ id: "test", group: "riddle", length: 99, place: (p) => p.keys(8, 90) }, CITIES.pirate!, 100, 0.5, { s: 3 }, SPEED, { puzzles: { keys: level } });
       const sea = openSea(course, { themes: ["pirate"], city: "pirate", puzzles: { keys: level } });
       const key = sea.things.find((c) => c.skin === "key") ?? course.find((p) => p.skin === "key")!;
       at(sea, key.x, key.y);
@@ -152,6 +152,17 @@ test("volcano: the beat of a vent can be told ahead, and the vents of a row take
   assert.ok(step && most === 1 && least === 0);
 });
 
+test("volcano: a group of hot fish is announced once and from afar, whether or not its shoal is quiet", () => {
+  for (const quiet of [true, false]) {
+    const sea = water("volcano", (p) => { for (let i = 0; i < 3; i++) p.fish(i * 3, i - 1, -8, { skin: "ember", vz: 0, quiet }); });
+    until(sea, () => (sea.things[0]?.z ?? 999) - sea.me.z < 36);
+    const told = heard(sea, "warn");
+    assert.equal(told.length, 1);
+    until(sea, () => sea.me.z > 125);
+    assert.equal(heard(sea, "warn").length, 1);
+  }
+});
+
 test("volcano: a hot fish bursts when it is shot, and its shoal is lost", () => {
   const sea = water("volcano", (p) => {
     p.fish(0, 0, -3, { skin: "ember", vz: 0 });
@@ -193,7 +204,7 @@ test("eel: leaving the glowing lane is enough, and rocks from the crack above it
 test("robot: the door that goes on with the row of lights is right, and the row can be known", () => {
   for (let seed = 1; seed <= 12; seed++) {
     const level = 1 + (seed % 3);
-    const course = placePattern({ id: "test", group: "riddle", length: 140, place: (p) => p.lights(130) }, CITIES.robot!, 100, 0.5, { s: seed }, SPEED, seed % 2 ? 1 : -1, 2, { pattern: level });
+    const course = placePattern({ id: "test", group: "riddle", length: 140, place: (p) => p.lights(130) }, CITIES.robot!, 100, 0.5, { s: seed }, SPEED, { side: seed % 2 ? 1 : -1, puzzles: { pattern: level } });
     const sea = openSea(course, { themes: ["robot"], city: "robot", puzzles: { pattern: level } });
     until(sea, () => sea.things.some((c) => c.skin === "question" && c.state === 2), 30);
     const row = heard(sea, "puzzle").filter((e) => e.type === "puzzle" && e.what === "show").map((e) => (e as { value: number }).value);
@@ -247,7 +258,7 @@ test("roboshark: a caught rocket flies back and counts, a bomb that is shot send
 test("candy: a full jar pays, one gum too many only ends the chance", () => {
   for (const exact of [true, false]) {
     for (let level = 1; level <= 3; level++) {
-      const course = placePattern({ id: "test", group: "riddle", length: 110, place: (p) => p.sum(4) }, CITIES.candy!, 100, 0.5, { s: 7 }, SPEED, 1, 2, { sum: level });
+      const course = placePattern({ id: "test", group: "riddle", length: 110, place: (p) => p.sum(4) }, CITIES.candy!, 100, 0.5, { s: 7 }, SPEED, { puzzles: { sum: level } });
       const sea = openSea(course, { themes: ["candy"], city: "candy", puzzles: { sum: level } });
       const away = (): void => at(sea, 2.4, -9.4);
       away();
@@ -325,11 +336,11 @@ test("every boss of a plain sea can be beaten by watching, in 45 to 80 s of figh
       skipTo(sea, "boss");
       const from = sea.time;
       while (sea.phase !== "bossOut" && sea.phase !== "lost" && sea.time < 300) stepSwim(sea, pilot(sea, "average"), STEP);
-      if (sea.phase !== "bossOut" || sea.retries === 0) continue;
+      if (sea.phase !== "bossOut") continue;
       sum += sea.time - from;
       count++;
     }
-    t.diagnostic(`${id}: ${(sum / count).toFixed(0)} s without a second try, ${count} of 24`);
+    t.diagnostic(`${id}: ${(sum / count).toFixed(0)} s at the first try, ${count} of 24`);
     assert.ok(count >= 5 && sum / count > 45 && sum / count < 80, `${id}: ${(sum / count).toFixed(0)} s, ${count}`);
   }
 });

@@ -43,17 +43,29 @@ function net(cells: number, seed: number) {
   };
 }
 
+/** Sunlight bent by waves: bright folds that cross and fray, not a net of cells. Repeats after one full turn of u and v. */
+function folds(u: number, v: number) {
+  const px = u * TAU - 250, py = v * TAU - 250, time = 2.3;
+  let x = px, y = py, sum = 1;
+  for (let n = 1; n <= 5; n++) {
+    const t = time * (1 - 3.5 / n), nx = px + Math.cos(t - x) + Math.sin(t + y), ny = py + Math.sin(t - y) + Math.cos(t + x);
+    x = nx; y = ny;
+    const a = (px * 0.005) / Math.sin(x + t), b = (py * 0.005) / Math.cos(y + t);
+    sum += 1 / Math.sqrt(a * a + b * b);
+  }
+  return Math.min(1, Math.pow(Math.abs(1.17 - Math.pow(sum / 5, 1.4)), 8));
+}
+
 /** r: light pattern, g: smooth noise, b: sand ripples, a: scattered glowing dots. */
 /** `sharp` is how many samples a flat view of the ground may take. */
 export function paintTile(sharp: number) {
   const data = new Uint8Array(SIZE * SIZE * 4);
-  const lines = net(6, 5), bendA = noise(5, 11), bendB = noise(5, 12);
+  const bendA = noise(5, 11);
   const n1 = noise(4, 21), n2 = noise(9, 22), n3 = noise(20, 23), n4 = noise(64, 24);
   for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) {
     const u = x / SIZE, v = y / SIZE, i = (y * SIZE + x) * 4;
-    const a = bendA(u, v) - 0.5, b = bendB(u, v) - 0.5;
-    const d = lines(u + a * 0.16 + 1, v + b * 0.16 + 1);
-    data[i] = byte(Math.exp(-d * 7) * 0.95 + Math.exp(-d * 2.2) * 0.22 - 0.06);
+    const a = bendA(u, v) - 0.5;
+    data[i] = byte(folds(u, v));
     const smooth = n1(u, v) * 0.5 + n2(u, v) * 0.3 + n3(u, v) * 0.2;
     data[i + 1] = byte(smooth);
     const wave = Math.sin(TAU * (v * 7 + a * 0.9 + 0.35 * Math.sin(TAU * u) + 0.1 * Math.sin(TAU * (u * 3 + v))));

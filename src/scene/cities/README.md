@@ -1,28 +1,33 @@
 # How to add a city look
 
-1. Copy `beach.ts` to `ice.ts` and fill in a `CityLook` (all fields are explained in `look.ts`).
+1. Copy `beach.ts` to a file of your own and fill in a `CityLook` (all fields are explained in `look.ts`).
 2. Add one import and one line in `index.ts`. Until then the city borrows the beach.
-3. Look at it: `npx vite --port <yours>`, then `/dev/scene.html?city=ice&at=0.2&depth=5&info=1`.
+3. Look at it: `npx vite --port <yours>`, then `/dev/scene.html?city=ice&real=1&at=0.2&t=1&info=1`.
+   One hazard: `&find=crack&gap=24&near=30`. Arrival: `&phase=arrival&phaseT=0&t=7&still=1`. Map: `&show=map`.
    Mixed seas: `&next=beach&mix=0.5`. All parameters are listed at the top of `dev/scene.ts`.
 
 ## What you write
 
 | Field | What it does |
 | --- | --- |
-| `water` | Colors at three moments of the way down: gloom 0, 0.5 and 1. `mid` fills most of the screen, because it is also the haze. Go through a saturated middle, never through gray |
-| `ground` | Colors of the sea floor by day and in the deep, and of the living dust that wakes in the dark |
-| `props` | Kinds of scenery. Each is one shape, one draw call, many copies |
-| `skyline` | The town at the end, front at z = 0, water line at y = 0. The engine moves it |
-| `extra` | Optional: something that moves all over this sea (lava light, snow). A normal `ScenePart` |
+| `water` | Colors and `grade` at gloom 0, 0.5 and 1. `mid` is also the haze and fills most of the screen. Go through a saturated middle, never through gray. `dusk` is also the evening of the arrival and of the map |
+| `ground` | Colors of the sea floor by day and in the deep. `map`: a painted ground of your own instead of the sand |
+| `ceiling` | Optional: share of the surface under ice, with light through the cracks |
+| `props` | Kinds of scenery: a part of a file in `public/models`, or `file: "code"` with `make(far)`. Many copies each |
+| `compose` | Fills 16 m of sea with `put(prop, x, z, how)`. One large thing, a few middle ones, small ones at its foot, then rest |
+| `ridge` | Optional: the rock that the rules put into the way. It must fill the box of the rules |
+| `skyline` | The town at the end, front at z = 0, water line at y = 0. The engine moves it. `townBuild.ts` helps |
+| `extra` | Optional: something that moves all over this sea. A normal `ScenePart` |
 
-The shape of the sea floor (`../water/land.ts`) is the same for all cities. Towers, walls, wrecks and icebergs are props.
+The shape of the sea floor (`../water/land.ts`) is the same for all cities.
 
 ## Rules
 
-- **Leave the way free.** Nothing at |x| < 9 above y = -10.6. The rules draw the hazards there, not the scenery.
-- **Calmer than what matters.** Scenery is darker and less saturated than animals and treasure. No yellow or gold lights near the way: they mean danger and money.
-- **Budget for props and town on `low`:** 10 kinds, about 35 thousand triangles in view. `count` is per 16 m, and 7 chunks are in view. Check `calls` and `triangles` with `&info=1`.
-- **Shapes:** use `../shapes.ts` (`stone`, `tube`, `blade`) or your own smooth geometry. Paint each with `paint(shape, color, glow)` and combine them with `join`. Gray vertex colors let the color of each copy through.
-- **Material:** `toy()` only. `wakes: true` lets self light sleep in the sun, `sway` moves plants, `grain` gives stone its spots, `far: true` is for the town.
-- **Light:** no Three.js lights. For lamps call `glows.add(...)` in an `update`, or `glows.addFar(...)` in the town. A prop gets a soft light with `halo`.
-- **Seeded:** take all random numbers from the `r` that `place` receives.
+- **Leave the way free.** `scenery.ts` pushes what stands in the way outward. Check with `inTheWay()` in the console: only the pieces of a ridge may be listed.
+- **What hurts looks different from what does not.** In the ice sea, ice that hurts is white (`frost`), scenery is deep blue.
+- **What was passed must not hide the swimmer.** Let a large hazard sink or rise behind the swimmer.
+- **Budget:** `scenery.ts` keeps its own limit of triangles per tier and shortens the view when a place is too full. Check `calls` and `triangles` with `&info=1` on every tier.
+- **Late files:** a prop with `late: true` loads after the swim has begun. The place must work without it.
+- **Material:** `toy()`. `wakes` lets self light sleep in the sun, `sway` moves plants, `far: true` is for the town. At most two pictures read per material on `low`.
+- **Light:** no Three.js lights. Use `glows.add(...)`, `lamps.add(...)`, `glows.addFar(...)` in the town, or `halo` on a prop.
+- **Seeded:** take all random numbers from the `r` that you receive.

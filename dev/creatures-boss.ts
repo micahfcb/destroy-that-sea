@@ -12,13 +12,14 @@ export const actOf = (act: string, time: number): [string, number] => [act, time
 export function bossAt(old: Boss | null, me: Swimmer, act: string, actT: number, dt: number, stage: number): Boss {
   const boss: Boss = old ?? {
     id: "puffer", x: 0, y: -4.4, z: me.z + 20, vx: 0, vy: 0, vz: me.speed, yaw: 0, pitch: 0, stage, left: 1, act, actT: 0, actLong: LONG[act] ?? 2, tell: false, hurtT: 9,
-    parts: [{ name: "body", x: 0, y: 0, z: 0, r: 1.7, state: "shut", left: 1 }], data: [0, 0, 0, 0],
+    parts: [{ name: "body", x: 0, y: 0, z: 0, r: 1.7, state: "shut", left: 1 }], data: [0, 0, 0, 0, 0, 0, 0],
   };
   const goal = DATA[act] ?? [0.1, 0, 0], k = 1 - Math.exp(-5 * dt);
   for (let i = 0; i < 3; i++) boss.data[i] += (goal[i] - boss.data[i]) * k;
   boss.data[3] = act === "curl" || act === "roll" ? boss.data[3] + dt * 6 : 0;
   boss.parts[0].r = 1.7 + 1.3 * boss.data[0];
   boss.hurtT += dt;
+  boss.data[6] = act === "bounce" ? 1 - (actT % 0.63) * 1.6 : 0;
   if (act === "hurt" && boss.hurtT > 1) boss.hurtT = 0;
   return Object.assign(boss, { actT, tell: act === "puffUp" || act === "gulp" || act === "curl", z: me.z + 20 });
 }

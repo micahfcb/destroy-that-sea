@@ -25,21 +25,27 @@ export const GAP = 1.65;
 /** Seconds that a rocket flies. Long, so that there is time to turn to it. */
 const FLIGHT = 1.95;
 const EVERY = 0.75;
-const NEEDS = [2, 2, 3];
+const NEEDS = [2, 2, 2];
 const MOST_HITS = 4;
 /** What it fires in each stage. r is a rocket, b a bomb. */
 const ROWS = ["rbr", "rrbr", "brrbr"];
 
 const lockOn: Act = { name: "lockOn", long: 1.5, tell: true };
-const fire = (stage: number): Act => ({ name: "rocketFire", long: ROWS[stage].length * EVERY + 1.5, attack: true });
-const beams: Act[] = [{ name: "scanUp", long: 1.7, tell: true }, { name: "beams", long: 0.8, attack: true }];
+const fire = (stage: number): Act => ({ name: "rocketFire", long: ROWS[stage].length * EVERY + 1.5, attack: true, chance: true });
+const beams: Act[] = [{ name: "scanUp", long: 2.1, tell: true }, { name: "beams", long: 0.8, attack: true }];
 const idle: Act = { name: "idle", long: 0.4 };
-const open: Act[] = [{ name: "overload", long: 3.4 }, { name: "back", long: 0.8 }];
+const open: Act[] = [{ name: "overload", long: 3.4, open: true }, { name: "back", long: 0.8 }];
 
 const stages: Act[][] = [
   [idle, lockOn, fire(0)],
   [idle, lockOn, fire(1), ...beams],
-  [idle, lockOn, fire(2), ...beams, ...beams],
+  [idle, lockOn, fire(2), ...beams],
+];
+
+const other: Act[][] = [
+  stages[0],
+  [idle, ...beams, lockOn, fire(1)],
+  [idle, ...beams, lockOn, fire(2)],
 ];
 
 function launch(boss: Boss, sea: Sea, i: number): void {
@@ -47,7 +53,7 @@ function launch(boss: Boss, sea: Sea, i: number): void {
   const demo = sea.fight!.mode === "demo", kind = demo ? "r" : ROWS[boss.stage][i];
   const side = (i + boss.data[5]) % 2 ? 1 : -1;
   // A rocket flies past close by, a bomb comes right at the swimmer.
-  const x = demo ? (me.x > 0 ? me.x - 4 : me.x + 4) : kind === "b" ? me.x : clamp(me.x + side * 1.1, -8, 8);
+  const x = demo ? (me.x > 0 ? me.x - 4 : me.x + 4) : kind === "b" ? me.x : clamp(me.x + side * 2, -8, 8);
   throwAt(sea, kind === "b" ? "bomb" : "rocket", boss.x + side * 1.8, boss.y + 0.4, boss.z - 1, 0.6, x, me.y, FLIGHT);
 }
 
@@ -65,8 +71,9 @@ export const roboshark: BossRules = {
   id: "roboshark",
   // One rocket flies wide, turns around by itself and hits it.
   demo: [{ name: "arrive", long: 2.4 }, lockOn, { name: "rocketFire", long: 3, attack: true }, { name: "overload", long: 1.6 }, { name: "back", long: 0.8 }],
-  stages,
-  hits: [6, 6, 7],
+  stages, other,
+  again: [{ name: "overload", long: 2.4, open: true }],
+  hits: [4, 5, 6],
   leave: [{ name: "leave", long: 3.4 }],
 
   create: (sea) => ({
@@ -89,7 +96,11 @@ export const roboshark: BossRules = {
     }
     // The gap is never where the swimmer is, and never farther away than one quick move.
     if (act === "scanUp") data[2] = clamp(me.x + (me.x > 0 ? -1 : 1) * (3 + (sea.fight!.need % 3)), -6, 6);
-    if (act === "overload") data[8] = 0;
+    if (act === "overload") {
+      data[8] = 0;
+      // Nothing it threw may still hit while the core is open.
+      for (const b of sea.bubbles) if (b.foe) b.age = Infinity;
+    }
     if (act === "back" || act === "dizzy") data[7] = 0;
   },
 

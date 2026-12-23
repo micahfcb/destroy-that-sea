@@ -6,7 +6,7 @@ import { sea } from "../src/scene/kit.ts";
 import { createBackdrop } from "../src/scene/water/backdrop.ts";
 import { paintTile } from "../src/scene/water/textures.ts";
 
-const TO: [keyof Water, Color][] = [
+const TO: [Exclude<keyof Water, "grade">, Color][] = [
   ["top", sea.top.value], ["mid", sea.mid.value], ["low", sea.low.value], ["sun", sea.sunGlow.value], ["skyTop", sea.skyTop.value],
   ["skyLow", sea.skyLow.value], ["above", sea.lightTop.value], ["below", sea.lightLow.value], ["key", sea.lightKey.value],
 ];

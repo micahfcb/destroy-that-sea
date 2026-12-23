@@ -6,46 +6,52 @@ import type { Tier } from "../../contract.ts";
 import type { Frame } from "../parts.ts";
 import { between, random } from "../random.ts";
 import { glows } from "./glows.ts";
-import { hazeGlsl } from "./glsl.ts";
+import { hazeGlsl, lightGlsl } from "./glsl.ts";
 import { sea, seaUniforms } from "./sea.ts";
 
-const SHAFTS: Record<Tier, number> = { low: 9, mid: 14, high: 20 };
+const SHAFTS: Record<Tier, number> = { low: 12, mid: 20, high: 30 };
 /** The shafts repeat after this length. It divides the wrapped travel. */
 const ROOM = 80;
 
 export function createShafts() {
   const g = new InstancedBufferGeometry(), r = random(8), most = SHAFTS.high, seed = new Float32Array(most * 4);
-  for (let i = 0; i < most; i++) seed.set([between(r, -24, 24), (i / most) * ROOM * 3.236 % ROOM, between(r, 0.8, 2.6), r()], i * 4);
+  for (let i = 0; i < most; i++) seed.set([between(r, -26, 26), (i / most) * ROOM * 3.236 % ROOM, between(r, 0.7, 1.9) * (i % 3 ? 1 : 2.2), r()], i * 4);
   g.setAttribute("position", new Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3));
   g.setAttribute("aSeed", new InstancedBufferAttribute(seed, 4));
   g.setIndex([0, 1, 2, 0, 2, 3]);
   const material = new ShaderMaterial({
     uniforms: seaUniforms, transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide,
-    vertexShader: /* glsl */ `${hazeGlsl}
+    vertexShader: /* glsl */ `${hazeGlsl}${lightGlsl}
       attribute vec4 aSeed;
-      varying vec2 vAt;
+      varying vec3 vAt;
       varying vec3 vShine;
       void main() {
         float z = mod(aSeed.y + uTravel, ${ROOM}.0) - ${ROOM - 6}.0;
-        // All shafts lean away from the sun, so they seem to come out of it.
-        vec3 axis = normalize(vec3(aSeed.x * 0.012 - 0.2, -1.0, 0.42));
+        // They come down along the sun. Each stands where a pool of light lies on the ground.
+        vec3 axis = -normalize(vec3(uKeyDir.x * 0.6, uKeyDir.y, uKeyDir.z * 1.6));
         float down = position.y;
-        vec3 p = vec3(aSeed.x, 0.0, z) + axis * down * 15.0;
+        vec3 top = vec3(aSeed.x, 0.0, z), p = top + axis * down * 16.0;
         vec3 side = normalize(cross(axis, p - cameraPosition));
-        p += side * position.x * aSeed.z * (0.7 + down * 1.3);
-        vAt = vec2(position.x, down);
+        p += side * position.x * aSeed.z * (0.45 + down * 1.5);
+        vAt = vec3(position.x, down, aSeed.w * 17.0 + uTime * 0.05);
         float far = length(p - cameraPosition);
-        float dance = 0.55 + 0.45 * sin(uTime * (0.35 + aSeed.w * 0.4) + aSeed.w * 40.0);
-        vShine = (uTop * 0.4 + uSunGlow * 0.55) * dance * smoothstep(7.0, 20.0, far) * smoothstep(72.0, 40.0, far) * mix(0.42, 0.75, uGloom);
+        float dance = 0.6 + 0.4 * sin(uTime * (0.35 + aSeed.w * 0.4) + aSeed.w * 40.0);
+        float lit = mix(1.0, poolAt(vec2(top.x, top.z - uTravel)), uPools * 0.8);
+        // Looking toward the sun, the water itself lights up.
+        float toward = 0.35 + 1.5 * pow(max(dot(normalize(p - cameraPosition), normalize(vec3(uSunDir.x, 0.1, uSunDir.z))), 0.0), 6.0);
+        vShine = (uTop * 0.25 + uSunGlow * 0.75) * dance * lit * toward * smoothstep(5.0, 16.0, far) * smoothstep(74.0, 40.0, far) * mix(0.5, 0.7, uGloom);
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
       }`,
     fragmentShader: /* glsl */ `
-      varying vec2 vAt;
+      uniform sampler2D uTile;
+      varying vec3 vAt;
       varying vec3 vShine;
       void main() {
         float across = 1.0 - vAt.x * vAt.x;
+        // Thinner rays inside each shaft open and close as the waves pass over it.
+        float rays = texture2D(uTile, vec2(vAt.x * 0.16 + vAt.z, vAt.z * 0.7)).g * texture2D(uTile, vec2(vAt.x * 0.35 - vAt.z * 1.3, vAt.z)).g * 4.0;
         float fade = (1.0 - vAt.y) * smoothstep(0.0, 0.3, vAt.y);
-        gl_FragColor = vec4(vShine * across * across * fade * 1.3, 1.0);
+        gl_FragColor = vec4(vShine * across * across * fade * rays, 1.0);
       }`,
   });
   const mesh = new Mesh(g, material);

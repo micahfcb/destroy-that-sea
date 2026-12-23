@@ -15,6 +15,7 @@ float waveAt(vec2 p) {
 }`;
 
 const vertexShader = /* glsl */ `${hazeGlsl}${waveGlsl}
+uniform float uIce;
 varying vec3 vWorld;
 varying vec2 vSea;
 void main() {
@@ -22,7 +23,7 @@ void main() {
   p.x += cameraPosition.x;
   vSea = vec2(p.x, p.z - uTravel);
   float far = length(p.xz - cameraPosition.xz);
-  p.y = waveAt(vec2(p.x, uTravel - p.z)) * smoothstep(70.0, 12.0, far);
+  p.y = waveAt(vec2(p.x, uTravel - p.z)) * smoothstep(70.0, 12.0, far) * (1.0 - 0.85 * uIce);
   vWorld = p;
   gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
 }`;
@@ -37,34 +38,80 @@ vec4 rippleAt() {
   return vec4((a.xy + b.yx - 1.0), (a.z + b.z) * 0.5, a.w * 0.6 + b.w * 0.4);
 }`;
 
-const below = /* glsl */ `${head}
+/**
+ * Ice from below: broad plates that glow in the color of the water, darker where they are thick, and between them cracks
+ * with the whole light of the day. Seen at a slant the wall of a crack shows, so the ice has a thickness.
+ */
+const iceGlsl = /* glsl */ `
+uniform float uIce;
+uniform sampler2D uIceMap;
+vec3 iceBelow(vec3 water, vec3 v, float far, float sun) {
+  vec4 p = texture2D(uIceMap, vSea / 48.0), q = texture2D(uIceMap, vSea.yx / 16.0);
+  float there = smoothstep(0.0, 0.03, uIce - p.g), blur = far * 0.0009;
+  // Some cracks are wide open, others only a line.
+  float wide = 0.012 + 0.05 * smoothstep(0.35, 0.75, q.a) + 0.03 * smoothstep(0.55, 0.9, p.a);
+  float open = 1.0 - smoothstep(wide, wide + 0.02 + blur, p.r);
+  float hair = (1.0 - smoothstep(0.01, 0.07 + blur * 3.0, q.b)) * smoothstep(45.0, 10.0, far);
+  float thick = smoothstep(0.05, 0.6, p.r) * (0.75 + 0.5 * p.g);
+  vec3 day = uTop * 1.25 + uSunGlow * (0.4 + 2.0 * sun) + uSkyLow * 0.2;
+  // At night the northern light wanders over the ice: green here, violet there.
+  day *= mix(vec3(1.0), mix(vec3(0.7, 1.35, 1.0), vec3(1.5, 0.65, 1.6), smoothstep(0.35, 0.65, texture2D(uTile, vSea / 120.0 + uTime * 0.004).g)), uGloom);
+  vec3 c = mix(uTop * 0.95, uMid * 0.72, thick) * (0.72 + 0.56 * q.a) + uSunGlow * sun * 0.5 * (1.0 - 0.7 * thick);
+  c += day * hair * (0.08 + 0.14 * (1.0 - thick));
+  if (uRich > 0.5) {
+    // The same crack at the upper side of the ice, a metre higher: what lies between is its lit wall.
+    float up = texture2D(uIceMap, (vSea + v.xz / max(v.y, 0.16) * 0.9) / 48.0).r;
+    float high = 1.0 - smoothstep(wide, wide + 0.03 + blur, up);
+    c = mix(c, mix(uTop * 1.25, day, 0.4), max(open - high, 0.0) * 0.9);
+    open *= 0.35 + 0.65 * high;
+  }
+  c = mix(c * mix(0.72, 1.0, uGloom), day * mix(0.85, 1.0, uGloom), open);
+  return mix(water, c, there);
+}`;
+
+const below = /* glsl */ `${hazeGlsl}
+uniform sampler2D uRipple;
+varying vec3 vWorld;
+varying vec2 vSea;
+${iceGlsl}
 void main() {
-  vec4 r = rippleAt();
-  vec3 v = normalize(vWorld - cameraPosition);
-  // Flat rays mirror the sea. Steep rays leave the water, and there the sky shows through a round window.
-  // The real window starts at 41 degrees. Here it starts lower, so that it is in view while swimming.
-  float steep = v.y + dot(v.xz, r.xy) * 0.55;
-  float window = smoothstep(0.24, 0.56, steep) * 0.85;
-  vec3 mirror = waterColor(normalize(vec3(v.x + r.x * 0.6, -v.y * 0.6 + r.y * 0.35, v.z)));
-  mirror = mix(mirror, uTop, 0.16 + 0.42 * smoothstep(0.52, 0.75, r.z));
-  vec3 out_ = normalize(vec3(v.x + r.x * 0.5, v.y + 0.15, v.z + r.y * 0.5));
-  float s = max(dot(out_, uSunDir), 0.0);
-  float s2 = s * s; s2 *= s2; s2 *= s2;
-  float s3 = s2 * s2; s3 *= s3;
-  vec3 sky = mix(uTop * 1.15, uSkyLow, smoothstep(0.35, 0.9, steep) * 0.7) + uSunGlow * (s2 * 0.8 + s3 * 2.2);
-  vec3 c = mix(mirror, sky, window);
-  // Near the eye the skin shows its net of ripples, like the light on the ground.
-  float net = min(texture2D(uTile, vSea / 7.5 + vec2(uTime * 0.03, -uTime * 0.021)).r, texture2D(uTile, vSea / 10.0 - vec2(uTime * 0.024, uTime * 0.03)).r);
-  c += (uTop * 0.8 + uSunGlow * 0.5) * net * smoothstep(0.1, 0.45, v.y) * 1.1;
-  // Thin bright lines where a crest catches the light.
-  float crest = smoothstep(0.6, 0.78, r.z + steep * 0.12);
-  c += (uTop * 0.35 + uSunGlow * (0.12 + s2)) * crest * (0.35 + window);
+  vec3 d = vWorld - cameraPosition;
+  float far = length(d);
+  vec3 v = d / far;
+  // Three sizes of waves: the long swell that also moves the sheet, wind waves on it, and small facets close to the eye.
+  vec4 a = texture2D(uRipple, vSea / 6.0 + vec2(uTime * 0.02, uTime * 0.07)), b = texture2D(uRipple, vSea.yx / 16.0 + vec2(-uTime * 0.03, uTime * 0.02));
+  float w1 = -vSea.y * 0.41888 + uTime * 1.3 + vSea.x * 0.15, w2 = -vSea.y * 0.70686 - uTime * 1.7 + vSea.x * 0.52;
+  vec2 lean = (a.xy - 0.5) * 0.85 + (b.yx - 0.5) * 1.25 - vec2(0.02 * cos(w1) + 0.05 * cos(w2), 0.12 * cos(w1) + 0.12 * cos(w2)) * smoothstep(90.0, 20.0, far);
+  float height = a.z * 0.5 + b.z * 0.5, net = 0.0;
+  if (uRich > 0.5 && far < 22.0) { vec4 s = texture2D(uRipple, vSea.yx / 2.5 + vec2(uTime * 0.05, uTime * 0.09)); lean += (s.yx - 0.5) * 0.95 * smoothstep(22.0, 6.0, far);
+    // Close above, light runs along the folds of the water in thin bright lines.
+    net = texture2D(uTile, vSea / 6.0 + lean * 0.09 + vec2(uTime * 0.015, uTime * 0.03)).r * smoothstep(22.0, 9.0, far); }
+  // A face of a wave that leans toward the eye lets the sky in, one that leans away mirrors the sea. So each wave has a bright
+  // and a dark side with a clear border. The real window starts at 41 degrees, here lower, so that it is in view while swimming.
+  float steep = v.y + dot(v.xz, lean) * 0.8, sharp = 0.035 + far * 0.0012;
+  float window = smoothstep(0.29 - sharp, 0.29 + sharp, steep);
+  float facing = clamp(0.92 - dot(lean, normalize(uSunDir.xz)) * 1.1, 0.68, 1.3);
+  vec3 mirror = waterColor(normalize(vec3(v.x + lean.x * 0.8, -v.y * 0.6 + lean.y * 0.5, v.z)));
+  mirror = mix(mirror, uTop, 0.12 + 0.3 * smoothstep(0.0, 0.3, steep)) * (0.45 + 0.6 * facing);
+  vec3 out_ = normalize(vec3(v.x + lean.x * 0.4, v.y + 0.1, v.z + lean.y * 0.4));
+  float s1 = max(dot(out_, uSunDir), 0.0), s2 = s1 * s1;
+  s2 *= s2; s2 *= s2;
+  float s3 = s2 * s2; s3 *= s3; s3 *= s3;
+  // Through the window: sky in the color of the water, and the sun, a bright place that the waves break into pieces.
+  vec3 sky = mix(uTop * 1.15, uSkyLow, smoothstep(0.3, 0.85, steep) * 0.6) * facing * (0.7 + 0.6 * height) + uSunGlow * (s2 * 0.45 + s3 * mix(6.0, 2.5, smoothstep(0.1, 0.5, uGloom))) * (0.12 + 1.5 * smoothstep(0.38, 0.66, height));
+  vec3 c = mix(mirror, sky, window * mix(0.55, 0.95, smoothstep(0.12, 0.5, v.y)));
+  // The sharp crests catch the light as thin lines.
+  float crest = smoothstep(0.64, 0.74, height) * smoothstep(60.0, 15.0, far);
+  c += (uTop * 0.3 + uSunGlow * (0.1 + s2)) * crest + (uTop * 0.55 + uSunGlow * (0.25 + s2)) * net;
+  if (uIce > 0.0) c = iceBelow(c, v, far, s2);
   // The far rows are too coarse for the haze, so it is worked out for each pixel: no line at the horizon.
   gl_FragColor = vec4(finish(haze(c, vWorld)), 1.0);
 }`;
 
 const above = /* glsl */ `${head}
 uniform vec3 uTown, uTownLight;
+uniform float uCalm, uIce;
+uniform sampler2D uIceMap;
 void main() {
   vec4 r = rippleAt();
   vec4 small = texture2D(uRipple, vSea / 5.0 + vec2(uTime * 0.05, -uTime * 0.03));
@@ -95,9 +142,29 @@ void main() {
   c = mix(c, (uLightTop + uLightKey * 0.5) * 0.8, foam);
   // Clear near the swimmer, so that fish and coins below stay in sight.
   float cover = clamp(0.1 + 0.45 * bounce + far * 0.009 + abs(crest - 0.45) * 0.42 + foam * 0.5 + spark * 0.5, 0.0, 0.96);
-  cover = max(cover, smoothstep(40.0, 80.0, far));
+  // In front of the town nobody looks for fish: the evening lies on the water, and only the wet body shows through.
+  cover = max(max(cover, uCalm), smoothstep(40.0, 80.0, far));
   // The open sea stays blue as far as the eye reaches and only softens at the horizon.
   c = mix(c, mix(uMid, uSkyLow, 0.35), smoothstep(40.0, 420.0, far) * 0.85);
+  if (uIce > 0.0) {
+    // Floes, a hand thick: the ray meets the snow on top first, and else the wall of ice at their side.
+    float slant = 0.17 / max(-v.y, 0.05);
+    vec2 lift = vec2(-v.x, v.z) * slant;
+    vec4 p = texture2D(uIceMap, vSea / 48.0), q = texture2D(uIceMap, (vSea + lift) / 48.0);
+    // A lane of open water leads to the city, right through the swimmer.
+    float bend = 1.6 * sin(vSea.y * 0.19) + 0.8 * sin(vSea.y * 0.47), soft = far * 0.001;
+    float side = smoothstep(0.0, 0.03, uIce - p.g) * smoothstep(0.1, 0.12 + soft, p.r) * smoothstep(6.0, 6.3 + soft * 9.0, abs(vWorld.x) + bend);
+    float top = smoothstep(0.0, 0.03, uIce - q.g) * smoothstep(0.1, 0.12 + soft, q.r) * smoothstep(6.0, 6.3 + soft * 9.0, abs(vWorld.x + lift.x) + bend);
+    float edge = 1.0 - smoothstep(0.12, 0.2, q.r), town = smoothstep(80.0, 5.0, uTown.x + vWorld.z);
+    // Drifts: the wind laid the snow in soft waves with blue shade between them.
+    float drift = smoothstep(0.3, 0.75, q.a + 0.25 * r.z);
+    vec3 snow = (uLightTop * 0.75 + uLightKey * 0.22) * mix(vec3(0.5, 0.7, 1.0), vec3(1.0), drift) + uSkyLow * 0.12 + uTownLight * town * drift * 0.16;
+    snow = mix(snow, uTop * 1.1 + uLightKey * 0.35, edge * 0.55);
+    vec3 cliff = uTop * 0.55 + uLightTop * 0.18;
+    float floe = max(side, top);
+    c = mix(c, mix(mix(cliff, snow, top), mix(uMid, uSkyLow, 0.35), smoothstep(60.0, 420.0, far) * 0.8), floe);
+    cover = max(cover, floe);
+  }
   gl_FragColor = vec4(finish(c), cover);
 }`;
 
@@ -126,7 +193,7 @@ function sheet([across, along]: [number, number]) {
 const CROSSING = 0.45;
 
 export function createSurface() {
-  const ripple = { value: null as Texture | null }, uniforms = { ...seaUniforms, uRipple: ripple, uTown: sea.town, uTownLight: sea.townLight };
+  const ripple = { value: null as Texture | null }, uniforms = { ...seaUniforms, uRipple: ripple, uTown: sea.town, uTownLight: sea.townLight, uCalm: sea.calm, uIce: sea.ice, uIceMap: sea.iceMap };
   const under = new Mesh(new BufferGeometry(), new ShaderMaterial({ uniforms, vertexShader, fragmentShader: below, side: BackSide }));
   const over = new Mesh(under.geometry, new ShaderMaterial({ uniforms, vertexShader, fragmentShader: above, side: FrontSide, transparent: true, depthWrite: false }));
   under.name = "surface from below";

@@ -8,13 +8,16 @@ import { lerp } from "./maths.ts";
 
 /** Places of a shoal around its middle. All are near enough to each other for a chain. */
 const TRIO = [[-1.6, -1], [1.6, -1], [0, 1.5]];
-const DIAMOND = [[-2.2, 0], [2.2, 0], [0, 1.7], [0, -1.7]];
+const SQUARE = [[-2, -1.2], [2, -1.2], [-2, 1.4], [2, 1.4]];
+const DIAMOND = [[-2.4, 0], [2.4, 0], [0, 1.8], [0, -1.8], [0, 0]];
 const FLOWER = [[0, 0], [-2.6, 0.4], [2.6, 0.4], [-1.3, 2.1], [1.3, 2.1], [0, -2.1]];
-const shapeFor = (d: number): number[][] => (d < 0.3 ? TRIO : d < 0.62 ? DIAMOND : FLOWER);
+/** How fast a shoal swims along, so there is time to trap one after the other. */
+export const DRIFT = 4.4;
+const shapeFor = (d: number): number[][] => (d < 0.45 ? DIAMOND : FLOWER);
 
-/** A shoal drifts ahead of the swimmer, so there is time to trap one after the other. Then one pop takes all. */
+/** Trap them one by one, then one pop takes all. */
 function shoal(p: Placer, z: number, x: number, y: number, shape: number[][], skin = "clown"): void {
-  shape.forEach(([dx, dy], i) => p.fish(z, x + dx, y + dy, { skin, vz: 3.4, mover: hover, amp: 0.25, freq: 1.4, phase: i, quiet: i > 0 }));
+  shape.forEach(([dx, dy], i) => p.fish(z, x + dx, y + dy, { skin, vz: DRIFT, mover: hover, amp: 0.25, freq: 1.4, phase: i, quiet: i > 0 }));
 }
 
 const chains: Pattern[] = [
@@ -41,8 +44,8 @@ const chains: Pattern[] = [
     id: "shoalPuff", group: "chain", length: 48, from: 0.3, choice: "which one first: the puff swells",
     place(p) {
       const x = p.r(-3, 3);
-      shoal(p, 38, x, -4.8, TRIO);
-      p.fish(38, x, -5, { skin: "puff", vz: 3.4 });
+      shoal(p, 38, x, -4.8, SQUARE);
+      p.fish(38, x, -5, { skin: "puff", vz: DRIFT });
       p.coins(4, 0, 10, () => x, () => -4.5);
     },
   },
@@ -51,18 +54,22 @@ const chains: Pattern[] = [
 /**
  * A ridge splits the way. The calm side has a few coins, the risky side has the treasure and its guards.
  * The ridge and both sides can be seen for more than 3 s before the choice.
+ * The last chest of the risky side is a big one, so the prize shows itself from afar.
  */
 export function fork(p: Placer, risky: (p: Placer) => void): void {
   p.hazard("ridge", 28, 0, -5);
-  p.coins(5, 18, 38, () => -4.5, () => -4);
-  risky(p);
+  // The line starts in the middle and leads around the rock, so nobody has to swim into it to learn.
+  p.coins(6, 2, 36, (t) => -4.5 * Math.min(1, t * 3), () => -4);
+  const chests: (readonly [number, number])[] = [];
+  risky({ ...p, chest: (z, x) => { chests.push([z, x]); } });
+  chests.forEach(([z, x], i) => p.chest(z, x, i === chests.length - 1));
 }
 
 const forks: Pattern[] = [
   {
     // Chests under puffs: shoot them from afar, or slip through.
     id: "forkPuffs", group: "fork", length: 48, choice: "calm side or treasure under puffs",
-    place: (p) => fork(p, () => {
+    place: (all) => fork(all, (p) => {
       p.chest(22, 4.5);
       p.chest(35, 5.5);
       p.fish(22, 3.2, -7, { skin: "puff", vz: -0.5 });
@@ -74,17 +81,18 @@ const forks: Pattern[] = [
   {
     // A big shoal behind two hunters: rich for a chain.
     id: "forkShoal", group: "fork", length: 48, from: 0.3, choice: "calm side or a rich shoal behind hunters",
-    place: (p) => fork(p, () => {
+    place: (all) => fork(all, (p) => {
       p.fish(16, 3.5, -3, { skin: "tang", vz: -4 });
       p.fish(20, 5.5, -6, { skin: "tang", vz: -4, quiet: true });
       shoal(p, 38, 4.6, -4.8, FLOWER);
-      p.chest(38, 5);
+      p.chest(24, 3.4);
+      p.chest(44, 5);
     }),
   },
   {
     // Three lights in the dark. The true treasure is the one that does not pulse.
     id: "forkLights", group: "fork", length: 48, from: 0.55, choice: "calm side, and which light is treasure",
-    place: (p) => fork(p, () => {
+    place: (all) => fork(all, (p) => {
       p.fish(20, 3, -4, { skin: "angler", a: 1, vz: -0.5, mover: hover, amp: 0.5, freq: 1.3 });
       p.fish(27, 6, -6, { skin: "angler", a: 1, vz: -0.5, mover: hover, amp: 0.5, freq: 1.3, phase: 2, quiet: true });
       p.fish(34, 3.5, -7.5, { skin: "angler", a: 1, vz: -0.5, mover: hover, amp: 0.5, freq: 1.3, phase: 4, quiet: true });
@@ -134,7 +142,14 @@ const sharks: Pattern[] = [
 ];
 
 const songs: Pattern[] = [
-  { id: "song", group: "song", length: 86, choice: "remember the order", place: (p) => p.song(68) },
+  {
+    id: "song", group: "song", length: 86, choice: "remember the order",
+    place(p) {
+      p.song(68);
+      // The way on, while the water is still free of hunters.
+      p.coins(5, 78, 90, (t) => 3 * t, () => -5);
+    },
+  },
 ];
 
 /** Fish that hunt from both sides end up side by side, which makes a chain. */

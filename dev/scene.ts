@@ -1,14 +1,21 @@
 /**
  * Test page for the picture, without the rules: a stand-in swims forward and dives.
  * ?at=0.6 place on the way · &depth=5 fixed depth, otherwise it dives up and down · &gloom=1 · &phase=arrival · &tier=low
- * &show=title|shop · &w=844&h=390 size of the canvas · &speed=0 stands still · &t=20 seconds that have already passed
+ * &show=title|shop|map (map: &city=ice&locked=1) · &w=844&h=390 size of the canvas · &speed=0 stands still · &t=20 seconds that have already passed
  * &real=1 the real rules with a scripted player (&at then jumps there, also &at=boss)
+ * &calm=1 the player does nothing, so that every film moment plays to its end
+ * &find=coin&gap=-1 swims on until a coin is that far ahead (&near metres to the side)
+ * &real=1&at=boss&mouth=20&depth=3 the boss holds its mouth open that far ahead, at the height of the swimmer
+ * &real=1&at=boss&stage=2&open=0.6 the fight as played, 0.6 s after the mouth opened in stage 2
+ * &late=1 the large pieces only load during the swim, as in the game
  * &next=ice&mix=0.5 mixed sea · &info=1 numbers. In the console: await bench(60).
  */
-import type { PetId, Phase, PlainCity, Show, Swim, SwimSetup } from "../src/contract.ts";
-import { AddEquation, CustomBlending, OneFactor, type Mesh, type Scene, type ShaderMaterial, type WebGLRenderer } from "three";
+import type { CityId, PetId, Phase, PlainCity, Show, Swim, SwimSetup } from "../src/contract.ts";
+import { AddEquation, CustomBlending, Group, Matrix4, OneFactor, Vector3, type Mesh, type Scene, type ShaderMaterial, type WebGLRenderer } from "three";
 import { createSwim, pilot, skipTo, stepSwim } from "../src/sim/index.ts";
 import { createScene } from "../src/scene/index.ts";
+import { toy } from "../src/scene/kit.ts";
+import { createCopies, loadModel } from "../src/scene/models.ts";
 
 const query = new URLSearchParams(location.search), number = (name: string, other: number) => Number(query.get(name) ?? other);
 const canvas = document.querySelector("canvas")!, info = document.querySelector("pre")!;
@@ -27,8 +34,18 @@ const swim: Swim = real ? createSwim(setup) : {
 
 if (real && query.has("at")) skipTo(swim, query.get("at") === "boss" ? "boss" : number("at", 0));
 
+let held = false;
 function step(dt: number) {
-  if (real) { stepSwim(swim, pilot(swim, "strong"), dt); swim.me.hearts = 3; return; }
+  if (held && swim.boss) {
+    const { me, boss } = swim;
+    me.y = -number("depth", 3); me.x = number("x", 0); me.vx = me.vy = 0; me.z += me.speed * dt; me.stroke = (me.stroke + dt * 0.8) % 1;
+    swim.time += dt;
+    Object.assign(boss, { act: "inhale", tell: false, actT: boss.actT + dt, x: me.x, y: me.y, z: me.z + number("mouth", 20), vx: 0, vy: 0, vz: me.speed, yaw: 0, pitch: 0 });
+    boss.data[1] = 1;
+    for (const part of boss.parts) if (part.name === "mouth") part.state = "open";
+    return;
+  }
+  if (real) { stepSwim(swim, query.has("calm") ? { dx: 0, dy: 0, shoot: false } : pilot(swim, "strong"), dt); swim.me.hearts = 3; return; }
   const { me } = swim, oldX = me.x, oldY = me.y;
   swim.time += dt;
   swim.phaseT += dt;
@@ -54,8 +71,21 @@ tools.addEventListener("observe", (event) => {
 });
 
 const scene = await createScene(canvas), what = query.get("show");
-const show: Show | null = what === "title" ? { type: "title" } : what === "shop" ? { type: "shop", look: "", bubbleLook: "", pet: query.get("pet") as PetId | null, flippers: 0, bubbles: 0 } : null;
+const show: Show | null = what === "map" ? { type: "map", city: (query.get("city") ?? "beach") as CityId, locked: query.has("locked") } : what === "title" ? { type: "title", look: "", flippers: 0 } : what === "shop" ? { type: "shop", look: "", bubbleLook: "", pet: query.get("pet") as PetId | null, flippers: 0, bubbles: 0 } : null;
 scene.setReduced(query.has("reduced"));
+// ?model=reef,boulder puts a part of a file from public/models beside the swimmer, near and far. Without a name: all parts in a row.
+if (query.has("model")) {
+  const [file, one] = query.get("model")!.split(","), model = await loadModel(file), row = new Group(), size = number("size", 1);
+  (one ? [one, one, one] : model.names).forEach((name, i, all) => {
+    const part = model.part(name), look = toy({ ...part.maps, mask: (query.get("mask") ?? "gloss") as "gloss", gloss: number("gloss", 0.5), through: number("through", 0), wakes: query.has("wakes"), glow: number("glow", 0) }), copies = createCopies(part, look, 1);
+    const wide = part.size.max.x - part.size.min.x, x = one ? [-2.4, 2.4, 0][i] * wide * size : (i - (all.length - 1) / 2) * number("gap", 3), z = one ? [-3, -3, -30][i] : -3;
+    copies.begin(); copies.put(new Matrix4().makeRotationY(number("turn", 0)).scale(new Vector3(size, size, size)).setPosition(x, number("y", -4), z)); copies.flush();
+    row.add(copies.group);
+  });
+  stageScene.add(row);
+}
+// ?late=1 loads as the game does: the second half of the pieces only comes while the swim runs.
+if (!query.has("late")) await Promise.all(["reef-rocks", "reef-deep"].map((file) => loadModel(file).catch(() => null)));
 await scene.prepare(setup, "", "", (part) => { info.textContent = `${Math.round(part * 100)}%`; });
 
 let last = performance.now(), cost = 0, taken: { gaps: number[]; costs: number[] } | null = null;
@@ -65,8 +95,28 @@ function draw(dt: number) {
   else { step(dt); scene.draw(swim, swim.events, dt, 0); swim.events.length = 0; }
   cost = performance.now() - from;
 }
+if (query.has("mouth")) {
+  for (let i = 0; i < 1200 && (!swim.boss || swim.phase !== "boss"); i++) { stepSwim(swim, { dx: 0, dy: 0, shoot: false }, 1 / 60); swim.me.hearts = 3; }
+  swim.events.length = swim.bubbles.length = swim.things.length = 0;
+  swim.boss!.actT = 0;
+  held = true;
+}
 // Skips ahead in small steps, so that the camera has settled for a picture.
 for (let t = number("t", 0); t > 0; t -= 1 / 30) draw(1 / 30);
+// Swims on until something of this kind or skin is this near, for pictures of things that pass.
+if (query.has("stage")) {
+  // The scripted player fights until the boss opens its mouth in this stage, then a little longer.
+  let open = 0;
+  for (let i = 0; i < 12000 && open < number("open", 0.6); i++) {
+    draw(1 / 60);
+    const { boss } = swim;
+    open = boss && boss.stage === number("stage", 0) && boss.parts.some((part) => part.state === "open") ? open + 1 / 60 : 0;
+  }
+}
+if (query.has("find")) {
+  const name = query.get("find"), gap = number("gap", 3);
+  for (let i = 0; i < 6000 && !swim.things.some((t) => (t.kind === name || (t as { skin?: string }).skin === name) && t.z - swim.me.z < gap && Math.abs(t.x - swim.me.x) < number("near", 3)); i++) draw(1 / 60);
+}
 
 let frames = 0;
 requestAnimationFrame(function loop(now) {
@@ -104,7 +154,7 @@ async function cost60(seconds: number, every = 1 / 60) {
     await rest();
   }
   const rank = (list: number[], share: number) => +[...list].sort((a, b) => a - b)[Math.floor((list.length - 1) * share)].toFixed(2);
-  return { frames: all.length, whole: [0.5, 0.95, 0.99, 1].map((r) => rank(all, r)), script: [0.5, 0.95, 0.99, 1].map((r) => rank(script, r)), lateCount: late.length, late: late.slice(0, 12), before, after: built(), ...scene.stats() };
+  return { frames: all.length, whole: [0.5, 0.95, 0.99, 1].map((r) => rank(all, r)), script: [0.5, 0.95, 0.99, 1].map((r) => rank(script, r)), lateCount: late.length, late: late.sort((a, b) => parseFloat(b) - parseFloat(a)).slice(0, 12), before, after: built(), ...scene.stats() };
 }
 /**
  * How many times each pixel is worked on, for solid and for see-through things. Every surface adds one step of gray.
@@ -136,3 +186,23 @@ function snap() {
   return canvas.toDataURL("image/jpeg", 0.92);
 }
 Object.assign(window, { snap, bench, cost60, overdraw, stageScene, scene, swim, ready: true });
+
+/** Looks for scenery inside the space of the swimmer, corner by corner, at the places of the picture now. Ridges are meant to be there. */
+Object.assign(window, { inTheWay() {
+  const found: Record<string, number[]> = {}, at = new Vector3(), m = new Matrix4();
+  stageScene.traverse((o) => {
+    const mesh = o as Mesh & { count: number; instanceMatrix?: { array: Float32Array } };
+    if (!mesh.instanceMatrix || o.parent?.parent?.name !== "scenery" || ["ridge", "pillar"].includes(o.name)) return;
+    const p = mesh.geometry.attributes.position;
+    for (let i = 0; i < mesh.count; i++) {
+      m.fromArray(mesh.instanceMatrix.array, i * 16);
+      let most = 0, z = 0;
+      for (let k = 0; k < p.count; k += 2) {
+        at.fromBufferAttribute(p as never, k).applyMatrix4(m);
+        if (Math.abs(at.x) < 8.7 && at.y > -10.3) { const deep = Math.min(8.7 - Math.abs(at.x), at.y + 10.3); if (deep > most) { most = deep; z = -at.z; } }
+      }
+      if (most > 0.05) { const f = (found[o.name] ??= [0, 0, 0]); f[0]++; if (most > f[1]) { f[1] = Math.round(most * 100) / 100; f[2] = Math.round(z); } }
+    }
+  });
+  return JSON.stringify(found);
+} });

@@ -16,12 +16,12 @@ export type Picture = {
   things: Seen[];
   count: number;
   /** open, mx, my, mz: a part that takes bubbles now, and its place. r: the hard body. */
-  boss: { on: boolean; id: BossId; stage: number; actT: number; parts: BossPart[]; data: number[]; x: number; y: number; z: number; vx: number; vy: number; vz: number; r: number; open: boolean; mx: number; my: number; mz: number; act: string };
+  boss: { on: boolean; id: BossId; stage: number; actT: number; actLong: number; parts: BossPart[]; data: number[]; x: number; y: number; z: number; vx: number; vy: number; vz: number; r: number; open: boolean; mx: number; my: number; mz: number; act: string };
 };
 
 export const newPicture = (): Picture => ({
   time: -1, meZ: 0, things: [], count: 0,
-  boss: { on: false, id: "puffer", stage: 0, actT: 0, parts: [], data: [], x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, r: 0, open: false, mx: 0, my: 0, mz: 0, act: "" },
+  boss: { on: false, id: "puffer", stage: 0, actT: 0, actLong: 0, parts: [], data: [], x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, r: 0, open: false, mx: 0, my: 0, mz: 0, act: "" },
 });
 
 function next(p: Picture): Seen {
@@ -70,7 +70,7 @@ export function look(swim: Swim, p: Picture, eyes: Eyes): void {
     const s = next(p);
     s.id = c.id; s.kind = c.kind; s.skin = c.skin;
     s.x = c.x; s.y = c.y; s.z = c.z; s.vx = c.vx; s.vy = c.vy; s.vz = c.vz;
-    s.hx = c.hx; s.hy = c.hy; s.hz = c.hz; s.yaw = c.yaw; s.mood = c.mood; s.moodT = c.moodT; s.state = c.state; s.age = c.age; s.amp = c.amp; s.phase = c.phase; s.aimX = c.aimX; s.a = c.a; s.b = c.b;
+    s.hx = c.hx; s.hy = c.hy; s.hz = c.hz; s.yaw = c.yaw; s.mood = c.mood; s.moodT = c.moodT; s.state = c.state; s.age = c.age; s.amp = c.amp; s.phase = c.phase; s.aimX = c.aimX; s.a = c.a; s.b = c.b; s.back = c.back;
     s.saved = false;
     s.danger = !isTreasure(c.kind) && !isPuzzle(c.kind) && c.mood !== "trapped"
       && !(c.kind === "hazard" && HAZARDS[c.skin].touch === "none");
@@ -99,7 +99,7 @@ function lookAtBoss(boss: Boss | null, p: Picture): void {
   if (!boss) return;
   s.x = boss.x; s.y = boss.y; s.z = boss.z;
   s.vx = boss.vx ?? 0; s.vy = boss.vy ?? 0; s.vz = boss.vz ?? 0;
-  s.act = boss.act; s.id = boss.id; s.stage = boss.stage; s.actT = boss.actT;
+  s.act = boss.act; s.id = boss.id; s.stage = boss.stage; s.actT = boss.actT; s.actLong = boss.actLong;
   boss.data.forEach((v, i) => { s.data[i] = v; });
   s.parts.length = Math.min(s.parts.length, boss.parts.length);
   boss.parts.forEach((part, i) => { s.parts[i] = Object.assign(s.parts[i] ?? {}, part); });

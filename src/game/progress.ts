@@ -18,9 +18,9 @@ const MIXES: Partial<Record<CityId, readonly PlainCity[]>> = {
   fireice: ["volcano", "ice"], candypirate: ["candy", "pirate"], robovolcano: ["robot", "volcano"],
 };
 
-/** An average first win in a city pays for the next one. scripts/balance.ts prints what a win brings. */
+/** An average first win in a city pays for the next one, see scripts/journey.ts. Later prices stay flat, because an average win does. */
 const PRICES: Record<CityId, number> = {
-  beach: 0, ice: 150, pirate: 180, volcano: 200, robot: 220, candy: 240, fireice: 260, candypirate: 280, robovolcano: 300, crazy: 320,
+  beach: 0, ice: 200, pirate: 230, volcano: 250, robot: 260, candy: 260, fireice: 260, candypirate: 260, robovolcano: 260, crazy: 260,
 };
 
 export function freshProgress(): Progress {
@@ -124,7 +124,7 @@ export function openCity(p: Progress, city: CityId): Progress {
 }
 
 /** Quiet help: easier after losses in a row, a little harder after many wins in a row. */
-function helpFor(losses: number, wins: number): number {
+export function helpFor(losses: number, wins: number): number {
   if (losses >= 3) return -1;
   if (losses === 2) return -0.6;
   if (wins >= 5) return 1;
@@ -173,6 +173,6 @@ export function setupFor(p: Progress, city: CityId, seed: number): SwimSetup {
   const themes = themesOf(city, seed, level);
   return {
     city, themes, bosses: themes.slice(0, 2).map((t) => BOSS_OF[t]), level, seed,
-    upgrades: { ...p.upgrades }, pet: p.pet, help: p.help, first: !p.won.length, shells: p.shells ?? 2, puzzles: { ...p.puzzles },
+    upgrades: { ...p.upgrades }, pet: p.pet, help: p.help, shells: p.shells ?? 2, puzzles: { ...p.puzzles }, first: !p.won.length,
   };
 }

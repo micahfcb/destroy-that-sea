@@ -8,6 +8,7 @@ import { placePattern } from "../src/sim/course.ts";
 import { createSwim, pilot, skipTo, stepSwim } from "../src/sim/index.ts";
 import { CHAIN_PAY, PAY, SAFE, SPEED } from "../src/sim/rules.ts";
 import type { Placement, Sea } from "../src/sim/state.ts";
+import { send } from "../src/sim/things.ts";
 import { newSea, openSea, REST, run, setup } from "./simTools.ts";
 
 const things = (place: (p: Placer) => void): Placement[] =>
@@ -97,34 +98,6 @@ test("a fish takes one bubble, a touch pops it, and it pays", () => {
   assert.equal(sea.me.hearts, 3);
 });
 
-test("the next bubbles fly past a trapped animal, and only the body pops it", () => {
-  const sea = openSea(things((p) => p.fish(0, 0, -2.5, { vz: 0 })));
-  while (sea.things.length === 0 || sea.things[0].z - sea.me.z > 32) run(sea, STEP);
-  const fish = sea.things[0];
-  for (let i = 0; i < 6; i++) {
-    run(sea, 2 * STEP, { ...REST, shoot: true });
-    run(sea, 0.23);
-  }
-  assert.equal(fish.mood, "trapped");
-  assert.deepEqual(names(sea.events).filter((n) => n === "trap" || n === "pop" || n === "bounce"), ["trap"]);
-  run(sea, 3);
-  assert.ok(names(sea.events).includes("pop"));
-});
-
-test("a bubble that starts 2 m too high or too low still traps a fish at normal distance", () => {
-  for (const off of [-2, 2]) {
-    for (const far of [14, 20, 28]) {
-      const sea = openSea(things((p) => p.fish(0, 0, -5 + off, { vz: 0 })));
-      run(sea, 1, moveBy(0, -2.5));
-      while (sea.things.length === 0 || sea.things[0].z - sea.me.z > far) run(sea, STEP);
-      assert.ok(Math.abs(Math.abs(sea.things[0].y - sea.me.y) - 2) < 0.2);
-      run(sea, STEP, { ...REST, shoot: true });
-      run(sea, 0.9);
-      assert.ok(names(sea.events).includes("trap"), `${off} m at ${far} m`);
-    }
-  }
-});
-
 test("trapped animals near each other pop in a chain that pays more and more", () => {
   const sea = openSea(things((p) => { for (let i = 0; i < 4; i++) p.fish(i * 3, 0, -2.5, { vz: 0 }); }));
   while (sea.things.length < 4 || sea.things[0].z - sea.me.z > 12) run(sea, STEP);
@@ -135,6 +108,62 @@ test("trapped animals near each other pop in a chain that pays more and more", (
   assert.equal(sea.money, PAY.fish * CHAIN_PAY.slice(0, 4).reduce((a, b) => a + b));
   assert.ok(sea.money > 5 * 4 * PAY.fish, "far more than four single pops");
   assert.equal(sea.bestChain, 4);
+});
+
+test("a bubble flies through a trapped animal and takes the next one", () => {
+  const sea = openSea(things((p) => { p.fish(0, 0, -2.5, { vz: 0 }); p.fish(6, 0, -2.5, { vz: 0 }); }));
+  while (sea.things.length < 2 || sea.things[0].z - sea.me.z > 20) run(sea, STEP);
+  sea.things[0].mood = "trapped";
+  sea.things[0].moodT = 0;
+  run(sea, STEP, { ...REST, shoot: true });
+  run(sea, 0.8);
+  assert.deepEqual(sea.things.map((c) => c.mood), ["trapped", "trapped"]);
+  assert.ok(!names(sea.events).includes("pop"));
+});
+
+test("aim help: an error of 2 m in height still hits at a normal distance, and the picture is told where", () => {
+  for (const off of [2, -2]) {
+    const sea = openSea(things((p) => p.fish(0, 0, -5 + off, { vz: 0 })));
+    sea.me.y = sea.wantY = -5;
+    while (sea.things.length === 0 || sea.things[0].z - sea.me.z > 20) run(sea, STEP);
+    assert.equal(sea.aim?.id, sea.things[0].id);
+    run(sea, STEP, { ...REST, shoot: true });
+    run(sea, 0.8);
+    assert.equal(sea.things[0].mood, "trapped");
+  }
+  const empty = openSea();
+  run(empty, STEP);
+  assert.deepEqual([empty.aim?.id, empty.aim!.z - empty.me.z > 15], [0, true]);
+});
+
+test("a trapped animal floats less high in the dark than in the sun", () => {
+  for (const [place, low, high] of [[0.1, -2.2, -1.1], [0.7, -10, -2.4]] as const) {
+    const sea = newSea();
+    skipTo(sea, place);
+    const fish = send(sea, "fish", "clown", { y: -3.2, z: sea.me.z + 40 });
+    fish.mood = "trapped";
+    run(sea, 2.5);
+    assert.ok(fish.y > low && fish.y < high, `${place}: ${fish.y.toFixed(1)}`);
+  }
+});
+
+test("a trap gives breath back, a miss takes more", () => {
+  const costs = (fish: boolean): number => {
+    const sea = openSea();
+    if (fish) send(sea, "fish", "clown", { y: sea.me.y, z: sea.me.z + 14 });
+    const { breath } = sea.me;
+    run(sea, STEP, { ...REST, shoot: true });
+    // Breath does not come back by itself while the button stays down, or nearly not.
+    let least = 1;
+    for (let i = 0; i < 100; i++) {
+      sea.nextShot = 9;
+      stepSwim(sea, { ...REST, shoot: true }, STEP);
+      least = sea.me.breath;
+    }
+    return breath - least;
+  };
+  assert.ok(costs(true) < 0.06, `${costs(true)}`);
+  assert.ok(costs(false) > costs(true) + 0.1, `${costs(false)}`);
 });
 
 test("a trapped animal that nobody pops breaks out angry", () => {

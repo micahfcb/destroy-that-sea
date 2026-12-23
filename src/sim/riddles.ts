@@ -96,7 +96,7 @@ export function touchGate(sea: Sea, c: Critter): void {
 const still: Mover = { step() {} };
 
 /** A small bob, so that it looks alive. */
-export const tokenMover: Mover = {
+const tokenMover: Mover = {
   step(c) {
     c.vy = 0.3 * Math.cos(c.age * 1.8 + c.phase);
   },
@@ -106,7 +106,7 @@ export const tokenMover: Mover = {
  * Locks learn at their first step which key was taken, so that exactly one of them fits.
  * phase = place in the row, amp = how many there are, freq = the place that will fit.
  */
-export const lockMover: Mover = {
+const lockMover: Mover = {
   step(c, sea, dt) {
     if (c.age > dt * 1.5 || sea.puzzle?.id !== c.b) return;
     c.a = (sea.puzzle.value + ((c.phase - c.freq + c.amp) % c.amp)) % 4;

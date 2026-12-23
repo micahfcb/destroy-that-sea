@@ -27,4 +27,6 @@ export type BossSounds = {
     sound: string;
     play(near: number, boss: Boss): { gain: number; rate: number };
   }[];
+  /** An extra invitation in the act where the boss can be hurt, from this `boss.missed` on. */
+  call?: { act: RegExp; sound: string; missed: number; after: number };
 };

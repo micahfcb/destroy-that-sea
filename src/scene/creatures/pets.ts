@@ -22,7 +22,7 @@ export function createPets(shared: Shared): ScenePart {
     let h = built.get(id);
     if (!h) {
       const s = pets[id];
-      h = new Shoal(s.model(1).geometry(), swimming(s.build, { gloss: 0.8, ...s.look }), 1);
+      h = new Shoal(s.model!(1).geometry(), swimming(s.build, { gloss: 0.8, ...s.look }), 1);
       built.set(id, h);
       group.add(h.mesh);
     }

@@ -12,9 +12,11 @@ export function goalsFor(setup: SwimSetup): Goal[] {
   const goal = (g: { id: Goal["id"]; need: number }): Goal => ({ id: g.id, need: g.need, have: 0, done: false });
   const of = (i: number): readonly { id: Goal["id"]; need: number }[] => CITIES[setup.themes[i]]?.goals ?? FALLBACK;
   if (setup.themes.length < 2) return [{ id: "arrive", need: 1 } as const, ...of(0)].map(goal);
+  // Each world has only half of the way, so there are fewer chests.
+  const share = (g: { id: Goal["id"]; need: number }) => (g.id === "chests" ? { ...g, need: Math.ceil(g.need * 0.6) } : g);
   const one = of(0)[setup.level % 2];
   const two = of(1).find((g) => g.id !== one.id) ?? FALLBACK.find((g) => g.id !== one.id)!;
-  return [{ id: "arrive", need: 1 } as const, one, two].map(goal);
+  return [{ id: "arrive", need: 1 } as const, one, two].map(share).map(goal);
 }
 
 export function watchGoals(sea: Sea): void {
@@ -36,8 +38,8 @@ function haveOf(sea: Sea, g: Goal): number {
     case "clam": return sea.clams;
     case "clever": return sea.clevers;
     case "chests": return sea.chests;
-    // The boss at the first try, and hearts left at the end of a swim without a second try.
-    case "boss": return sea.phase === "bossOut" && sea.retries > 0 ? 1 : 0;
-    case "hearts": return sea.arrived && sea.retries > 0 ? sea.me.hearts : 0;
+    // The boss at the first try, and hearts left at the end of a whole swim.
+    case "boss": return sea.phase === "bossOut" && sea.setup.atBoss === undefined ? 1 : 0;
+    case "hearts": return sea.arrived && sea.setup.atBoss === undefined ? sea.me.hearts : 0;
   }
 }

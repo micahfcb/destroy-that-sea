@@ -4,7 +4,7 @@
  */
 import type { Boss, Bubble, PuzzleLevels, PuzzleName, Swim, SwimEvent, Swimmer, Thing } from "../contract.ts";
 import type { Act, BossRules } from "./bosses/types.ts";
-import type { CityRules, Stretch } from "./cities/types.ts";
+import type { Stretch } from "./cities/types.ts";
 import type { Rng } from "./maths.ts";
 import type { Kit } from "./rules.ts";
 
@@ -16,6 +16,7 @@ export type Mover = {
 };
 
 export type Critter = Thing & {
+  back: boolean;
   mover: Mover;
   age: number;
   /** Numbers for the way it moves. Each mover says what it does with them. */
@@ -24,6 +25,10 @@ export type Critter = Thing & {
   state: number; stateT: number;
   /** A locked aim, or the centre of a turn. */
   aimX: number; aimY: number;
+  /** Where the swimmer was a moment ago, for hunters. Who hides on purpose was behind the rock then and now. */
+  hidX: number; hidY: number;
+  /** The group of this hot fish was announced. */
+  told: boolean;
   /** 1 after a bubble hit, falls to 0. */
   slow: number;
   /** It has hit the swimmer or was passed, so it is harmless now. */
@@ -38,6 +43,8 @@ export type Critter = Thing & {
 export type Shot = Bubble & {
   target: Critter | null;
   targetId: number;
+  /** Shot by the swimmer and not by the pet, so it costs and gives breath. */
+  mine: boolean;
   /** The look of something that a boss throws, for the hit event. */
   skin: string;
 };
@@ -55,6 +62,8 @@ export type Placement = {
   mover: Mover;
   amp: number; freq: number; phase: number;
   quiet: boolean;
+  /** For shells and clams: this song wants the reverse order. */
+  back?: boolean;
 };
 
 export type Fight = {
@@ -63,6 +72,8 @@ export type Fight = {
   turn: number;
   mode: "demo" | "stage" | "dizzy" | "swap" | "leave";
   rules: BossRules;
+  /** The running act, and whether the player hurt or tricked the boss in it. */
+  now: Act | null; used: boolean;
   /** Place in the act list. */
   act: number;
   /** Good hits still needed in this stage, and at its start. */
@@ -83,14 +94,14 @@ export type Fight = {
 /** The running token and gate puzzle. id tells its tokens and gates from those of others. */
 export type Riddle = { id: number; name: PuzzleName; value: number; need: number; over: boolean };
 
-export type Sea = Omit<Swim, "things" | "bubbles" | "me" | "boss" | "puzzle"> & {
+export type Sea = Omit<Swim, "things" | "bubbles" | "me" | "boss" | "puzzle" | "aim"> & {
+  aim: NonNullable<Swim["aim"]>;
   me: Swimmer & { winded: boolean };
   things: Critter[];
   bubbles: Shot[];
   boss: Boss | null;
   rng: Rng;
   kit: Kit;
-  city: CityRules;
   /** Where the finger wants the swimmer, and how fast it moves. */
   wantX: number; wantY: number;
   wantVx: number; wantVy: number;

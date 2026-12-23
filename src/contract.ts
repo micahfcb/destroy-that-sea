@@ -42,11 +42,13 @@ export type SwimSetup = {
   pet: PetId | null;
   /** -1 gentler, 0 normal, 1 harder. Chosen quietly from recent results. */
   help: number;
-  /** True until the first city was won: fewer hunters and more room between the patterns. */
-  first?: boolean;
   /** Shells in a song puzzle, 2 to 4. Grows with success. 2 when missing. */
   shells?: number;
   puzzles?: PuzzleLevels;
+  /** Nothing was won yet: a milder sea with fewer hunters and more room. */
+  first?: boolean;
+  /** Another try after a loss at the boss: the swim starts there, in this stage (0, 1, 2), with full hearts. Missing: from the beach. */
+  atBoss?: number;
 };
 
 /** One control frame. Movement is relative: how far the finger asked the swimmer to move, in metres. */
@@ -98,6 +100,8 @@ export type Thing = {
   need: number;
   /** Free numbers for a hazard, for example the phase of a laser gate. The city file documents them. */
   a: number; b: number;
+  /** A shell or clam whose song has to be popped in the reverse order. */
+  back?: boolean;
 };
 
 export type Bubble = {
@@ -145,6 +149,8 @@ export type Boss = {
   /** Seconds since the boss was last hurt. */
   hurtT: number;
   parts: BossPart[];
+  /** Chances to hurt it that passed without a hit, in a row. 0 after a hit or a new stage. From 2 on, picture and sound call. */
+  missed?: number;
   /** Free numbers per boss. The boss file documents them. */
   data: number[];
 };
@@ -181,7 +187,7 @@ export type SwimEvent =
   | { type: "saved"; by: PetId } // the puffer pet took the hit
   | { type: "near"; id: number; kind: Kind } // a close miss
   /** The shell puzzle: a shell sings its tone, the player pops a right or a wrong one, the clam opens or closes for good. */
-  | { type: "song"; what: "sing" | "right" | "wrong" | "open" | "shut"; tone: number; x: number; y: number; z: number }
+  | { type: "song"; what: "sing" | "right" | "wrong" | "open" | "shut"; tone: number; x: number; y: number; z: number; back?: boolean }
   /** An animal was beaten with its own weakness, for example a charge into a rock. */
   | { type: "clever"; trick: string; x: number; y: number; z: number; money?: number }
   /** A hot fish was shot and burst. Sparks fly at the swimmer as foe bubbles with the skin "spark". */
@@ -224,6 +230,8 @@ export type Swim = {
   bestChain: number;
   /** Always three. Kept for the lifetime of the swim. */
   goals: Goal[];
+  /** Where the next bubble goes: the place of the animal that the aim help leads it to (its id), or a point 20 m straight ahead (id 0). */
+  aim?: { x: number; y: number; z: number; id: number };
   /** Songs: one more for each opened clam, one less for each that closed. */
   songScore?: number;
   /** The token and gate puzzle that runs now. value: the symbol of the key in the hand, or the dots in the jar so far (-1 nothing yet).
@@ -231,7 +239,7 @@ export type Swim = {
   puzzle?: { name: PuzzleName; value: number; need: number; over: boolean } | null;
   /** Like songScore, for each kind of puzzle. */
   puzzleScore?: PuzzleLevels;
-  /** 1 until a boss fight was lost, then 0. A lost fight starts again in the stage that was reached, as often as needed. */
+  /** Always 0: another try at a boss is a new swim, see SwimSetup.atBoss. */
   retries: number;
   /** Filled by stepSwim. The caller reads it and empties it. */
   events: SwimEvent[];
@@ -271,7 +279,10 @@ export type Tier = "low" | "mid" | "high";
 
 /** What the scene shows when nobody swims. */
 export type Show =
-  | { type: "title" }
+  /** The swimmer the player chose, with its flippers. */
+  | { type: "title"; look: LookId; flippers: number }
+  /** The map: a full-screen view of one city, seen from the water. A locked one lies in mist and shadow. */
+  | { type: "map"; city: CityId; locked: boolean }
   | { type: "shop"; look: LookId; bubbleLook: LookId; pet: PetId | null; flippers: number; bubbles: number };
 
 export type GameScene = {

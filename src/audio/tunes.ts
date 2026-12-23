@@ -13,6 +13,14 @@ const ROW = 0.9;
 const CHAIN_OVER = 0.35;
 /** A shell song counts as over after this many seconds, and may then follow a new key of the music. */
 const SONG_OVER = 8;
+/** The four symbols, in half tones: circle, triangle, square, star. */
+const SYMBOLS = [0, 4, 7, 12];
+/** The dots in a jar climb these half tones. The jar shows its number first, so its last dot sounds like the last one of that. */
+const DOTS = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21];
+const DOT_EVERY = 0.12;
+/** Lights of one row follow each other faster than this. */
+const NEW_PUZZLE = 3;
+type Riddle = Extract<SwimEvent, { type: "puzzle" }>;
 type Song = Extract<SwimEvent, { type: "song" }>;
 
 /** All sounds that are notes of a small melody, so they ring in the key of the music. */
@@ -25,7 +33,11 @@ export class Tunes {
   private chain = 0;
   private lastPop = -9;
   private songKey = 0;
+  /** When the last dot of a gum has sounded. */
+  private dotsOver = 0;
   private lastSong = -99;
+  private puzzleKey = 0;
+  private lastPuzzle = -99;
 
   constructor(mixer: Mixer) {
     this.mixer = mixer;
@@ -76,7 +88,40 @@ export class Tunes {
     } else say(what === "wrong" ? "shellWrong" : what === "open" ? "clamOpen" : "clamShut");
   }
 
+  /** Before the first note of a song that wants the reverse order. */
+  turn(side: number): void {
+    this.mixer.play("songTurns", "warning", BIG, 1, rate(this.key), side);
+    this.mixer.duck(0.25, 1.2, 0.6);
+  }
+
+  /** Keys, rows of lights and sums. A symbol or a number always has the same pitch within one puzzle. `filled` is what the jar holds now. */
+  puzzle({ name, what, value }: Riddle, side: number, filled = 0, need = 0): void {
+    const { mixer } = this, now = mixer.now;
+    if ((what === "show" || (name === "keys" && what === "take")) && now - this.lastPuzzle > NEW_PUZZLE) this.puzzleKey = this.key;
+    this.lastPuzzle = now;
+    const say = (id: string, halfTones = 0, after = 0, gain = 1) =>
+      mixer.play(id, "warning", BIG, gain, rate(halfTones + this.puzzleKey), side, after);
+    let said = 0;
+    if (name !== "sum") {
+      say("symbol", SYMBOLS[value] ?? 0);
+      if (what === "take") say("keyTake", 0, 0.08);
+      said = 0.3;
+    } else {
+      // A gum that is too much fills the jar to its rim first.
+      const from = what === "show" ? 0 : what === "take" ? filled - value : filled;
+      const to = what === "show" ? value : what === "wrong" ? need : filled;
+      for (let i = Math.max(0, from); i < Math.min(to, DOTS.length); i++, said += DOT_EVERY) say("dot", DOTS[i], said);
+      // The dots of the last gum came with its own event, a moment ago.
+      if (what === "right") said = this.dotsOver - now;
+      this.dotsOver = now + said;
+    }
+    if (what === "right") say("puzzleRight", 0, Math.max(0, said));
+    if (what === "wrong") say("puzzleWrong", 0, said);
+    mixer.duck(0.3, Math.max(0.4, said) + (what === "right" ? 0.7 : 0), 0.65);
+  }
+
   forget(): void {
+    this.lastPuzzle = -99;
     this.chain = 0;
     this.lastSong = -99;
   }

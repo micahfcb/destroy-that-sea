@@ -1,9 +1,10 @@
 // Shared by the tests of the rules: swims with a fixed setup, and the search for an open path.
+import assert from "node:assert/strict";
 import { FLOOR, HALF_WIDTH, STEP, SURFACE, type SwimInput, type SwimSetup } from "../src/contract.ts";
 import { FIXED } from "../src/sim/animals/shark.ts";
 import { reachZ, touches } from "../src/sim/bodies.ts";
 import { createSwim, stepSwim } from "../src/sim/index.ts";
-import { BODY } from "../src/sim/rules.ts";
+import { BODY, CHAIN_REACH } from "../src/sim/rules.ts";
 import type { Placement, Sea } from "../src/sim/state.ts";
 import { isDanger } from "../src/sim/things.ts";
 
@@ -31,6 +32,9 @@ export function run(sea: Sea, seconds: number, input: SwimInput | (() => SwimInp
   for (let i = 0; i < steps; i++) stepSwim(sea, typeof input === "function" ? input() : input, STEP);
 }
 
+/** Where a swimmer waits while the search looks for a way. Rocks stand at none of these places. */
+export const HERE = [[0, -3], [-6, -1.5], [6, -9], [-5, -8], [5, -2]] as const;
+const CLEAR_SIGHT = 55;
 const CELL = 0.5;
 const COLS = Math.round((HALF_WIDTH * 2) / CELL) + 1;
 const ROWS = Math.floor((SURFACE - FLOOR) / CELL) + 1;
@@ -95,4 +99,44 @@ function onlyNearest(cells: Uint8Array, x: number, y: number): Uint8Array<ArrayB
   const out = new Uint8Array(cells.length);
   if (best >= 0) out[best] = 1;
   return out;
+}
+
+/** How many drifting fish are linked, each near enough to the next for a chain. */
+export function largestShoal(fish: Placement[]): number {
+  const left = new Set(fish);
+  let most = 0;
+  for (const first of fish) {
+    const group = left.delete(first) ? [first] : [];
+    for (const a of group) {
+      for (const b of left) if (Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) < CHAIN_REACH && left.delete(b)) group.push(b);
+    }
+    most = Math.max(most, group.length);
+  }
+  return most;
+}
+
+/** A resting swimmer goes the whole way. Every danger must be seen, and must warn, long enough before it. */
+export function watchDangers(sea: Sea, seed: number): void {
+  const seen = new Map<number, number>(), warned = new Map<number, number>(), done = new Set<number>();
+  while (sea.phase === "start" || sea.phase === "swim") {
+    sea.me.safe = 9;
+    stepSwim(sea, REST, STEP);
+    for (const c of sea.things) {
+      if (!isDanger(c) || c.passed) continue;
+      const ahead = c.z - sea.me.z;
+      if (ahead < CLEAR_SIGHT && !seen.has(c.id)) seen.set(c.id, sea.time);
+      // What broke out of a bubble shakes and is red, which is a sign too.
+      if ((c.mood === "warn" || c.mood === "angry") && !warned.has(c.id)) warned.set(c.id, sea.time);
+      if (done.has(c.id) || ahead > reachZ(c) + BODY.z) continue;
+      done.add(c.id);
+      const sight = sea.time - (seen.get(c.id) ?? sea.time);
+      assert.ok(sight >= 1.2, `seed ${seed}: ${c.kind} ${c.skin} was seen for ${sight.toFixed(2)} s`);
+      const sign = sea.time - (warned.get(c.id) ?? sea.time);
+      const least = c.kind === "fish" ? 1.2 : 1.5;
+      // A fork must be readable long before it.
+      if (c.skin === "ridge" && c.hz > 5) assert.ok(sight >= 2.5, `seed ${seed}: the fork was seen for ${sight.toFixed(2)} s`);
+      assert.ok(sign >= least, `seed ${seed}: ${c.kind} ${c.skin} warned ${sign.toFixed(2)} s ahead`);
+    }
+    sea.events.length = 0;
+  }
 }

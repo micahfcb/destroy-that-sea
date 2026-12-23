@@ -13,11 +13,11 @@
 import { hunt } from "../animals/fish.ts";
 import { lerp, smooth } from "../maths.ts";
 import { push } from "../motion.ts";
-import { fork } from "../puzzles.ts";
+import { DRIFT, fork } from "../puzzles.ts";
 import { split } from "./ice.ts";
 import type { Beat, CityRules, HazardRules, Pattern, Placer } from "./types.ts";
 
-export const VENT_BEAT = 3;
+const VENT_BEAT = 3;
 /** Shares of the beat: when it begins to bubble, erupts, and stops. */
 const SIGN = 0.45, UP = 0.67, DOWN = 0.94;
 
@@ -54,10 +54,10 @@ const crust: HazardRules = { ...split };
 const smoke: HazardRules = { size: [4, 3, 3], touch: "none" };
 
 /** Three vents side by side take turns. Which one sleeps when you are there? */
-function vents(p: Placer, z: number, turn: number, quiet = false): void {
+export function vents(p: Placer, z: number, turn: number, quiet = false): void {
   [-5.2, 0, 5.2].forEach((x, i) => p.hazard("geyser", z, x, -5, { hx: 1.8, b: ((i * turn + 9) % 3) * (VENT_BEAT / 3), quiet: quiet || i !== 1 }));
 }
-const sink = (p: Placer, z: number, x: number, y: number, quiet = false): void =>
+export const sink = (p: Placer, z: number, x: number, y: number, quiet = false): void =>
   p.hazard("rock", z, x, y, { vy: -1.7, quiet });
 
 const opening: Pattern[] = [
@@ -129,18 +129,18 @@ const hazards: Pattern[] = [
 const thinking: Pattern[] = [
   {
     // A hot one swims in the shoal. Hold back: one careless bubble, and all of them are gone.
-    id: "shoalEmber", group: "chain", length: 52, weight: 2, choice: "which ones to shoot, and which one not",
+    id: "shoalEmber", group: "chain", length: 47, weight: 2, choice: "which ones to shoot, and which one not",
     place(p) {
       const x = p.r(-3, 3);
       p.coins(4, 0, 10, () => x, () => -4.5);
-      const cool = p.d > 0.5 ? [[-2.2, 0], [2.2, 0], [0, 1.9], [0, -1.9]] : [[-2, -0.8], [2, -0.8], [0, 1.6]];
-      cool.forEach(([dx, dy], i) => p.fish(38, x + dx, -4.8 + dy, { skin: "clown", vz: 3.4, quiet: i > 0 }));
-      p.fish(36, x, -4.8, { skin: "ember", vz: 3.4, quiet: true });
+      const cool = [[-2.4, -1], [2.4, -1], [-1.5, 1.6], [1.5, 1.6], ...(p.d > 0.5 ? [[0, -2.4]] : [])];
+      cool.forEach(([dx, dy], i) => p.fish(38, x + dx, -4.8 + dy, { skin: "clown", vz: DRIFT, quiet: i > 0 }));
+      p.fish(36, x, -4.8, { skin: "ember", vz: DRIFT, quiet: true });
     },
   },
   {
     id: "forkVents", group: "fork", length: 50, choice: "calm side, or chests between vents that take turns",
-    place: (p) => fork(p, () => {
+    place: (all) => fork(all, (p) => {
       for (let i = 0; i < 3; i++) {
         p.hazard("geyser", 19 + i * 9, i % 2 ? 5.9 : 3, -5, { hx: 1.4, b: i, quiet: i > 0 });
       }
@@ -152,7 +152,7 @@ const thinking: Pattern[] = [
   {
     // Hot guards. Shooting them is the mistake.
     id: "forkEmbers", group: "fork", length: 48, choice: "calm side, or past hot guards without a shot",
-    place: (p) => fork(p, () => {
+    place: (all) => fork(all, (p) => {
       p.fish(20, 3.4, -7, { skin: "ember", vz: -0.8 });
       p.fish(27, 6, -5.5, { skin: "ember", vz: -0.8, quiet: true });
       p.fish(34, 3.6, -7.4, { skin: "ember", vz: -0.8, quiet: true });
@@ -187,7 +187,7 @@ export const volcano: CityRules = {
   id: "volcano",
   length: 1340,
   boss: "eel",
-  hard: 0.07,
+  hard: -0.26,
   skins: { fish: ["clown", "clown", "ember"], shark: ["blue", "hammer"], whale: ["hump"], boat: ["fisher", "speed"] },
   hazards: { geyser, heatStream, rock, crust, smoke },
   patterns: [...hazards, ...thinking],

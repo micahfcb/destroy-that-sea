@@ -6,7 +6,7 @@ import type { Frame, ScenePart } from "../../parts.ts";
 import { FIRST_LOOK } from "../looks.ts";
 import type { Shared } from "../shared.ts";
 import { BONE } from "./bones.ts";
-import { createFigure, type Figure } from "./figure.ts";
+import { createFigure, loadFigure, type Figure } from "./figure.ts";
 import type { Drive } from "./poses.ts";
 
 /** Seconds of the tumble after a hit, and seconds in which the arm stays forward after a bubble. */
@@ -18,30 +18,37 @@ const LIMBS = [BONE.handL, BONE.handR, BONE.tipL, BONE.tipR] as const;
 export function createSwimmer(shared: Shared): ScenePart {
   const group = new Group();
   group.name = "swimmer";
-  const figures = new Map<string, Figure>();
+  const figures = new Map<string, Figure>(), loading = new Set<string>();
   const d: Drive = { dt: 0, time: 0, stroke: 0, vx: 0, vy: 0, dive: 0, aim: 0, recoil: 0, tumble: -1, cheer: 0, stand: 0, leap: 0, limp: 0, reduced: false };
   let tier: Tier = "mid", aims = 0, turn = 0, wanted = "", playing: LookId = FIRST_LOOK, size = 1;
   /** Fixed while someone swims, because a new figure takes longer than a frame. */
   let fine = FINE.mid;
 
-  /** The figure for a look and its upgrades. The last few stay, so the shop can go back and forth. */
-  function figure(look: LookId, flippers: number, bubbles: number): Figure {
-    const key = `${look || FIRST_LOOK}:${flippers}:${bubbles}:${fine}`;
-    let f = figures.get(key);
-    if (f) { figures.delete(key); figures.set(key, f); }
-    else {
-      f = createFigure(look || FIRST_LOOK, flippers, bubbles, fine);
-      figures.set(key, f);
-      group.add(f.mesh);
-      if (figures.size > KEPT) {
-        const [oldest, old] = figures.entries().next().value!;
-        group.remove(old.mesh);
-        old.dispose();
-        figures.delete(oldest);
-      }
+  /** The figure for a look and its upgrades. The last few stay, so the shop can go back and forth. While one still loads, the last one stays in the picture. */
+  function figure(look: LookId, flippers: number, bubbles: number): Figure | null {
+    const key = `${look || FIRST_LOOK}:${flippers}:${bubbles}:${fine}`, f = figures.get(key);
+    if (f) {
+      if (key !== wanted) { wanted = key; figures.delete(key); figures.set(key, f); for (const other of figures.values()) other.mesh.visible = other === f; }
+      return f;
     }
-    if (key !== wanted) { wanted = key; for (const other of figures.values()) other.mesh.visible = other === f; }
-    return f;
+    if (!loading.has(key)) {
+      loading.add(key);
+      loadFigure(look || FIRST_LOOK, flippers, bubbles).then(() => build(key, look, flippers, bubbles), () => {}).finally(() => loading.delete(key));
+    }
+    return figures.get(wanted) ?? null;
+  }
+  function build(key: string, look: LookId, flippers: number, bubbles: number): void {
+    const f = createFigure(look || FIRST_LOOK, flippers, bubbles, fine);
+    f.mesh.visible = false;
+    figures.set(key, f);
+    group.add(f.mesh);
+    for (const [name, old] of figures) {
+      if (figures.size <= KEPT) break;
+      if (name === key || name === wanted) continue;
+      group.remove(old.mesh);
+      old.dispose();
+      figures.delete(name);
+    }
   }
 
   function drive(frame: Frame): void {
@@ -64,10 +71,13 @@ export function createSwimmer(shared: Shared): ScenePart {
 
   return {
     group,
-    prepare(setup, look) {
+    async prepare(setup, look) {
       playing = look || FIRST_LOOK;
+      await loadFigure(playing, setup.upgrades.flippers, setup.upgrades.bubbles);
       fine = FINE[tier];
-      figure(playing, setup.upgrades.flippers, setup.upgrades.bubbles);
+      const { flippers, bubbles } = setup.upgrades, key = `${playing}:${flippers}:${bubbles}:${fine}`;
+      if (!figures.has(key)) build(key, playing, flippers, bubbles);
+      figure(playing, flippers, bubbles);
       Object.assign(d, { tumble: -1, aim: 0, recoil: 0, cheer: 0, limp: 0, leap: 0, dive: 0 });
     },
     event(event: SwimEvent) {
@@ -77,8 +87,10 @@ export function createSwimmer(shared: Shared): ScenePart {
     update(frame) {
       const { show, swim, dt } = frame, shop = show?.type === "shop";
       const up = swim.setup.upgrades;
-      const f = shop ? figure(show.look, show.flippers, show.bubbles) : figure(playing, up.flippers, up.bubbles);
+      const f = shop ? figure(show.look, show.flippers, show.bubbles)
+        : show?.type === "title" ? figure(show.look, show.flippers, 0) : figure(playing, up.flippers, up.bubbles);
       drive(frame);
+      if (!f) return;
       f.moves.pose(f.skeleton, d);
       f.skeleton.solve();
       turn = shop ? turn + dt * 0.7 : 0;

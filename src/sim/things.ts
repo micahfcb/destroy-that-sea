@@ -1,12 +1,12 @@
 /** Everything that floats in the sea: appearing, moving, touching, leaving. */
 import { SIGHT, type Kind, type Swimmer } from "../contract.ts";
-import { stepSpecies } from "./animals/species.ts";
+import { isHot, stepSpecies } from "./animals/species.ts";
 import { meets, reachZ } from "./bodies.ts";
 import { HAZARDS } from "./cities/index.ts";
 import { ease, toward } from "./maths.ts";
 import { push, shove } from "./motion.ts";
 import { popSoon, stepTrapped, pop } from "./pops.ts";
-import { BODY, GRAB, HEARTS, PAY, POP_REACH, SAFE, SHARK_NEED } from "./rules.ts";
+import { BODY, gentle, GRAB, HEARTS, HELP, PAY, POP_REACH, SAFE, SHARK_NEED } from "./rules.ts";
 import { touchGate, touchToken } from "./riddles.ts";
 import { isOpen, pearl, popShell } from "./song.ts";
 import { emit, isLive, type Critter, type Placement, type Sea } from "./state.ts";
@@ -23,7 +23,7 @@ export function blank(): Critter {
   return {
     id: 0, kind: "fish", skin: "", x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, hx: 1, hy: 1, hz: 1, yaw: 0, pitch: 0,
     mood: "calm", moodT: 0, need: Infinity, a: 0, b: 0, mover: still, age: 0, amp: 0, freq: 0, phase: 0,
-    state: 0, stateT: 0, aimX: 0, aimY: 0, slow: 0, spent: false, passed: false, quiet: false, fuse: 0,
+    state: 0, stateT: 0, aimX: 0, aimY: 0, hidX: 0, hidY: 0, told: false, slow: 0, spent: false, passed: false, quiet: false, fuse: 0, back: false,
   };
 }
 
@@ -47,8 +47,8 @@ export function spawn(sea: Sea, p: Placement): Critter {
   c.a = p.a; c.b = p.kind === "shark" ? c.need : p.kind === "shell" ? newestClam(sea) : p.b;
   c.mover = p.mover; c.age = 0;
   c.amp = p.amp; c.freq = p.freq; c.phase = p.phase;
-  c.state = 0; c.stateT = 0; c.aimX = p.x; c.aimY = p.y; c.slow = 0;
-  c.spent = false; c.passed = false; c.quiet = p.quiet; c.fuse = 0;
+  c.state = 0; c.stateT = 0; c.aimX = p.x; c.aimY = p.y; c.hidX = sea.me.x; c.hidY = sea.me.y; c.told = false; c.slow = 0;
+  c.spent = false; c.passed = false; c.quiet = p.quiet; c.fuse = 0; c.back = p.back ?? false;
   if (p.kind === "heart" && sea.me.hearts >= HEARTS) {
     // Nobody needs a heart now, so the place gives a coin.
     c.kind = "coin"; c.skin = "coin"; c.hx = c.hy = c.hz = 0.4;
@@ -75,7 +75,8 @@ export function setMood(c: Critter, mood: Critter["mood"]): void {
 
 export function warn(sea: Sea, c: Critter): void {
   setMood(c, "warn");
-  if (!c.quiet) emit(sea, { type: "warn", id: c.id, kind: c.kind, skin: c.skin, x: c.x, y: c.y, z: c.z });
+  // Hot fish were announced from afar, see species.ts.
+  if (!c.quiet && !isHot(c)) emit(sea, { type: "warn", id: c.id, kind: c.kind, skin: c.skin, x: c.x, y: c.y, z: c.z });
 }
 
 export const isTreasure = (kind: Kind): boolean => kind === "coin" || kind === "chest" || kind === "heart";
@@ -113,7 +114,7 @@ function collect(sea: Sea, c: Critter): void {
     emit(sea, { type: "heart", x, y, z });
     return;
   }
-  const money = c.kind === "chest" ? PAY.chest : PAY.coin;
+  const money = c.kind === "coin" ? PAY.coin : c.b > 0 ? PAY.bigChest : PAY.chest;
   sea.money += money;
   if (c.kind === "chest") sea.chests += 1;
   emit(sea, { type: c.kind as "coin" | "chest", x, y, z, money });
@@ -139,7 +140,10 @@ function song(sea: Sea, c: Critter): void {
   const { me } = sea;
   if (c.spent || Math.abs(c.z - me.z) > 2.5) return;
   if (c.kind === "shell") {
-    if (meets(c, me, SHELL_REACH)) popShell(sea, c);
+    // Once for each time the swimmer comes by.
+    const here = meets(c, me, SHELL_REACH);
+    if (here && c.state === 0) popShell(sea, c);
+    c.state = here ? 1 : 0;
   } else if (isOpen(c) && Math.hypot(c.x - me.x, c.y - me.y) < GRAB.clam) {
     c.spent = true;
     const money = pearl(c);
@@ -182,7 +186,7 @@ function danger(sea: Sea, c: Critter, dt: number): void {
   }
   if (c.passed || c.spent || c.mood === "trapped") return;
   const until = (ahead - reach) / Math.max(1, me.speed - c.vz);
-  const early = (c.kind === "hazard" ? HAZARDS[c.skin]?.warnAt : undefined) ?? WARN_AT[c.kind];
+  const early = ((c.kind === "hazard" ? HAZARDS[c.skin]?.warnAt : undefined) ?? WARN_AT[c.kind] ?? 0) * (1 + HELP.signs * gentle(sea.setup));
   if (early && c.mood === "calm" && isDanger(c) && until < early && until > 0) warn(sea, c);
   if (Math.abs(ahead) < reach && isDanger(c) && isLive(sea) && meets(c, me)) touch(sea, c);
   if (ahead < -reach) {

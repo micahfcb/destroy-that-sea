@@ -11,7 +11,6 @@ export const BONE = {
   thighL: 11, shinL: 12, footL: 13, tipL: 14, thighR: 15, shinR: 16, footR: 17, tipR: 18,
 } as const;
 export const ARM = { x: 0.165, y: 0.42, upper: 0.255, fore: 0.225 };
-export const HEAD_AT: V3 = [0, 0.7, 0];
 
 /** The bone on the other side. */
 export const otherSide = (b: number): number =>

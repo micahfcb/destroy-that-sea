@@ -65,6 +65,61 @@ export const PUZZLE = {
       scatter(12, 0.75, 141, (at, roll) => s.tone({ at: 0.75 + at, from: 2093 * [1, 1.26, 1.5][Math.floor(roll() * 3)], len: 0.16, vol: 0.13, attack: 0.002 }));
     },
   },
+  /** "Backwards!" Three quick notes, a turn like a tape that is wound back, and the same notes the other way round. Plays before a reversed song. */
+  songTurns: {
+    seconds: 1.2, loud: -13,
+    draw(s) {
+      const notes = [1046.5, 1318.5, 1568];
+      notes.forEach((hz, i) => s.tone({ at: i * 0.1, from: hz, len: 0.14, wave: "soft", vol: 0.7, attack: 0.003, decay: 3, release: 0.03 }));
+      s.tone({ at: 0.32, from: 500, to: 1900, len: 0.17, vol: 0.4, attack: 0.03, decay: 0.3, release: 0.02, shake: 0.7, shakeHz: 34 })
+        .tone({ at: 0.49, from: 1900, to: 500, len: 0.17, vol: 0.4, attack: 0.02, decay: 0.3, release: 0.03, shake: 0.7, shakeHz: 34 });
+      // Each swells and stops short, as a note does that is played from its end.
+      notes.reverse().forEach((hz, i) => s.tone({ at: 0.68 + i * 0.16, from: hz, len: 0.16, wave: "soft", vol: 0.8, attack: 0.12, decay: 0.2, release: 0.02 }));
+    },
+  },
+  /** One symbol of a key, a light, a lock or a door, on a wooden bar. Its pitch says which symbol. Drawn at C. */
+  symbol: {
+    seconds: 0.55, loud: -13,
+    draw(s) {
+      s.tone({ from: 523.3, len: 0.54, wave: "soft", vol: 0.8, attack: 0.002, decay: 4 })
+        .tone({ from: 2093, len: 0.12, vol: 0.35, attack: 0.001, decay: 4 });
+    },
+  },
+  /** One dot of a sum, a drop in the jar. The more dots are in it, the higher. Drawn at C. */
+  dot: {
+    seconds: 0.17, loud: -13.5,
+    draw(s) {
+      s.tone({ from: 380, to: 523.3, len: 0.03, wave: "soft", vol: 0.5, attack: 0.004, decay: 0.2 })
+        .tone({ at: 0.025, from: 523.3, len: 0.14, wave: "soft", vol: 0.9, attack: 0.004, decay: 3, release: 0.02 });
+    },
+  },
+  keyTake: {
+    seconds: 0.5, loud: -15,
+    draw(s) {
+      scatter(6, 0.24, 77, (at, roll) => {
+        const hz = 2300 + roll() * 1500;
+        s.tone({ at, from: hz, len: 0.2, vol: 0.4, attack: 0.001, decay: 5 }).tone({ at, from: hz * 1.51, len: 0.08, vol: 0.2, attack: 0.001, decay: 5 });
+      });
+    },
+  },
+  /** Click, clack, it opens. */
+  puzzleRight: {
+    seconds: 1.05, loud: -12.5,
+    draw(s) {
+      for (const at of [0, 0.09]) s.tone({ at, from: 900, to: 420, len: 0.05, wave: "hollow", vol: 0.7, attack: 0.001, decay: 3 }).noise({ at, from: 2600, len: 0.02, vol: 0.5, attack: 0.001 });
+      [[0.18, 784, 0.2], [0.28, 1046.5, 0.2], [0.38, 1318.5, 0.65]].forEach(([at, hz, len]) =>
+        s.tone({ at, from: hz, len, wave: "soft", vol: 0.65, attack: 0.004, decay: 2.5, release: 0.04 }).tone({ at, from: hz * 2, len, vol: 0.2, attack: 0.004, decay: 3, release: 0.04 }));
+    },
+  },
+  /** A slack spring and a small hiccup. It should make a child laugh. */
+  puzzleWrong: {
+    seconds: 0.8, loud: -16,
+    draw(s) {
+      s.tone({ from: 330, to: 262, len: 0.5, wave: "soft", vol: 0.8, attack: 0.012, decay: 1.6, vibrato: 0.14, vibratoHz: 11, release: 0.06 })
+        .tone({ from: 660, to: 524, len: 0.35, wave: "soft", vol: 0.25, attack: 0.012, decay: 2, vibrato: 0.14, vibratoHz: 11, release: 0.05 })
+        .tone({ at: 0.58, from: 330, to: 620, len: 0.12, wave: "soft", vol: 0.7, attack: 0.012, decay: 0.8, release: 0.03 });
+    },
+  },
   clamShut: {
     seconds: 0.4, loud: -12.5,
     draw(s) {

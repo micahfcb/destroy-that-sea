@@ -55,7 +55,7 @@ const treasure: Pattern[] = [
     },
   },
   {
-    id: "heartGift", group: "treasure", length: 34, from: 0.5, to: 0.92, weight: 2,
+    id: "heartGift", group: "treasure", length: 34, from: 0.8, to: 0.92,
     place(p) {
       const x = p.r(3, 6);
       p.coins(5, 0, 14, (t) => x * t, (t) => -4 - 3 * t);

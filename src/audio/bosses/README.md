@@ -11,6 +11,7 @@ Capital letters do not matter, and part of the name is enough: `iceCrash` matche
 | --- | --- | --- | --- |
 | puffer | puffUp | Swells twice | Warning |
 | | inhale | Bright call: shoot now | Now |
+| | inhale, after two in a row without a hit | Also "yoo-hoo" from the open mouth, twice | Now |
 | walrus | crash, wall, iceberg, shatter | Ice breaks | Now |
 | | crack, break, armor | Dry crack and three proud notes | Now |
 | | charge, rush, aim, dash | Tusks scrape twice, then a push | Warning |

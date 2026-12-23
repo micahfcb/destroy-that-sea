@@ -6,6 +6,9 @@
  *   gloom   0 to 1 · zoom, lookx, looky  closer look · tier · look, bubble, pet, flip, bub · x, y  place of the swimmer
  *   real    the true rules with a scripted player from this share of the way on
  *   film    this many pictures of one swim in a sheet, `gap` seconds apart, `cols` in a row
+ *   acts    moments of a true fight in a sheet: "puffUp@1.2;inhale@0.6", with a stage "roll@0.5@2", "hurt@0.1" after a good hit,
+ *           or a phase: "start@0.5", "arrival@2"
+ *   late    the large files only load during the swim, as in the game. Otherwise the page waits for them
  *   t       seconds that have passed already · still  draws only one frame · reduced
  */
 import type { Kind, Mood, PetId, Phase, Swim, SwimEvent, SwimSetup, Thing } from "../src/contract.ts";
@@ -34,8 +37,9 @@ export async function stage(canvas: HTMLCanvasElement, q: URLSearchParams): Prom
     upgrades: { flippers: num("flip", 0) as 0, bubbles: num("bub", 0) as 0 },
   };
   const real = q.has("real"), swim: Swim = createSwim(setup), { me } = swim;
-  if (real) skipTo(swim, q.get("real") === "boss" ? "boss" : num("real", 0));
+  if (real) { if (q.get("real") !== "0") skipTo(swim, q.get("real") === "boss" ? "boss" : num("real", 0)); }
   else { me.x = num("x", 0); me.y = num("y", -4); me.z = num("z", 240); swim.phase = (q.get("phase") ?? "swim") as Phase; swim.gloom = num("gloom", 0); swim.length = 1000; swim.things = []; me.speed = num("speed", 0); }
+  if (q.get("real") === "boss" && !q.has("late")) setup.atBoss = 0;
   const from = me.z;
 
   const things = (q.get("things") ?? "").split(";").filter(Boolean).map((text, i): Thing => {
@@ -75,7 +79,7 @@ export async function stage(canvas: HTMLCanvasElement, q: URLSearchParams): Prom
   const every = num("every", 1e9);
   function draw(dt: number) {
     if (q.get("show") === "shop") return scene.show({ type: "shop", look: q.get("look") ?? "", bubbleLook: q.get("bubble") ?? "", pet: setup.pet, flippers: setup.upgrades.flippers, bubbles: setup.upgrades.bubbles }, dt);
-    if (q.get("show") === "title") return scene.show({ type: "title" }, dt);
+    if (q.get("show") === "title") return scene.show({ type: "title", look: "", flippers: 0 }, dt);
     if (real) { stepSwim(swim, pilot(swim, (q.get("hand") ?? "strong") as "strong"), dt); if (!q.has("mortal")) me.hearts = 3; }
     else {
       clock += dt;
@@ -91,6 +95,12 @@ export async function stage(canvas: HTMLCanvasElement, q: URLSearchParams): Prom
     }
     scene.draw(swim, swim.events, dt, 0);
     swim.events.length = 0;
+  }
+  // Late files arrive between the frames, and no animal changes its shape while it is seen. So first an empty sea waits for them.
+  if (!q.has("late")) {
+    const hidden = things.splice(0);
+    for (let i = 0; i < 80; i++) { draw(0); await new Promise((done) => setTimeout(done, 25)); }
+    things.push(...hidden);
   }
   for (let t = num("t", 1); t > 0; t -= 1 / 60) draw(1 / 60);
   const stats = () => ({ ...scene.stats(), z: Math.round(me.z) });
@@ -121,13 +131,27 @@ export async function stage(canvas: HTMLCanvasElement, q: URLSearchParams): Prom
   }
   Object.assign(window, { stats, swim, draw, parts, share, most });
   if (q.has("most")) document.querySelector("#tags")!.innerHTML = `<span style="left:0;top:0;background:#000">${JSON.stringify(most(num("most", 20)))}</span>`;
-  if (q.has("film")) {
-    const count = num("film", 12), cols = num("cols", 4), sheet = document.createElement("canvas"), rows = Math.ceil(count / cols);
+  const moments = (q.get("acts") ?? "").split(";").filter(Boolean).map((text) => text.split("@"));
+  /** Fights on until this moment comes. */
+  async function reach([act, at = "0.3", stage]: string[]) {
+    for (let i = 0; i < 9000; i++) {
+      draw(1 / 60);
+      if (i % 40 === 0) await new Promise((done) => setTimeout(done));
+      const { boss } = swim;
+      if (act === swim.phase && swim.phaseT >= +at) return;
+      if (!boss || (stage && boss.stage !== +stage)) continue;
+      const t = act === "hurt" ? boss.hurtT : act === "wobble" ? (boss.data[6] > 0 ? 1 - boss.data[6] : -1) : boss.act === act ? boss.actT : -1;
+      if (t >= +at && t < +at + 0.05) return;
+    }
+  }
+  if (q.has("film") || moments.length) {
+    const count = moments.length || num("film", 12), cols = num("cols", 4), sheet = document.createElement("canvas"), rows = Math.ceil(count / cols);
     sheet.width = innerWidth; sheet.height = innerHeight;
     sheet.style.cssText = "position:fixed;inset:0;width:100vw;height:100vh";
     const g = sheet.getContext("2d")!, w = innerWidth / cols, h = innerHeight / rows;
     for (let i = 0; i < count; i++) {
-      for (let t = num("gap", 0.4); t > 0; t -= 1 / 60) draw(1 / 60);
+      if (moments.length) await reach(moments[i]);
+      else for (let t = num("gap", 0.4); t > 0; t -= 1 / 60) draw(1 / 60);
       g.drawImage(canvas, (i % cols) * w, Math.floor(i / cols) * h, w, h);
     }
     document.body.append(sheet);

@@ -160,7 +160,7 @@ const thinking: Pattern[] = [
   {
     // Around the wreck, or through it for the treasure in its belly.
     id: "forkHold", group: "fork", length: 52, choice: "around the wreck, or through its holes to the treasure",
-    place: (p) => fork(p, () => {
+    place: (all) => fork(all, (p) => {
       p.hazard("wreck", 18, 6.4, -5, { hx: 5.7, a: 4.6, b: -7 });
       p.hazard("wreck", 40, 6.4, -5, { hx: 5.7, a: 4.6, b: -4, quiet: true });
       p.chest(25, 3.6);
@@ -171,7 +171,7 @@ const thinking: Pattern[] = [
   },
   {
     id: "forkBarrels", group: "fork", length: 50, choice: "calm side, or chests under swinging barrels",
-    place: (p) => fork(p, () => {
+    place: (all) => fork(all, (p) => {
       for (let i = 0; i < 3; i++) p.hazard("barrel", 19 + i * 9, 4.8, -7.4 + (i % 2) * 2.4, { b: i * 1.1, quiet: i > 0 });
       p.chest(23, 6);
       p.chest(32, 3.4);
@@ -205,7 +205,7 @@ export const pirate: CityRules = {
   id: "pirate",
   length: 1250,
   boss: "octopus",
-  hard: 0.15,
+  hard: -0.2,
   skins: { fish: ["clown"], shark: ["tiger", "hammer"], whale: ["hump"], boat: ["sail"] },
   hazards: { wreck, mast, barrel, cannonball, net },
   patterns: [...hazards, ...thinking],

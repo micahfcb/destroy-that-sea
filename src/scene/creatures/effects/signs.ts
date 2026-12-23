@@ -1,22 +1,20 @@
 /**
- * Marks in the water that tell what comes next: warning signs, the path and the goal of a charge, links between
+ * Marks in the water that tell what comes next: the arcs around a danger, the path and the goal of a charge, links between
  * bubbles that would go off together, stars around a dizzy head, and the notes of a giant clam. They are drawn from
  * the state of the swim in each frame, so they can never be wrong or late.
  */
-import { Vector3 } from "three";
 import type { Thing } from "../../../contract.ts";
 import { CHAIN_REACH } from "../../../sim/rules.ts";
 import { clamp, smooth } from "../../ease.ts";
 import type { Frame } from "../../parts.ts";
 import { isTired } from "../life/animals.ts";
 import { heldSize } from "../life/sizes.ts";
-import { CYAN, DANGER, GOLD, HOT, PINK, WHITE, chainColor } from "./recipes.ts";
+import { CYAN, DANGER, FOAM, GOLD, HOT, WHITE, chainColor } from "./recipes.ts";
 import type { Rgb } from "../build/model.ts";
 import { SHAPE } from "./shapes.glsl.ts";
 import type { Sprites } from "./sprites.ts";
 
 const { sin, cos, hypot, PI } = Math;
-const a = new Vector3(), b = new Vector3();
 /** Farther ahead a sign only makes the picture restless. */
 const SIGN_FROM = 46;
 
@@ -25,40 +23,52 @@ const zOf = (t: Thing, f: Frame) => f.z - t.z - t.vz * f.lead;
 const xOf = (t: Thing, f: Frame) => t.x + t.vx * f.lead;
 const yOf = (t: Thing, f: Frame) => t.y + t.vy * f.lead;
 
-/** The yellow triangle over something that is about to be dangerous. It jumps in once and then only nods. */
+/** Farther than this a mark needs a larger form than the animal itself, or nobody sees it. */
+const SMALLEST = 0.034;
+/** Seconds in which a warning runs out, for the closing of its mark. */
+const WARNS = 1.4;
+/** One ember speaks for its whole group. */
+let embers = 0;
+
+/**
+ * Something is about to be dangerous: the water around it glows in the color of embers, and two thin arcs close in on
+ * its body. The rest is said by the animal itself.
+ */
+export function threat(s: Sprites, x: number, y: number, z: number, r: number, k: number, strength: number, turn: number): void {
+  const size = Math.max(r * 1.45, -z * SMALLEST);
+  const haze = s.start(SHAPE.dot, x, y, z - 0.5, size * 1.5);
+  haze.light = 1;
+  ink(s, HOT, 0.32 * strength * (0.5 + 0.5 * k));
+  s.put();
+  const mark = s.start(SHAPE.mark, x, y, z, size * 1.12);
+  mark.t = k; mark.turn = turn; mark.near = r; mark.light = 0.15;
+  ink(s, k > 0.75 ? HOT : DANGER, strength);
+  s.put();
+}
 function warning(s: Sprites, t: Thing, f: Frame): void {
   const z = zOf(t, f), ahead = -z - t.hz, there = smooth(1.5, 5, ahead);
-  if (-z > SIGN_FROM || !there) return; // so near it has done its work and would only hide the animal
-  const jump = 1 - Math.exp(-t.moodT * 9) * cos(t.moodT * 16), size = (0.42 + 0.017 * -z) * jump * (t.kind === "fish" ? 0.85 : 1.15);
-  const top = t.kind === "boat" ? -t.hy - 0.5 : t.kind === "whale" ? t.hy * 0.8 + 0.9 : t.hy + 0.75;
-  // Over a boat nobody could see it from below, so it hangs under the hull and before its bow.
-  const brush = s.start(SHAPE.sign, xOf(t, f), Math.min(yOf(t, f) + top, -0.95), z + t.hz * 0.8, size);
-  brush.turn = f.reduced ? 0 : 0.1 * sin(f.time * 7);
-  brush.near = 1.5;
-  ink(s, DANGER, there);
-  s.put();
+  if (-z > SIGN_FROM || !there || (t.skin === "ember" && embers++)) return;
+  const under = t.kind === "boat" ? -t.hy * 0.4 : 0; // a boat is seen from below
+  threat(s, xOf(t, f), Math.min(yOf(t, f) + under, -0.5), z + t.hz * 0.5, Math.max(t.hx, t.hy), smooth(0, WARNS, t.moodT), there * smooth(0, 0.15, t.moodT), f.reduced ? 0 : 0.12 * sin(f.time * 2.2));
 }
 
 /**
- * Arrows run along the way of a charge, and brackets close around the place where it will hit: leave that place.
- * `ready` goes from 0 to 1 while it takes aim, `hot` means that it is on its way.
+ * The way of a charge: the current already pulls along it, as thin lines of light. A lens of shaken water shows where it
+ * will hit: leave that place. `ready` goes from 0 to 1 while it takes aim, `hot` means that it is on its way.
  */
 export function lane(s: Sprites, f: Frame, x: number, y: number, z: number, toX: number, toY: number, ready: number, hot: boolean, big = 1): void {
-  const color = hot ? HOT : DANGER, count = 7;
-  a.set(x, y, z).project(f.camera);
-  b.set(toX, toY, 0).project(f.camera);
-  const turn = Math.atan2(b.y - a.y, (b.x - a.x) * 1.6) - PI / 2;
+  const color = hot ? HOT : DANGER, count = 16, dx = toX - x, dy = toY - y, speed = hot ? 2.2 : 0.7 + 0.6 * ready;
   for (let i = 0; i < count; i++) {
-    const k = (i + ((f.time * (hot ? 2.6 : 1.3)) % 1)) / count;
-    if (k > 0.96) continue;
-    const brush = s.start(SHAPE.arrow, x + (toX - x) * k, y + (toY - y) * k, z * (1 - k), (0.62 - 0.3 * k) * big);
-    brush.turn = turn; brush.near = 0.3;
-    ink(s, color, 0.95 * smooth(0, 0.16, k) * smooth(1, 0.8, k) * (0.35 + 0.65 * ready));
+    const seed = (i * 0.618) % 1, k = (seed + f.time * speed * (0.8 + 0.4 * ((i * 0.37) % 1))) % 1, w = i * 2.4, r = big * (0.18 + 0.5 * ((i * 0.77) % 1)) * (1 - 0.5 * k);
+    const line = s.start(SHAPE.streak, x + dx * k + cos(w) * r, y + dy * k + sin(w) * r, z * (1 - k), 0.022 + 0.02 * ready);
+    const long = (hot ? 0.09 : 0.055) * (0.6 + 0.8 * ((i * 0.29) % 1));
+    line.wayX = dx * long; line.wayY = dy * long; line.wayZ = -z * long + 1e-3; line.light = 0.75;
+    ink(s, color, smooth(0, 0.14, k) * smooth(1, 0.8, k) * (0.25 + 0.65 * ready));
     s.put();
   }
-  const goal = s.start(SHAPE.aim, toX, toY, 0.1, (1.5 - 0.3 * ready) * big);
-  goal.t = ready; goal.near = 1.3;
-  ink(s, color, 0.3 + 0.55 * ready);
+  const goal = s.start(SHAPE.aim, toX, toY, 0.1, (1.5 - 0.2 * ready) * big);
+  goal.t = ready; goal.near = 1.3; goal.seed = f.time * -9; goal.light = 0.1;
+  ink(s, color, 0.35 + 0.6 * ready);
   s.put();
 }
 function charge(s: Sprites, t: Thing, f: Frame): void {
@@ -78,32 +88,31 @@ function hanging(s: Sprites, t: Thing, f: Frame): void {
     s.put();
   }
 }
-/** Steam shoots out at both sides of an angry head. */
+/** An angry animal presses jets of air out of both sides of its head. */
 function steam(s: Sprites, t: Thing, f: Frame): void {
-  for (let i = 0; i < 6; i++) {
-    const side = i % 2 ? 1 : -1, k = (f.time * 2.1 + i / 6) % 1;
-    const brush = s.start(SHAPE.foam, xOf(t, f) + side * (t.hx * 0.6 + k * 1.1), yOf(t, f) + t.hy * (0.5 + k * 0.7), zOf(t, f) + t.hz * 0.4, (0.12 + 0.26 * k) * (t.kind === "shark" ? 1.8 : 1));
-    brush.seed = i / 6;
-    ink(s, WHITE, 0.9 * (1 - k));
+  for (let i = 0; i < 12; i++) {
+    const side = i % 2 ? 1 : -1, k = (f.time * 2.3 + i / 12) % 1, size = (0.05 + 0.09 * ((i * 0.618) % 1)) * (t.kind === "shark" ? 1.8 : 1);
+    s.start(SHAPE.bubble, xOf(t, f) + side * (t.hx * 0.6 + k * 1.2), yOf(t, f) + t.hy * (0.4 + k * (0.3 + 0.7 * ((i * 0.41) % 1))), zOf(t, f) + t.hz * 0.4, size * (0.6 + k));
+    ink(s, FOAM, 0.9 * (1 - k * k));
     s.put();
   }
 }
-/** Stars go around the head of an animal that ran into a rock. */
+/** Small lights and bubbles go around a dizzy head. */
 export function stars(s: Sprites, x: number, y: number, z: number, r: number, time: number): void {
-  for (let i = 0; i < 5; i++) {
-    const w = (i / 5) * PI * 2 + time * 4.4;
-    const brush = s.start(SHAPE.star, x + cos(w) * r, y + r * 0.7 + sin(w) * r * 0.22, z + sin(w) * r, 0.3);
-    brush.turn = time * 3 + i; brush.near = 0.5;
-    ink(s, DANGER, 1);
+  for (let i = 0; i < 9; i++) {
+    const w = (i / 9) * PI * 2 + time * 3.6, light = i % 3 === 0;
+    const brush = s.start(light ? SHAPE.star : SHAPE.bubble, x + cos(w) * r, y + r * 0.7 + sin(w * 2 + 1) * r * 0.1 + sin(w) * r * 0.22, z + sin(w) * r, light ? 0.24 : 0.07 + 0.05 * ((i * 0.618) % 1));
+    brush.turn = time * 2 + i; brush.near = 0.5;
+    if (light) { brush.light = 0.6; ink(s, GOLD, 1); } else ink(s, CYAN, 0.9);
     s.put();
   }
 }
-/** A tired shark shows its open side: soft rings close in on it. "Here, now." */
+/** A tired shark shows its open side: thin rings of gold close in on it. "Here, now." */
 function openSide(s: Sprites, t: Thing, f: Frame): void {
   for (let i = 0; i < 2; i++) {
     const k = (f.time * 0.9 + i / 2) % 1, brush = s.start(SHAPE.ring, xOf(t, f), yOf(t, f), zOf(t, f) + 0.7, 1.9 - 1.3 * k);
     brush.t = k; brush.light = 0.7; brush.near = 0.6;
-    ink(s, PINK, smooth(0, 0.3, k) * smooth(1, 0.8, k));
+    ink(s, GOLD, smooth(0, 0.3, k) * smooth(1, 0.8, k));
     s.put();
   }
 }
@@ -135,6 +144,31 @@ function links(s: Sprites, f: Frame): void {
   }
 }
 
+/** What flies out of a hot fish that burst: small fires, and a ring at the place where each will pass the swimmer. */
+function fires(s: Sprites, f: Frame): void {
+  // A boss that throws sparks draws them itself.
+  if (f.swim.boss) return;
+  const { me } = f.swim;
+  for (const b of f.swim.bubbles) {
+    if (!b.foe || b.skin !== "spark") continue;
+    const x = b.x + b.vx * f.lead, y = b.y + b.vy * f.lead, z = f.z - b.z - b.vz * f.lead, size = Math.max(b.r, -z * SMALLEST * 0.6) * Math.min(1, 0.3 + b.age * 5);
+    if (z > 2) continue;
+    const haze = s.start(SHAPE.dot, x, y, z - 0.3, size * 4);
+    haze.light = 1; ink(s, HOT, 0.35); s.put();
+    const tail = s.start(SHAPE.streak, x - b.vx * 0.05, y - b.vy * 0.05, z - 1, size * 0.8);
+    tail.wayX = -b.vx * 0.06; tail.wayY = -b.vy * 0.06; tail.wayZ = -1.3; tail.light = 0.85;
+    ink(s, HOT, 0.8); s.put();
+    const fire = s.start(SHAPE.burst, x, y, z, size * 2.1);
+    fire.turn = f.time * 4 + b.id; fire.light = 0.5; ink(s, HOT, 1); s.put();
+    const core = s.start(SHAPE.dot, x, y, z + 0.1, size * 1.3);
+    core.light = 0.3; ink(s, DANGER, 0.7); s.put();
+    const until = (b.z - me.z) / Math.max(me.speed - b.vz, 1);
+    if (until < 0.03) continue;
+    const near = smooth(1.3, 0.35, until), mark = s.start(SHAPE.ring, b.x + b.vx * until, b.y + b.vy * until, 0, 0.95 - 0.4 * near);
+    mark.t = 0.75; ink(s, HOT, 0.2 + 0.7 * near); s.put();
+  }
+}
+
 /** One lamp for each shell of the song. A right pop fills a lamp with a star. */
 function score(s: Sprites, t: Thing, f: Frame): void {
   if (t.a >= t.b) return;
@@ -148,7 +182,7 @@ function score(s: Sprites, t: Thing, f: Frame): void {
 }
 
 export function drawSigns(s: Sprites, f: Frame, isDizzy: (id: number) => boolean): void {
-  held.length = 0;
+  held.length = embers = 0;
   for (const t of f.swim.things) {
     if (zOf(t, f) > 3) continue;
     if (t.kind === "clam") score(s, t, f);
@@ -165,4 +199,5 @@ export function drawSigns(s: Sprites, f: Frame, isDizzy: (id: number) => boolean
     if (isTired(t)) openSide(s, t, f);
   }
   links(s, f);
+  fires(s, f);
 }

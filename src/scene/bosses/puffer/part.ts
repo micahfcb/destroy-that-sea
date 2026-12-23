@@ -5,17 +5,19 @@
 import { Euler, Group, Matrix4, Vector3 } from "three";
 import type { Boss, SwimEvent } from "../../../contract.ts";
 import { Shoal, newPose, swimming } from "../../creatures/build/bend.ts";
+import { blankMaps, loadAnimal } from "../../creatures/build/sculpted.ts";
 import { Crumbs } from "../../creatures/effects/crumbs.ts";
-import { AIR, DANGER, GOLD, HOT, PINK, WHITE, fizz, ripple, sparks } from "../../creatures/effects/recipes.ts";
+import { AIR, GOLD, HOT, PINK, WHITE, fizz, ripple, sparks } from "../../creatures/effects/recipes.ts";
 import { SHAPE } from "../../creatures/effects/shapes.glsl.ts";
-import { ink, lane, stars } from "../../creatures/effects/signs.ts";
+import { ink, lane, stars, threat } from "../../creatures/effects/signs.ts";
 import { Sprites, effectMaterial } from "../../creatures/effects/sprites.ts";
+import { CAST } from "../../creatures/cast/index.ts";
 import { clamp, mix, smooth, toward } from "../../ease.ts";
-import { glows, sea } from "../../kit.ts";
+import { glows } from "../../kit.ts";
 import type { Frame } from "../../parts.ts";
 import type { BossView } from "../view.ts";
 import { createBody } from "./body.ts";
-import { MOUTH, pufferShape, thornBall } from "./shape.ts";
+import { MOUTH } from "./shape.ts";
 
 const { sin, cos } = Math;
 
@@ -29,16 +31,21 @@ const FACES: Record<string, Face> = {
   curl: { lid: 0.7, brow: 1, flap: 20 }, roll: { lid: 1, brow: 1, flap: 2 }, back: { lid: -0.1, brow: -0.8, flap: 9 },
   dizzy: { lid: 0.3, brow: -0.9, flap: 2 }, leave: { lid: -0.7, brow: -1, flap: 24 },
 };
+/** 0 to 1 and back in a third of a second: the mouth snaps shut around what it caught, and he jumps back. */
+const swallow = (since: number): number => (since < 0.36 ? Math.sin(Math.min(since / 0.36, 1) * Math.PI) ** 0.6 : 0);
 const HURT: Face = { lid: 1, brow: -0.9, flap: 18 };
 
 export function createPuffer(): BossView {
-  const group = new Group(), body = createBody(pufferShape(1).geometry());
+  const group = new Group(), body = createBody();
   const material = effectMaterial(), sprites = new Sprites(material, 256, 4), crumbs = new Crumbs(140);
-  const thorns = new Shoal(thornBall().geometry(), swimming({ nose: 1, long: 2, waves: 0 }, { clear: true, gloss: 0.7, rim: 0xffd060 }), 24);
+  const thornLook = swimming({ nose: 1, long: 2, waves: 0 }, { ...blankMaps(), vertexColors: false, clear: true, gloss: 0.7, rim: 0x8a4a2a });
+  let thorns: Shoal | null = null;
+  /** A large common puffer, in case the sculpt of the boss is not here in time. */
+  let standIn: Shoal | null = null;
   group.name = "puffer";
-  group.add(body.mesh, sprites.mesh, thorns.mesh);
-  const place = new Matrix4(), turn = new Euler(0, 0, 0, "YXZ"), mouth = new Vector3(), gem = new Vector3(), size3 = new Vector3(), pose = newPose();
-  let known: Boss | null = null, jelly = 0, jellyV = 0, swing = 0, plasters = 0, roll = 0, crownT = 0, air = 0;
+  group.add(body.mesh, sprites.mesh);
+  const place = new Matrix4(), half = new Matrix4(), turn = new Euler(0, 0, 0, "YXZ"), mouth = new Vector3(), size3 = new Vector3(), pose = newPose();
+  let known: Boss | null = null, jelly = 0, jellyV = 0, swing = 0, broken = 0, call = 0, roll = 0, crownT = 0, air = 0;
 
   function face(boss: Boss, frame: Frame): void {
     const { dt, time } = frame, { act, data } = boss, hurt = boss.hurtT < 0.38;
@@ -51,11 +58,15 @@ export function createPuffer(): BossView {
     const lookX = dizzy ? 0.5 * cos(time * 8) : clamp((frame.x - boss.x) * 0.07, -0.4, 0.4), lookY = dizzy ? 0.4 * sin(time * 8) : clamp((boss.y - frame.y) * 0.08, -0.3, 0.3);
     body.face.z = toward(body.face.z, lookX, 12, dt);
     body.face.w = toward(body.face.w, lookY, 12, dt);
-    body.swell.set(data[0] ?? 0, Math.max(data[1] ?? 0, hurt ? 0.12 : 0), data[2] ?? 0, 0.45 * sin(time * f.flap) + (act === "curl" || act === "roll" ? 0.9 : 0));
+    body.swell.set(data[0] ?? 0, (data[1] ?? 0) * (1 - swallow(boss.hurtT)), data[2] ?? 0, 0.45 * sin(time * f.flap) + (act === "curl" || act === "roll" ? 0.9 : 0));
     swing = act === "roll" ? 0 : 0.42 * sin(time * (3 + f.flap * 0.35));
-    plasters = toward(plasters, boss.stage + (act === "leave" ? 1 : 0), 6, dt);
-    const shines = act === "inhale" ? 1.5 + 0.5 * sin(time * 9) : act === "gulp" ? 0.9 : act === "leave" ? 0.6 : 0.12;
-    body.more.set(swing, plasters, shines, time);
+    // The horns of the crown break off one after the other.
+    broken = Math.min(boss.stage, broken + dt * 0.9);
+    // Each breath that nobody used makes the light in the mouth stronger.
+    call = toward(call, smooth(1, 3, boss.missed ?? 0), 4, dt);
+    const shines = (act === "inhale" ? 1.05 + 0.2 * sin(time * 7) + 0.7 * call : act === "gulp" ? 0.75 : act === "leave" ? 0.6 : 0.1) + 2.2 * Math.exp(-boss.hurtT * 9);
+    body.more.set(swing, broken, shines, time);
+    body.wobble.value = data[6] ?? 0;
     // A hit shows as one short warm flash and a wobble.
     const flash = Math.exp(-boss.hurtT * 11);
     body.color.setRGB(1 + 0.7 * flash, 1 + 0.35 * flash, 1 + 0.5 * flash);
@@ -75,20 +86,23 @@ export function createPuffer(): BossView {
     const { time, reduced } = frame, { act, actT, actLong } = boss, puff = boss.data[0] ?? 0, r = boss.parts[0]?.r ?? 1.7;
     // Full of air it trembles more and more. That is the moment to get ready.
     const tremble = act === "puffUp" && !reduced ? 0.07 * smooth(0.3, 1, actT / Math.max(actLong, 0.1)) : 0;
-    const x = boss.x + (boss.vx ?? 0) * frame.lead + tremble * sin(time * 57), y = boss.y + (boss.vy ?? 0) * frame.lead + 0.12 * sin(time * 1.6) + tremble * sin(time * 49), z = frame.z - boss.z - (boss.vz ?? 0) * frame.lead;
+    const x = boss.x + (boss.vx ?? 0) * frame.lead + tremble * sin(time * 57), z = frame.z - boss.z - (boss.vz ?? 0) * frame.lead - 2.2 * swallow(boss.hurtT * 0.6);
+    const float = boss.y + (boss.vy ?? 0) * frame.lead + 0.12 * sin(time * 1.6) + tremble * sin(time * 49);
+    // Large near the surface it would lose its crown above the water. When it leaves it may jump out.
+    const y = act === "leave" ? float : Math.min(float, -0.3 - r * 1.28);
     roll = act === "curl" || act === "roll" ? boss.data[3] ?? 0 : roll * Math.exp(-8 * frame.dt);
     const lean = act === "dizzy" ? 0.35 * sin(time * 3.1) : act === "leave" ? actT * 7 : 0.06 * sin(time * 1.1);
     const nod = act === "gulp" ? -0.16 : act === "inhale" ? 0.05 * sin(time * 9) : 0;
     turn.set(boss.pitch + nod + roll, boss.yaw + (act === "back" ? 0.35 * sin(time * 2) : 0), lean);
     const breath = 0.018 * sin(time * 2.1), up = 1 + jelly + breath, wide = 1 - jelly * 0.5 - breath * 0.5;
     // Small it is a little long, as a ball it is as wide as the rules say.
-    const k = r * mix(1.06, 1, puff);
+    // Breathing in, the whole front grows, so that the open mouth is as wide as the rules count it.
+    const k = r * mix(1.06, 1, puff) * (1 + 0.1 * (boss.data[1] ?? 0));
     place.makeRotationFromEuler(turn);
     body.mesh.matrixAutoUpdate = false;
     body.mesh.matrix.makeScale(k * wide, k * up, k * wide).premultiply(place).setPosition(x, y, z);
     body.mesh.matrixWorldNeedsUpdate = true;
-    mouth.set(0, MOUTH.y, 0.95).applyMatrix4(body.mesh.matrix);
-    gem.set(0.1, 1.05, 0.3).applyMatrix4(body.mesh.matrix);
+    mouth.set(...MOUTH.way).multiplyScalar(0.62).applyMatrix4(body.mesh.matrix);
     return k;
   }
 
@@ -105,7 +119,7 @@ export function createPuffer(): BossView {
       ink(sprites, i % 3 ? AIR : PINK, strong * smooth(0, 0.25, t) * smooth(1, 0.85, t));
       sprites.put();
     }
-    glows.add(mouth.x, mouth.y, mouth.z + 0.3, (1.5 + 0.7 * strong + 0.2 * sin(time * 9)) * k * open, 0xff5fd0, (strong === 1 ? 0.6 : 0.3 * strong) * open);
+    glows.add(mouth.x, mouth.y, mouth.z + 0.5, 1.5 * k * open, 0xff9a3a, (0.16 + 0.22 * call) * open * strong);
     if (boss.act !== "inhale") return;
     for (let i = 0; i < 2; i++) {
       const t = (time * 1.1 + i / 2) % 1, b = sprites.start(SHAPE.ring, mouth.x, mouth.y, mouth.z + 0.3, (1.75 - 0.85 * t) * k * 0.62);
@@ -118,13 +132,14 @@ export function createPuffer(): BossView {
   /** Thrown thorns, and a faint ring where each will pass the swimmer. */
   function thrown(frame: Frame): void {
     const { swim, lead, time } = frame, { me } = swim;
-    thorns.begin();
+    thorns?.begin();
     for (const b of swim.bubbles) {
       if (!b.foe) continue;
       const x = b.x + b.vx * lead, y = b.y + b.vy * lead, z = frame.z - b.z - b.vz * lead, size = b.r * 1.25 * Math.min(1, 0.3 + b.age * 5);
       turn.set(time * 5 + b.id, time * 4, 0);
       place.makeRotationFromEuler(turn).scale(size3.setScalar(size)).setPosition(x, y, z);
-      thorns.put(place, pose);
+      if (thorns) thorns.put(place, pose);
+      else { const core = sprites.start(SHAPE.burst, x, y, z, size * 1.6); core.turn = time * 3 + b.id; ink(sprites, HOT, 1); sprites.put(); }
       glows.add(x, y, z, 0.8, 0xff8a30, 0.5);
       const until = (b.z - me.z) / Math.max(me.speed - b.vz, 1);
       if (until < 0.03) continue;
@@ -133,7 +148,7 @@ export function createPuffer(): BossView {
       ink(sprites, HOT, 0.2 + 0.7 * near);
       sprites.put();
     }
-    thorns.end();
+    thorns?.end();
   }
 
   function trouble(boss: Boss, frame: Frame, k: number): void {
@@ -144,10 +159,7 @@ export function createPuffer(): BossView {
       lane(sprites, frame, boss.x, boss.y, Math.min(z + k, 0), boss.x + (boss.vx ?? 0) * time, boss.y + (boss.vy ?? 0) * time, 1, true, 1.2);
     }
     if (boss.tell && act === "puffUp") {
-      const jump = 1 - Math.exp(-actT * 9) * cos(actT * 16), b = sprites.start(SHAPE.sign, boss.x + k * 0.95, Math.min(boss.y + k * 1.2, -1.05), z + k * 0.6, 0.95 * jump);
-      b.turn = 0.08 * sin(frame.time * 8); b.near = 2;
-      ink(sprites, DANGER, 1);
-      sprites.put();
+      threat(sprites, boss.x, boss.y, z + k * 0.4, k * 1.25, smooth(0, 1, actT / actLong), smooth(0, 0.2, actT), 0.1 * sin(frame.time * 2));
     }
     if (act === "dizzy") stars(sprites, boss.x, boss.y + k * 0.5, z, k * 1.15, frame.time);
   }
@@ -164,14 +176,32 @@ export function createPuffer(): BossView {
 
   return {
     group,
+    async prepare() {
+      const { near, maps } = await loadAnimal(["fish-puff"], [0.16, 0.4]), { build } = CAST.fish.puff;
+      standIn = new Shoal(near, swimming(build, { ...maps, vertexColors: false, clear: true, gloss: 1, rim: 0x4f7f90 }), 1);
+      group.add(standIn.mesh);
+    },
+    async load() {
+      const [, ball] = await Promise.all([body.load(), loadAnimal(["boss-spike"], [0.1, 1])]);
+      thornLook.uniforms.uMap.value = ball.maps.map;
+      thornLook.uniforms.uRelief.value = ball.maps.relief;
+      thorns = new Shoal(ball.near, thornLook, 40);
+      group.add(thorns.mesh);
+    },
     update(boss, frame) {
-      if (known !== boss) { known = boss; plasters = boss.stage; jelly = jellyV = roll = crownT = 0; crumbs.clear(); }
+      if (known !== boss) { known = boss; broken = boss.stage; jelly = jellyV = roll = crownT = 0; crumbs.clear(); }
       sprites.begin();
       wobble(Math.min(frame.dt, 0.033));
       face(boss, frame);
       const k = stand(boss, frame);
+      standIn?.begin();
+      if (!body.ready()) {
+        pose.puff = boss.data[0] ?? 0; pose.glow = 1; pose.lid = -0.5 * (boss.data[1] ?? 0); pose.flap = body.swell.w;
+        standIn?.put(half.makeScale(3, 3, 3).premultiply(body.mesh.matrix), pose);
+      }
+      standIn?.end();
+      pose.puff = pose.lid = pose.flap = 0;
       if (frame.dt > 0) breathe(boss, frame);
-      if (sea.gloom.value > 0.2) glows.add(gem.x, gem.y, gem.z, 0.9, 0xffc040, 0.35 * sea.gloom.value);
       breatheIn(boss, frame, k);
       trouble(boss, frame, k);
       thrown(frame);
@@ -184,11 +214,6 @@ export function createPuffer(): BossView {
         jellyV -= 4.6;
         ripple(crumbs, event.x, event.y, event.z - 0.6, 0.6, 3.2, 0.5, PINK);
         fizz(crumbs, event.x, event.y, event.z - 0.8, 10, 7, 0.24, 0.6);
-      }
-      // A bubble at the swollen body only makes it wobble.
-      if (event.type === "bounce" && Math.hypot(event.x - boss.x, event.y - boss.y, event.z - boss.z) < boss.parts[0].r + 1.5) {
-        jellyV += 3.4;
-        ripple(crumbs, event.x, event.y, event.z - 0.5, 0.4, 2.2, 0.35, WHITE);
       }
       if (event.type === "bossAct") {
         jellyV += event.act === "puffUp" ? 2.6 : event.act === "spikes" ? -6 : event.act === "gulp" ? 3 : 1.2;
@@ -206,6 +231,6 @@ export function createPuffer(): BossView {
       }
     },
     setTier(tier) { crumbs.plenty = tier === "low" ? 0.5 : 1; },
-    dispose() { body.dispose(); sprites.dispose(); material.dispose(); thorns.dispose(); },
+    dispose() { body.dispose(); sprites.dispose(); material.dispose(); thorns?.dispose(); standIn?.dispose(); thornLook.dispose(); },
   };
 }

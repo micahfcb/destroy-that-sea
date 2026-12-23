@@ -3,8 +3,8 @@
  * Each returns color and cover. A cover of 0 with a color is pure light that is added to the picture.
  */
 export const SHAPE = {
-  dot: 0, bubble: 1, ring: 2, spark: 3, coin: 4, arrow: 5, burst: 6, streak: 7, star: 8, heart: 9,
-  sign: 10, foam: 11, link: 12, film: 13, aim: 14, note: 15, bulb: 16,
+  dot: 0, bubble: 1, ring: 2, spark: 3, coin: 4, burst: 6, streak: 7, star: 8, heart: 9,
+  mark: 10, foam: 11, link: 12, film: 13, aim: 14, note: 15,
 } as const;
 export type Shape = (typeof SHAPE)[keyof typeof SHAPE];
 
@@ -34,7 +34,7 @@ vec4 paint(int shape, vec2 p, vec3 c, float t, float seed) {
   }
   if (shape == 2) {
     // A wave in the water: one crisp bright line, with a soft trace of color behind it.
-    float line = 0.022 + 0.03 * (1.0 - t), d = 0.95 - r;
+    float line = 0.012 + 0.02 * (1.0 - t), d = 0.95 - r;
     float crest = max(1.0 - abs(d) / line, 0.0), trace = d > 0.0 ? exp(-d * (9.0 + 8.0 * t)) : 0.0;
     float a = crest * crest * (3.0 - 2.0 * crest);
     return vec4(mix(c, vec3(1.0), a * 0.45), max(a, trace * 0.42) * step(r, 0.999));
@@ -46,54 +46,44 @@ vec4 paint(int shape, vec2 p, vec3 c, float t, float seed) {
     return vec4(mix(c, vec3(1.0), core), clamp((1.0 - d) * 3.0, 0.0, 1.0) + core * core);
   }
   if (shape == 4) {
-    float turn = cos(t * 11.0 + seed * 6.28), wide = max(abs(turn), 0.16);
+    // The coin of the game from afar: a bright rim, a dark field, a raised star, and light that runs over it.
+    float turn = cos(t * 11.0 + seed * 6.28), wide = max(abs(turn), 0.14);
     vec2 q = vec2(p.x / wide, p.y);
-    float d = length(q), a = cut(0.92, d);
-    float rim = smoothstep(0.62, 0.68, d) - smoothstep(0.74, 0.8, d);
-    float glint = smoothstep(0.24, 0.0, abs(q.x * 0.7 + q.y - turn * 1.6));
-    vec3 g = mix(vec3(1.0, 0.42, 0.02), vec3(1.0, 0.76, 0.12), smoothstep(-0.9, 0.7, q.y + q.x * 0.3));
-    g = mix(g, vec3(0.8, 0.3, 0.0), rim * 0.75 * step(q.y, 0.6 - q.x));
-    g += vec3(0.5, 0.4, 0.2) * cut(0.4, star5(q * 1.9)) * 0.8;
-    return vec4(g + glint * 0.7, a);
-  }
-  if (shape == 5) {
-    float d = abs(p.y * 0.9 + abs(p.x) * 0.95 - 0.28);
-    float a = cut(0.25, d) * cut(0.92, abs(p.x));
-    return vec4(mix(c * 0.35, c, cut(0.16, d)), a);
+    float d = length(q), a = cut(0.94, d), rim = smoothstep(0.70, 0.76, d), star = cut(0.52, star5(q * 1.05));
+    float light = 0.5 + 0.5 * dot(normalize(vec3(q * 0.7, 1.0)), normalize(vec3(-0.5 + turn, 0.8, 0.4)));
+    vec3 g = mix(vec3(0.42, 0.13, 0.01), vec3(1.0, 0.56, 0.07), max(rim, star)) * (0.45 + 0.9 * light);
+    g += vec3(1.0, 0.85, 0.5) * 0.7 * smoothstep(0.2, 0.0, abs(q.x * 0.7 + q.y - turn * 1.6)) * max(rim, star);
+    return vec4(g, a);
   }
   if (shape == 6) {
-    float a = atan(p.y, p.x), jag = abs(fract(a / 6.2832 * 11.0 + seed) - 0.5) * 2.0;
-    jag *= jag;
-    float edge = mix(0.5, 0.94 - 0.16 * sin(a * 3.0 + seed * 20.0), jag);
-    float inner = cut(edge * 0.8, r);
-    return vec4(mix(c, vec3(1.0, 0.98, 0.86), inner * smoothstep(0.75, 0.15, r / edge)), cut(edge, r));
+    // Light that breaks through torn water: many fine rays of different length around a soft core.
+    float a = atan(p.y, p.x), rays = 0.5 + 0.5 * sin(a * 17.0 + seed * 40.0) * sin(a * 7.0 - seed * 23.0);
+    rays = mix(rays, 0.5 + 0.5 * sin(a * 41.0 + seed * 90.0), 0.35);
+    float reach = mix(0.35, 1.0, rays), fall = max(1.0 - r / reach, 0.0), core = max(1.0 - r * 2.2, 0.0);
+    return vec4(mix(c, vec3(1.0, 0.98, 0.92), core), clamp(fall * fall * 1.1 + core * core, 0.0, 1.0));
   }
   if (shape == 7) { float a = max(1.0 - p.x * p.x, 0.0) * max(1.0 - p.y * p.y, 0.0); return vec4(c, a * a); }
   if (shape == 8) {
-    float d = star5(p);
-    return vec4(mix(c * vec3(0.85, 0.5, 0.2), c + 0.25 * smoothstep(0.5, 0.0, length(p - vec2(-0.12, 0.2))), cut(0.7, d)), cut(0.92, d));
+    // A star of light: a small solid heart and five soft points.
+    float d = star5(p), glow = max(1.0 - r, 0.0);
+    return vec4(mix(c, vec3(1.0, 0.98, 0.9), cut(0.36, d)), max(smoothstep(0.86, 0.5, d), glow * glow * 0.5));
   }
   if (shape == 9) {
     float d = heartAt(p);
     return vec4(mix(c * 0.6, c, cut(-0.09, d)) + 0.7 * cut(0.13, length(p - vec2(-0.36, 0.3))), cut(0.0, d));
   }
   if (shape == 10) {
-    // A soft triangle with a mark in it. Its form says danger also without its color.
-    vec2 q = p * 1.12 + vec2(0.0, 0.1);
-    float d = max(abs(q.x) * 0.87 + q.y * 0.5, -q.y) - 0.46;
-    d = mix(d, length(q) - 0.62, 0.22);
-    float mark = min(max(abs(q.x) - 0.085 - 0.05 * q.y, abs(q.y - 0.1) - 0.24), length(q - vec2(0.0, -0.3)) - 0.1);
-    vec3 k = mix(vec3(0.2, 0.05, 0.02), c, cut(-0.07, d));
-    return vec4(mix(k, vec3(0.2, 0.05, 0.02), cut(0.0, mark)), cut(0.06, d));
+    // The one mark of danger: two thin arcs that end in nothing and close in while time runs out (t).
+    float at = mix(0.94, 0.70, t), a = abs(p.x) / max(r, 1e-3), arc = smoothstep(0.52, 0.86, a);
+    float w = (0.002 + 0.009 * arc) * (1.0 + 0.6 * t), haze = max(1.0 - abs(r - at) * 5.0, 0.0);
+    return vec4(c, (cut(w, abs(r - at)) + haze * haze * 0.35) * arc);
   }
   if (shape == 11) {
-    float d = 1.0;
-    for (int i = 0; i < 4; i++) {
-      float k = float(i) * 1.7 + seed * 43.0;
-      d = min(d, length(p - 0.36 * vec2(cos(k), sin(k * 1.3))) - 0.42 - 0.13 * sin(k * 2.1));
-    }
-    float a = smoothstep(0.1, -0.2, d);
-    return vec4(c * (0.8 + 0.3 * smoothstep(-0.6, 0.6, p.y) + 0.12 * a), a);
+    // Foam: many small bubbles that cling together, thin at the border.
+    vec2 q = p * 3.4 + seed * 31.0, k = floor(q), f = fract(q) - 0.5;
+    float h = fract(sin(dot(k, vec2(12.9898, 78.233))) * 43758.5), body = 1.0 - smoothstep(0.35, 0.98, r + 0.16 * sin(atan(p.y, p.x) * 5.0 + seed * 40.0));
+    float cell = smoothstep(0.52, 0.25, length(f + 0.22 * vec2(h - 0.5, fract(h * 7.0) - 0.5)));
+    return vec4(c * (0.72 + 0.34 * cell + 0.1 * p.y), body * (0.42 + 0.55 * cell * step(0.25, h)));
   }
   if (shape == 12) {
     // Light that hangs between two bubbles, with beads that run along it. t is the time here, seed the strength.
@@ -111,25 +101,10 @@ vec4 paint(int shape, vec2 p, vec3 c, float t, float seed) {
     return vec4(film(a * 2.0 + seed) * 0.7 + c * 0.6, smoothstep(w, w * 0.4, d) * step(0.01, w));
   }
   if (shape == 14) {
-    // Four brackets that close in. t runs to 1 at the moment of the charge.
-    float a = abs(fract(atan(p.y, p.x) / 6.2832 * 4.0 + t * 0.5) - 0.5) * 2.0;
-    float at = mix(0.86, 0.56, t), d = abs(r - at);
-    float arc = cut(0.026 + 0.012 * t, d) * smoothstep(0.42, 0.5, a);
-    vec2 q = abs(vec2(p.x + p.y, p.x - p.y) * 0.7071);
-    float tick = cut(0.026, min(q.x, q.y)) * step(at - 0.16, r) * cut(at + 0.02, r);
-    return vec4(c, max(arc, tick) * 0.95);
-  }
-  if (shape == 16) {
-    // A lamp of glass that is on: an idea.
-    vec2 q = p - vec2(0.0, 0.2);
-    float glass = min(length(q) - 0.56, max(abs(p.x) - 0.26 - 0.1 * (p.y + 0.4), abs(p.y + 0.3) - 0.24));
-    float socket = max(abs(p.x) - 0.25 + 0.12 * step(p.y, -0.78), abs(p.y + 0.68) - 0.2);
-    float wire = abs(length((q + vec2(0.0, 0.02)) * vec2(1.0, 1.25)) - 0.2) - 0.035;
-    vec3 k = mix(c, vec3(1.0, 0.98, 0.8), smoothstep(0.55, 0.0, length(q)));
-    k = mix(k, vec3(1.0, 0.45, 0.05), cut(0.0, wire) * 0.8);
-    k = mix(k, vec3(0.38, 0.44, 0.6) * (0.8 + 0.5 * step(0.5, fract(p.y * 7.0))), cut(0.0, socket));
-    k = mix(k, vec3(0.45, 0.16, 0.02), 1.0 - cut(-0.055, min(glass, socket)));
-    return vec4(k + 0.7 * cut(0.1, length(q - vec2(-0.24, 0.24))), cut(0.0, min(glass, socket)));
+    // Here it will hit: a lens of shaken water. A fine border closes in, ripples run to the middle. t runs to 1.
+    float at = mix(0.94, 0.62, t), line = cut(0.004 + 0.006 * t, abs(r - at));
+    float inside = 1.0 - smoothstep(at - 0.05, at, r), wave = 0.5 + 0.5 * sin(r * 26.0 + seed);
+    return vec4(c, max(line * 0.9, inside * (0.05 + 0.13 * wave * wave) * (0.4 + 0.6 * t) * smoothstep(0.0, 0.5, r)));
   }
   // A music note.
   float head = length((p - vec2(-0.25, -0.5)) * vec2(0.85, 1.15)) - 0.3;

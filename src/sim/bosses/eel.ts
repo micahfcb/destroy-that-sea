@@ -34,20 +34,26 @@ const FALL = 0.35;
 const STOPS = [1.9, 1.75, 1.5];
 const WAY = 0.55;
 const MOST_HITS = 3;
-const FLIGHT = 1.35;
+const FLIGHT = 1.5;
 
 const follow: Act = { name: "follow", long: 2.1, tell: true };
 const lunge: Act = { name: "lunge", long: 0.8, attack: true };
-const weave: Act = { name: "weave", long: 8 };
+const weave: Act = { name: "weave", long: 8, chance: true };
 const hide: Act = { name: "hide", long: 0.9 };
-const fallen: Act[] = [{ name: "rockFall", long: 0.6 }, { name: "stunned", long: 2.7 }, hide];
-const sparks: Act[] = [{ name: "glowUp", long: 1.5, tell: true }, { name: "sparks", long: 0.9, attack: true }];
+const fallen: Act[] = [{ name: "rockFall", long: 0.6 }, { name: "stunned", long: 2.7, open: true }, hide];
+const sparks: Act[] = [{ name: "glowUp", long: 1.5, tell: true }, { name: "sparks", long: 1.55, attack: true }];
 
 const stages: Act[][] = [
   [follow, lunge, weave, hide],
   [follow, lunge, ...sparks, weave, hide],
   // It comes sooner, and it stops for a shorter time.
   [{ ...follow, long: 1.8 }, lunge, ...sparks, weave, hide],
+];
+
+const other: Act[][] = [
+  stages[0],
+  [...sparks, follow, lunge, weave, hide],
+  [...sparks, { ...follow, long: 1.8 }, lunge, weave, hide],
 ];
 
 /** Balls of light in a ring. With a ball in the middle the swimmer must move, without one it is best to stay. */
@@ -91,7 +97,8 @@ export const eel: BossRules = {
   id: "eel",
   // It shoots past beside the swimmer, then a crack breaks above it by itself.
   demo: [{ name: "arrive", long: 2.4 }, follow, lunge, { ...weave, long: 2.4 }, hide],
-  stages,
+  stages, other,
+  again: [{ name: "stunned", long: 2.2, open: true }],
   hits: [4, 5, 7],
   leave: [{ name: "leave", long: 3.4 }],
 

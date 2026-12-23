@@ -1,5 +1,5 @@
 /** What the screens show. Changes a few times a minute, never in every frame. */
-import type { CityId, Goal, Kind, Progress, SwimSetup } from "../contract.ts";
+import type { BossId, CityId, Goal, Kind, Progress, SwimSetup } from "../contract.ts";
 
 export type Screen = "title" | "map" | "shop" | "settings" | "ready" | "play" | "lost" | "arrival" | "sorry";
 
@@ -13,6 +13,8 @@ export type End = {
   goals: readonly Goal[];
   /** The swimmer had no breath left when the last hits came. */
   breathless: boolean;
+  /** The boss that was there at the end, and its stage: the next try starts at that place. */
+  boss: { id: BossId; stage: number } | null;
   by: Kind | "boss";
   skin: string;
 };

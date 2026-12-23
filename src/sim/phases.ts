@@ -2,7 +2,7 @@
 import { SIGHT, SURFACE, type Phase } from "../contract.ts";
 import { arrive, createFight, stepFight } from "./boss.ts";
 import { between, clamp, lerp, smooth, toward } from "./maths.ts";
-import { HEARTS, PAY, SAFE } from "./rules.ts";
+import { PAY } from "./rules.ts";
 import { emit, type Sea } from "./state.ts";
 import { clearDangers, send } from "./things.ts";
 
@@ -48,6 +48,17 @@ export function startBoss(sea: Sea): void {
   arrive(sea, sea.fight);
 }
 
+/** Another try: the water is clear, and the boss comes at once. */
+export function startAtBoss(sea: Sea): void {
+  const { me } = sea;
+  me.y = sea.wantY = START_DEPTH;
+  me.z = sea.length;
+  me.speed = sea.kit.speed;
+  if (sea.pet) sea.pet.z = me.z;
+  startBoss(sea);
+  lightAndPlace(sea, 0);
+}
+
 /** Money falls through the water ahead of the swimmer. */
 function shower(sea: Sea, dt: number): void {
   if (sea.phaseT < SHOWER.from || sea.phaseT > SHOWER.to) return;
@@ -62,26 +73,6 @@ function shower(sea: Sea, dt: number): void {
 }
 
 function loseHearts(sea: Sea): void {
-  // Who has reached the boss never swims the sea again. The fight goes on in the stage that was reached.
-  if (sea.phase === "boss" && sea.fight) {
-    sea.retries = 0;
-    sea.me.hearts = HEARTS;
-    sea.me.safe = SAFE;
-    sea.me.breath = 1;
-    sea.me.winded = false;
-    for (const shot of sea.bubbles) shot.age = Infinity;
-    const old = sea.boss;
-    setPhase(sea, "bossIntro");
-    arrive(sea, sea.fight);
-    // It swims back to its place instead of vanishing, unless it is behind the swimmer now.
-    if (old && sea.boss && old.z > sea.me.z + 8) {
-      sea.boss.x = old.x;
-      sea.boss.y = old.y;
-      sea.boss.z = old.z;
-      sea.boss.data[0] = old.data[0];
-    }
-    return;
-  }
   emit(sea, { type: "lost", by: sea.lastBy, skin: sea.lastSkin });
   setPhase(sea, "lost");
 }

@@ -6,7 +6,7 @@
  * Acts: arrive, idle, chargeUp (tell: it turns to the swimmer and scrapes its tusks, the icebergs come), charge (attack),
  * iceCrash (it hit an iceberg), armorBreak (its armor falls off), tired (open), bellow (tell), icicles (attack: thrown ice),
  * back (harmless, it comes back from far ahead), dizzy, leave.
- * From stage 2 on it throws ice before and after, and in stage 3 the icebergs are half as high, so the height counts too.
+ * From stage 2 on it throws ice before or after the charge, and in stage 3 the icebergs are half as high, so the height counts too.
  * data: 0 armor 0 to 1, 1 charge pose 0 to 1, 2 belly up 0 to 1, 3 how well an iceberg stands on the line of the charge now: 0 or 1.
  * Parts: "armor" (shut, gone while it is tired), "belly" (open only while it is tired).
  * It sends hazards with the skin "iceberg" (see cities/ice.ts), and thrown things with the skin "icicle".
@@ -25,25 +25,31 @@ const AHEAD = 23;
 const SIZE = 1.7;
 /** How fast the gap closes in a charge, in m/s. */
 export const CHARGE = 22;
-export const CHARGE_UP = 1.9;
+const CHARGE_UP = 1.9;
 /** Metres between the swimmer and the icebergs when the charge begins. */
 const BERG_AT = 16.5;
 /** After this many good hits it is on its feet again, so each stage needs its trick at least twice. */
 const MOST_HITS = 4;
-const FLIGHT = 1.25;
+const FLIGHT = 1.6;
 /** Seconds in which a charge still turns with the swimmer, for each stage. */
 const TURNS = [0.1, 0.3, 0.4];
 
 const chargeUp: Act = { name: "chargeUp", long: CHARGE_UP, tell: true };
-const charge: Act = { name: "charge", long: 1.35, attack: true };
+const charge: Act = { name: "charge", long: 1.35, attack: true, chance: true };
 const back: Act = { name: "back", long: 1.3 };
-const crash: Act[] = [{ name: "iceCrash", long: 0.7 }, { name: "armorBreak", long: 0.6 }, { name: "tired", long: 3.4 }];
-const icicles: Act[] = [{ name: "bellow", long: 1.5, tell: true }, { name: "icicles", long: 1, attack: true }];
+const crash: Act[] = [{ name: "iceCrash", long: 0.7 }, { name: "armorBreak", long: 0.6 }, { name: "tired", long: 3.4, open: true }];
+const icicles: Act[] = [{ name: "bellow", long: 1.5, tell: true }, { name: "icicles", long: 1.5, attack: true }];
 
 const stages: Act[][] = [
   [{ name: "idle", long: 0.5 }, chargeUp, charge, back],
-  [{ name: "idle", long: 0.4 }, ...icicles, chargeUp, charge, back, ...icicles],
+  [{ name: "idle", long: 0.4 }, ...icicles, chargeUp, charge, back],
   [{ name: "idle", long: 0.3 }, chargeUp, charge, back, ...icicles],
+];
+
+const other: Act[][] = [
+  stages[0],
+  [{ name: "idle", long: 0.4 }, chargeUp, charge, back, ...icicles],
+  [{ name: "idle", long: 0.3 }, ...icicles, chargeUp, charge, back],
 ];
 
 /** They plunge in from above, or rise from the floor, and stop at the height `aimY`. */
@@ -99,9 +105,10 @@ function throwIce(boss: Boss, sea: Sea): void {
   const throws = (boss.data[6] += 1);
   const turn = boss.stage === 2 ? (throws % 2 ? 0.7 : -0.7) : throws % 2 ? 0 : Math.PI / 2;
   const cos = Math.cos(turn), sin = Math.sin(turn);
-  for (let i = -2; i <= 2; i++) {
-    for (const wide of [-0.75, 0.75]) {
-      const x = me.x + cos * i * 2.3 - sin * wide, y = me.y + sin * i * 2.3 + cos * wide;
+  const long = boss.stage === 2 ? 2 : 1;
+  for (let i = -long; i <= long; i++) {
+    for (const wide of [-0.55, 0.55]) {
+      const x = me.x + cos * i * 2.2 - sin * wide, y = me.y + sin * i * 2.2 + cos * wide;
       if (Math.abs(x) < 9 && y > -11 && y < 0.6) throwAt(sea, "icicle", x * 0.6 + boss.x * 0.4, 1, boss.z - 2, 0.42, x, y, FLIGHT);
     }
   }
@@ -114,8 +121,9 @@ function hitIce(boss: Boss, sea: Sea): Critter | undefined {
 export const walrus: BossRules = {
   id: "walrus",
   demo: [{ name: "arrive", long: 2.4 }, chargeUp, { ...charge, long: 1.2 }, back],
-  stages,
-  hits: [5, 6, 6],
+  stages, other,
+  again: [{ name: "tired", long: 2.4, open: true }],
+  hits: [4, 5, 6],
   leave: [{ name: "leave", long: 3.4 }],
 
   create: (sea) => ({
@@ -175,8 +183,12 @@ export const walrus: BossRules = {
       yaw = Math.atan2(boss.vx!, me.speed - boss.vz!);
       const berg = hitIce(boss, sea);
       if (berg) {
-        berg.mood = "gone";
-        berg.moodT = 0;
+        // The crash breaks the other one too, or the right move would still cost a heart.
+        for (const c of sea.things) {
+          if (c.skin !== "iceberg" || c.mood === "gone") continue;
+          c.mood = "gone";
+          c.moodT = 0;
+        }
         boss.vx = boss.vy = 0;
         interrupt(boss, sea, crash);
       }

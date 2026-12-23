@@ -10,15 +10,23 @@ export type Act = {
   tell?: boolean;
   /** It can hurt. The act before it must be a tell of at least 1.5 s. The tests check this. */
   attack?: boolean;
+  /** The boss can be hurt or tricked now. When it passes without that, `missed` goes up. */
+  chance?: boolean;
+  /** Its weak part is open: a chance too, and it lasts longer with quiet help and after missed chances. */
+  open?: boolean;
 };
 
-/** One boss. The frame in boss.ts does stages, retry, money, swaps in mixed seas and leaving. */
+/** One boss. The frame in boss.ts does stages, other tries, money, swaps in mixed seas and leaving. */
 export type BossRules = {
   id: BossId;
   /** Played once without danger: the arrival and the trick. */
   demo: readonly Act[];
   /** One list for each of the three stages. Each adds something. */
   stages: readonly (readonly Act[])[];
+  /** The same stages with their attacks in another order. The seed picks one of the two. */
+  other: readonly (readonly Act[])[];
+  /** Played at once when an open part closes and only a few hits are missing, so that the end comes quickly. */
+  again: readonly Act[];
   /** Good hits needed in each stage. */
   hits: readonly number[];
   /** Played once at the end. */
@@ -30,7 +38,7 @@ export type BossRules = {
   step(boss: Boss, sea: Sea, dt: number): void;
   /** Asked for every bubble in every step. Put the name of the part into sea.fight.part for a hit. hit: counts as damage. bounce: shut part. eaten: used up without damage. miss: flies on. */
   bubble(boss: Boss, sea: Sea, shot: Shot): "hit" | "bounce" | "eaten" | "miss";
-  /** A bubble met something that it threw. True when this file deals with it. Otherwise both are gone. */
+  /** A bubble met something that it threw. True when this file deals with it. Otherwise the bubble pops and the thrown thing flies on. */
   returned?(boss: Boss, sea: Sea, thrown: Shot, shot: Shot): boolean;
   /** Does its body hurt the swimmer now? */
   touches(boss: Boss, sea: Sea): boolean;

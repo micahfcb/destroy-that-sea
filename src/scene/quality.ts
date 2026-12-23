@@ -52,8 +52,6 @@ export function createQuality(gpu: string, touch: boolean) {
     get dpr() { return dpr; },
     /** Ignores the next moments: a load, another view or a new size. */
     settle,
-    /** Every tier that this visit can still come to. */
-    reachable: () => (locked ? [tier] : ORDER.slice(0, ORDER.indexOf(tier) + 1)),
     fit(width: number, height: number) {
       const cap = Math.sqrt(PIXELS[tier] / (width * height));
       dpr = Math.max(0.6, Math.min(window.devicePixelRatio || 1, RATIO[tier], cap) * (tier === "low" ? SHARPNESS[cut] : 1));

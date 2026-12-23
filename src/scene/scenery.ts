@@ -1,161 +1,280 @@
 /**
- * Scenery that streams past. The sea is cut into chunks of 16 m. A chunk that has passed gets new places far ahead,
- * where the haze still hides it. One draw call for each kind of thing, nothing is created during a swim.
+ * Scenery that streams past. The sea is cut into chunks of 16 m. A chunk that has passed is composed anew far ahead,
+ * where the haze still hides it. Nothing is created during a swim: only numbers move between fixed lists.
  */
-import { type BufferGeometry, Color, DynamicDrawUsage, Euler, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Quaternion, Vector3 } from "three";
+import { Color, Euler, Group, Matrix4, Quaternion, Vector3 } from "three";
 import type { Tier } from "../contract.ts";
 import { lookOf } from "./cities/index.ts";
-import type { CityLook, Placed, Prop, Spot } from "./cities/look.ts";
-import { glows, sea, toy } from "./kit.ts";
+import type { CityLook, Placing, Prop, Spot } from "./cities/look.ts";
+import { glows, lamps, sea, toy } from "./kit.ts";
+import { createCopies, isLoaded, loadModel, mapsReady, type Copies, type ModelPart } from "./models.ts";
 import type { Frame } from "./parts.ts";
 import { random } from "./random.ts";
+import { createShade } from "./water/shade.ts";
 import { deepAt, floorAt } from "./water/land.ts";
 
-/** The camera stands 6.2 m behind the swimmer. Seven chunks reach at least 87 m ahead, where the haze is complete. */
+/** Seven chunks reach at least 87 m ahead, where the haze is complete. */
 const LONG = 16, BEHIND = 9, CHUNKS = 7;
-const DETAIL: Record<Tier, number> = { low: 0, mid: 1, high: 2 };
+/** The lists are sorted out again after this many metres. */
+const STEP = 3;
+/** A copy keeps its full shape up to this many times its own half width ahead. Beyond, the light shape is as good. */
+const FULL: Record<Tier, number> = { low: 2.6, mid: 5.5, high: 8 };
+/** A copy is drawn up to this many times its own half width ahead: a small coral 25 m on low, a reef up to the haze. */
+const REACH: Record<Tier, number> = { low: 30, mid: 46, high: 64 };
+/** Metres behind the swimmer where a thing has left the picture, and how fast the picture gets wider with the distance. */
+const PAST = 3.5, WIDER = 1.02;
+/** Triangles the scenery may use. Where more would stand, full shapes give way to light ones nearer, and small things go sooner. */
+const TRIANGLES: Record<Tier, number> = { low: 38_000, mid: 66_000, high: 94_000 };
+/** Metres ahead where the haze still hides what comes new. */
+const HIDDEN = 62;
+/** The way of the swimmer with room for the body: nothing of the scenery may reach in. */
+const WAY = 8.8, WAY_LOW = -10.4;
+const RANK: Record<Tier, number> = { low: 0, mid: 1, high: 2 };
 
-/** Numbers per halo: x, y, z, color, radius. */
-const STRIDE = 5;
+type Row = { look: CityLook; prop: Prop; copies: Copies; wide: number; /** Half its size along its own x and z. */ halfX: number; halfZ: number; tall: number; /** Triangles of the full and of the light shape. */ near: number; far: number };
+/** One copy: which row, its rank, matrix, color, and where its halo floats. */
+type Copy = { row: number; rank: number; matrix: Matrix4; color: Color; x: number; y: number; z: number; size: number; /** Half its width in metres. */ wide: number; tall: number; /** It stands on the ground. */ low: boolean };
 
-/** `matrices` and `halos` keep a fixed place for every copy of every slot. Only the copies that exist go to the mesh. */
-type Row = { prop: Prop; look: CityLook; mesh: InstancedMesh; perChunk: number; matrices: Float32Array; colors: Float32Array; halos: Float32Array; exists: Uint8Array };
+type Slot = { chunk: number; count: number; copies: Copy[] };
 
-const matrix = new Matrix4(), turn = new Quaternion(), angles = new Euler(), at = new Vector3(), scale = new Vector3(), tint = new Color();
-const placed: Placed = { x: 0, y: 0, z: 0, yaw: 0, tilt: 0, size: 1, tall: 1, color: 0xffffff };
+const turn = new Quaternion(), angles = new Euler(), at = new Vector3(), scale = new Vector3();
+const halo = new Color();
+
+const faces = (g: ModelPart["near"]) => (g.index ?? g.attributes.position).count / 3;
 
 export function createScenery() {
   const group = new Group();
   group.name = "scenery";
-  let rows: Row[] = [], seed = 1, length = 1000, tier: Tier = "high", looks: CityLook[] = [];
-  /** Which chunk lies in each slot now. */
-  const filled = new Int32Array(CHUNKS).fill(-1e6);
+  const shade = createShade();
+  let rows: Row[] = [], looks: CityLook[] = [], seed = 1, length = 1000, tier: Tier = "high", stale = true;
+  /** What stands in each slot, and which chunk that is. The copies are used again and again. */
+  const slots = Array.from({ length: CHUNKS }, (): Slot => ({ chunk: -1e6, count: 0, copies: [] }));
 
-  /** Shapes stay, so that a step to a lower tier during a swim builds nothing. */
-  const shapes = new Map<Prop, BufferGeometry[]>();
-  function shapeOf(prop: Prop, detail: number) {
-    const list = shapes.get(prop) ?? [];
-    shapes.set(prop, list);
-    return (list[detail] ??= prop.shape(detail));
+  const parts = new Map<string, ModelPart>();
+  async function load(prop: Prop) {
+    const key = `${prop.file} ${prop.part}`;
+    if (parts.has(key)) return;
+    if (prop.make) {
+      const near = prop.make(false), far = prop.make(true);
+      near.computeBoundingBox();
+      parts.set(key, { name: prop.part, near, far, maps: {}, skin: null, shapes: [], size: near.boundingBox! });
+      return;
+    }
+    const model = await loadModel(prop.file);
+    if (model.names.includes(prop.part)) parts.set(key, model.part(prop.part));
   }
 
   function clear() {
-    for (const { mesh } of rows) {
-      group.remove(mesh);
-      (mesh.material as ReturnType<typeof toy>).dispose();
-      mesh.dispose();
-    }
+    for (const { copies } of rows) { group.remove(copies.group); copies.dispose(); }
     rows = [];
-    filled.fill(-1e6);
+    for (const m of materials.values()) m.dispose();
+    materials.clear();
+    for (const s of slots) s.chunk = -1e6;
+    for (const s of ridges) { s.id = -1; s.count = 0; }
   }
 
+  // Things with the same look and the same maps share one material, so the chip changes its program less often.
+  const materials = new Map<string, ReturnType<typeof toy>>();
+  /** Makes the draw calls of all props whose model is there and that have none yet. */
   function build() {
-    clear();
-    for (const look of looks) for (const prop of look.props) {
-      const perChunk = prop.count[tier];
-      if (!perChunk) continue;
-      const mesh = new InstancedMesh(shapeOf(prop, DETAIL[tier]), toy(prop.look), perChunk * CHUNKS);
-      mesh.name = `${look.id}: ${prop.name}`;
-      mesh.instanceMatrix.setUsage(DynamicDrawUsage);
-      mesh.instanceColor = new InstancedBufferAttribute(new Float32Array(perChunk * CHUNKS * 3), 3);
-      mesh.instanceColor.setUsage(DynamicDrawUsage);
-      mesh.frustumCulled = false;
-      group.add(mesh);
-      const n = perChunk * CHUNKS;
-      rows.push({ prop, look, mesh, perChunk, matrices: new Float32Array(n * 16), colors: new Float32Array(n * 3), halos: new Float32Array(n * STRIDE), exists: new Uint8Array(n) });
+    for (const look of looks) for (const prop of Object.values(look.props)) {
+      const part = parts.get(`${prop.file} ${prop.part}`);
+      if (!part || rows.some((w) => w.look === look && w.prop === prop)) continue;
+      const { map } = part.maps, key = `${prop.file} ${map?.uuid} ${JSON.stringify(prop.look)}`;
+      if (!materials.has(key)) {
+        materials.set(key, toy({ ...part.maps, ...prop.look }));
+        // Far away the relief is finer than a pixel, and the look into it is saved.
+        materials.set(`${key} far`, toy({ ...(map && { map }), ...prop.look, fade: false }));
+      }
+      const copies = createCopies(part, materials.get(key)!, prop.room, materials.get(`${key} far`)!);
+      group.add(copies.group);
+      rows.push({ look, prop, copies, wide: Math.max(part.size.max.x, -part.size.min.x, part.size.max.z), halfX: Math.max(part.size.max.x, -part.size.min.x), halfZ: Math.max(part.size.max.z, -part.size.min.z), tall: part.size.max.y, near: faces(part.near), far: faces(part.far) });
     }
   }
 
-  function fill(slot: number, chunk: number, theme: string, next: string, share: number) {
-    filled[slot] = chunk;
+  let late: "" | "loading" | "there" = "";
+  /** The second half of the pieces, while the swim already runs. */
+  function loadLate(z: number) {
+    if (late === "there" && mapsReady()) {
+      late = "";
+      build();
+      // Composed again only far ahead. The same numbers give the same places, plus what was missing.
+      for (const s of slots) if (s.chunk * LONG > z + HIDDEN) s.chunk = -1e6;
+      for (const s of ridges) if (s.z > z + HIDDEN) s.id = -1;
+    }
+    if (late || waiting) return;
+    waiting = true;
+    const wanted = looks.flatMap((l) => Object.values(l.props)).filter((p) => p.late && !parts.has(`${p.file} ${p.part}`));
+    if (!wanted.length) return;
+    late = "loading";
+    // Without them the swim goes on, and the next one tries again.
+    void Promise.allSettled(wanted.map(load)).then((all) => { late = "there"; for (const one of all) if (one.status === "rejected") console.warn("scenery:", one.reason); });
+  }
+  /** The late pieces of this swim have been asked for. */
+  let waiting = false;
+
+  /** Puts copies into a slot. `inWay`: it may stand in the way. `x0`, `z0`: where the numbers count from. */
+  function putter(slot: Slot, look: CityLook, mine: () => boolean, inWay = false, x0 = 0, z0 = 0) {
+    return (name: string, dx: number, dz: number, { size = 1, tall = size, yaw = 0, tilt = 0, thin = 1, up = 0, y: fixed, color = 0xffffff, rank = 0 }: Placing = {}) => {
+      const yes = mine(), z = z0 + dz, row = rows.findIndex((w) => w.look === look && w.prop === look.props[name]);
+      if (!yes || row < 0) return;
+      let x = x0 + dx;
+      if (!inWay && (fixed ?? floorAt(x, z) + up) + rows[row].tall * tall > WAY_LOW) {
+        const half = (Math.abs(Math.cos(yaw)) * rows[row].halfX * thin + Math.abs(Math.sin(yaw)) * rows[row].halfZ) * size + Math.abs(tilt) * rows[row].tall * tall;
+        if (Math.abs(x) < WAY + half) x = (x < 0 ? -1 : 1) * (WAY + half);
+      }
+      const c = (slot.copies[slot.count] ??= { row: 0, rank: 0, matrix: new Matrix4(), color: new Color(), x: 0, y: 0, z: 0, size: 1, wide: 1, tall: 1, low: true });
+      slot.count++;
+      // Something wide sinks into the slope until its lower side stands on the ground too.
+      const side = rows[row].wide * size * 0.75, y = fixed ?? (side > 1 ? Math.min(floorAt(x, z), floorAt(x - Math.sign(x) * side, z), floorAt(x, z - side)) : floorAt(x, z)) + up;
+      turn.setFromEuler(angles.set(tilt, yaw, tilt * 0.6));
+      c.matrix.compose(at.set(x, y, -z), turn, scale.set(size * thin, tall, size));
+      c.color.setHex(color);
+      Object.assign(c, { row, rank, x, y: y + (look.props[name].halo?.up ?? 0) * tall, z, size, wide: rows[row].wide * size, tall: rows[row].tall * tall, low: fixed === undefined ? up < 0.3 : fixed < -11.5 });
+    };
+  }
+
+  /** The rocks in the way, one slot each. They stand still, so each is built once, when it comes into sight. */
+  const ridges = Array.from({ length: 12 }, (): Slot & { id: number; z: number; seen: boolean } => ({ chunk: 0, count: 0, copies: [], id: -1, z: 0, seen: false }));
+  const all: Slot[] = [...slots, ...ridges];
+  /** Returns true when a rock came or went. */
+  function findRidges(frame: Frame) {
+    let changed = false;
+    for (const s of ridges) s.seen = false;
+    for (const t of frame.swim.things) {
+      if (t.kind !== "hazard" || t.skin !== "ridge") continue;
+      let slot = ridges.find((s) => s.id === t.id);
+      if (!slot) {
+        slot = ridges.find((s) => s.id < 0);
+        if (!slot) break;
+        Object.assign(slot, { id: t.id, z: t.z - t.hz, count: 0 });
+        // A sea without rocks of its own borrows those of the first sea, which is always ready.
+        const own = lookOf(frame.swim.theme), look = own.ridge ? own : looks.find((l) => l.ridge);
+        look?.ridge?.({ x: t.hx, y: t.hy, z: t.hz }, random(seed + t.id * 977), putter(slot, look, () => true, true, t.x, t.z), (name) => rows.some((w) => w.look === look && w.prop === look.props[name]));
+        changed = true;
+      }
+      slot.seen = true;
+    }
+    for (const s of ridges) if (!s.seen && s.id >= 0) { s.id = -1; s.count = 0; changed = true; }
+    return changed;
+  }
+
+  function fill(slot: Slot, chunk: number, theme: string, next: string, share: number) {
+    slot.chunk = chunk;
+    slot.count = 0;
     const z = chunk * LONG, spot: Spot = { z, long: LONG, share: z / length, deep: deepAt(z + LONG / 2), floorAt };
-    for (const [n, row] of rows.entries()) {
-      const { prop, look, perChunk } = row, r = random(seed * 7919 + chunk * 131 + n * 17), first = slot * perChunk;
-      for (let i = 0; i < perChunk; i++) {
-        const k = first + i, here = r() < share ? next : theme;
-        Object.assign(placed, { yaw: r() * 6.283, tilt: 0, size: 1, tall: 1, color: 0xffffff });
-        row.exists[k] = Number(here === look.id && prop.place(placed, r, spot, i));
-        if (!row.exists[k]) continue;
-        at.set(placed.x, placed.y, -placed.z);
-        turn.setFromEuler(angles.set(placed.tilt, placed.yaw, placed.tilt * 0.6));
-        matrix.compose(at, turn, scale.set(placed.size, placed.tall, placed.size)).toArray(row.matrices, k * 16);
-        tint.setHex(placed.color).toArray(row.colors, k * 3);
-        if (prop.halo) row.halos.set([placed.x, placed.y + prop.halo.up * placed.tall, placed.z, placed.color, prop.halo.radius * placed.size], k * STRIDE);
-      }
+    // In a mixed sea both cities compose the chunk, and each copy belongs to one of them.
+    for (const look of looks) {
+      const part = look.id === theme && look.id === next ? 1 : look.id === theme ? 1 - share : look.id === next ? share : 0;
+      if (part <= 0) continue;
+      const r = random(seed * 7919 + chunk * 131), choose = random(seed * 31 + chunk * 17 + 5);
+      const put = putter(slot, look, () => choose() < part);
+      look.compose(spot, r, put);
     }
   }
 
-  /** Packs the copies that exist to the front, so that the graphics chip never works on empty places. */
-  function pack() {
-    for (const { mesh, matrices, colors, exists } of rows) {
-      const to = mesh.instanceMatrix.array, toColor = mesh.instanceColor!.array;
-      let n = 0;
-      for (let k = 0; k < exists.length; k++) {
-        if (!exists[k]) continue;
-        for (let i = 0; i < 16; i++) to[n * 16 + i] = matrices[k * 16 + i];
-        for (let i = 0; i < 3; i++) toColor[n * 3 + i] = colors[k * 3 + i];
-        n++;
-      }
-      mesh.count = n;
-      mesh.visible = n > 0;
-      mesh.instanceMatrix.needsUpdate = mesh.instanceColor!.needsUpdate = true;
+  let packedAt = -1e6;
+  /** What may be in the picture, found once for each packing. */
+  const seen: { copy: Copy; ahead: number }[] = [];
+  let count = 0;
+  const reachOf = (c: Copy) => Math.max(c.wide, c.tall * 0.4) * REACH[tier];
+  let share = 1;
+  /** Triangles if everything keeps its shape and its reach only up to `share` of the usual distance. */
+  function weigh(share: number) {
+    let sum = 0;
+    for (let i = 0; i < count; i++) {
+      const { copy: c, ahead } = seen[i], row = rows[c.row];
+      if (ahead > reachOf(c) * share) continue;
+      sum += ahead > c.wide * FULL[tier] * share + STEP ? row.far : row.near;
     }
+    return sum;
+  }
+  /** Hands the copies to the draw calls. What cannot be in the picture before the next time is left out. */
+  function pack(first: number, z: number, x: number) {
+    count = 0;
+    for (const slot of all) {
+      const away = slot.chunk - first;
+      for (let i = 0; i < slot.count; i++) {
+        const c = slot.copies[i], ahead = c.z - z, big = c.wide;
+        if (c.rank > RANK[tier] || away >= (rows[c.row].prop.reach ?? CHUNKS) || ahead < -PAST - big) continue;
+        if (Math.abs(c.x - x) > (ahead + 5 + STEP) * WIDER + big + 5) continue;
+        const entry = (seen[count++] ??= { copy: c, ahead });
+        entry.copy = c;
+        entry.ahead = ahead;
+      }
+    }
+    // It opens again slowly, so nothing comes and goes in turns.
+    share = Math.abs(z - packedAt) > STEP * 3 ? 1 : Math.min(1, share + 0.06);
+    while (share > 0.2 && weigh(share) > TRIANGLES[tier]) share -= 0.05;
+    packedAt = z;
+    for (const { copies } of rows) copies.begin();
+    shade.begin();
+    for (let i = 0; i < count; i++) {
+      const { copy: c, ahead } = seen[i];
+      if (ahead > reachOf(c) * share) continue;
+      rows[c.row].copies.put(c.matrix, c.color, ahead > c.wide * FULL[tier] * share + STEP);
+      // Only what stands on the ground, is large enough to be missed, and near enough to be seen.
+      if (c.low && c.wide > (tier === "low" ? 1 : 0.5) && ahead < (tier === "low" ? 26 : 40)) shade.add(c.x, c.z, Math.min(c.wide * 1.15, 4.4), Math.min(c.tall, 6));
+    }
+    for (const { copies } of rows) copies.flush();
+    shade.flush();
   }
 
   function shine(frame: Frame) {
     const gloom = sea.gloom.value;
     if (gloom < 0.2) return;
-    for (const { prop: { halo }, halos, exists } of rows) {
-      if (!halo) continue;
-      for (let k = 0; k < halos.length; k += STRIDE) {
-        const color = halos[k + 3], z = frame.z - halos[k + 2];
-        if (!exists[k / STRIDE] || z > 2) continue;
-        // Each one wakes at its own moment, close to the shader's own beat, and breathes slowly.
-        const own = (halos[k] * 7.13 + halos[k + 2] * 3.7) % 1, on = Math.min(1, Math.max(0, (gloom - 0.22 - 0.3 * Math.abs(own)) * 12));
-        if (on) glows.add(halos[k], halos[k + 1], z, halos[k + 4], color, halo.strength * on * (0.8 + 0.2 * Math.sin(frame.time * 1.3 + own * 40)));
-      }
+    for (const slot of slots) for (let i = 0; i < slot.count; i++) {
+      const c = slot.copies[i], light = rows[c.row].prop.halo, z = frame.z - c.z;
+      if (!light || z > 2 || c.rank > RANK[tier]) continue;
+      // Each one wakes at its own moment, close to the shader's own beat, and breathes slowly.
+      const own = (c.x * 7.13 + c.z * 3.7) % 1, on = Math.min(1, Math.max(0, (gloom - 0.22 - 0.3 * Math.abs(own)) * 12));
+      if (!on) continue;
+      const power = light.strength * on * (0.8 + 0.2 * Math.sin(frame.time * 1.3 + own * 40));
+      halo.setHex(light.color).multiply(c.color);
+      glows.add(c.x, c.y, z, light.radius * c.size, halo, power);
+      lamps.add(c.x, c.y, z, light.radius * c.size * 4.5, halo, power * 6);
     }
   }
 
   return {
     group,
-    /** Makes the shapes of one tier ahead of time. Slow, so call it only while loading. */
-    warm(used: CityLook[], forTier: Tier) {
-      for (const look of used) for (const prop of look.props) if (prop.count[forTier]) shapeOf(prop, DETAIL[forTier]);
-    },
+    /** The shadows of the scenery and of the swimmer. They move on their own, not with `group`. */
+    shade: shade.mesh,
     /** The rules know the length only when the swim begins, so this also runs then. It costs about a millisecond. */
     restart(swimSeed: number, swimLength: number) {
       seed = swimSeed;
       length = swimLength;
-      filled.fill(-1e6);
+      for (const s of slots) s.chunk = -1e6;
+      for (const s of ridges) { s.id = -1; s.count = 0; }
     },
-    use(used: CityLook[]) {
+    /** Loads and builds what these seas need. A model that does not load is left out, and the swim goes on. */
+    async use(used: CityLook[]) {
+      const before = parts.size;
+      for (const answer of await Promise.allSettled(used.flatMap((l) => Object.values(l.props)).filter((p) => !p.late || isLoaded(p.file)).map(load))) if (answer.status === "rejected") console.error("scenery:", answer.reason);
       const same = used.length === looks.length && used.every((l, i) => l === looks[i]);
       looks = used;
-      if (!same) build();
+      waiting = false;
+      if (same && parts.size === before) return;
+      if (!same) clear();
+      build();
     },
     update(frame: Frame) {
       group.position.z = frame.z;
+      if (!frame.show) loadLate(frame.z);
       const from = Math.floor((frame.z - BEHIND) / LONG), { themeMix } = frame.swim, theme = lookOf(frame.swim.theme).id, next = lookOf(frame.swim.nextTheme).id;
-      let changed = false;
+      let changed = findRidges(frame) || stale;
       for (let chunk = from; chunk < from + CHUNKS; chunk++) {
-        const slot = ((chunk % CHUNKS) + CHUNKS) % CHUNKS;
-        if (filled[slot] === chunk) continue;
+        const slot = slots[((chunk % CHUNKS) + CHUNKS) % CHUNKS];
+        if (slot.chunk === chunk) continue;
         fill(slot, chunk, theme, next, themeMix);
         changed = true;
       }
-      if (changed) pack();
+      if (changed || Math.abs(frame.z - packedAt) > STEP) pack(from, frame.z, frame.x);
+      stale = false;
+      shade.update(frame);
       shine(frame);
     },
-    setTier(value: Tier) {
-      if (value === tier) return;
-      tier = value;
-      build();
-    },
-    dispose() {
-      clear();
-      for (const list of shapes.values()) for (const g of list) g?.dispose();
-      shapes.clear();
-    },
+    setTier(value: Tier) { tier = value; stale = true; },
+    dispose() { clear(); shade.dispose(); },
   };
 }

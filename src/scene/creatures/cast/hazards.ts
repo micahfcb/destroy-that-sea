@@ -1,8 +1,8 @@
 /** Things of the beach that are in the way. Their skins and free numbers are described in src/sim/cities/beach.ts. */
 import { random } from "../../random.ts";
 import { Clay, lined, tint, type Paint } from "../build/clay.ts";
-import { Model, mix, rgb, smooth, type Rgb, type V3 } from "../build/model.ts";
-import { brick, curve, disc, dot, fin, lathe, loft, ring, spike, tube } from "../build/shapes.ts";
+import { Model, mix, rgb, smooth } from "../build/model.ts";
+import { brick, curve, fin, lathe, loft, ring, spike, tube } from "../build/shapes.ts";
 import type { Species } from "./species.ts";
 
 /** Two broad stripes that meet in a point at the nose. */
@@ -80,7 +80,7 @@ function buoy(): Model {
 
 /**
  * One half of a sandbank. Its end stands at x = 0 beside the gap, the sand runs away along +x. Two of them, one turned
- * around, make the gate. A wooden post with a lantern marks each side of the gap.
+ * around, make the gate.
  */
 function sandbank(fine: number): Model {
   const m = new Model();
@@ -110,21 +110,15 @@ function sandbank(fine: number): Model {
     const lean = r() - 0.5;
     m.add(tube(curve([s.at, [x + lean * 0.3, s.at[1] + 0.35, 0.3], [x + lean, s.at[1] + 0.75, 0.35 + lean * 0.3]]), (t) => 0.06 * (1 - t * 0.85), (u) => (u > 0.6 ? tip : grass), 5, 5));
   }
-  const wood = rgb(0xa86a3a), rope = rgb(0xf6e2b0), flag = rgb(0xff4d4d), lamp = rgb(0xffd05a);
-  const post: V3 = [0.42, 0, 0.35];
-  m.add(tube((t) => [post[0] + Math.sin(t * 3) * 0.05, -4.8 + t * 10.4, post[2]], (t) => 0.2 - t * 0.04, (u) => (Math.floor(u * 10 + 0.01) % 5 === 2 ? rope : wood), 10, 9));
-  m.add(lathe([post[0], 5.6, post[2]], [0, 1, 0], [[0.23, -0.1], [0.23, 0.02], [0.12, 0.1], [0, 0.12]], () => wood, 10));
-  m.add(disc([post[0] - 0.02, 3.2, post[2] + 0.32], [0, 0, 1], 0.2, 0.2, lamp, 1, 12));
-  m.add(disc([post[0] - 0.02, -0.6, post[2] + 0.32], [0, 0, 1], 0.2, 0.2, lamp, 1, 12));
-  for (const f of [-1, 1]) m.add(loft({ u: 6, v: 3, color: flag, flip: f < 0, at: (u, v) => [post[0] + 0.1 + u * 1.1, 5.35 - v * 0.7 * (1 - u * 0.75) - u * 0.26, post[2] + Math.sin(u * 5) * 0.09 + f * 0.012] }));
-  m.add(dot([post[0], 5.72, post[2]], [0, 1, 0], 0.1, lamp as Rgb, 1));
   return m;
 }
 
 const still = { nose: 1, long: 2, waves: 0 };
+/** Sculpted by the reef. Until the file is here, the simple shape stands in. */
+const toy = (part: string, model: Species["model"], rim: number) => ({ file: ["reef-toys", part] as const, late: true as const, light: [0.12, 1] as const, model, look: { gloss: 0.9, rim } });
 export const hazards: Record<string, Species> = {
-  surfboard: { build: still, half: [0.75, 0.3, 2], model: surfboard, look: { gloss: 0.95 }, room: 12 },
-  beachball: { build: still, half: [1.25, 1.25, 1.25], model: beachball, look: { gloss: 0.9 }, room: 8 },
-  buoy: { build: still, half: [0.9, 5, 0.9], model: buoy, look: { gloss: 0.8, rim: 0xff9a7a }, room: 8, lamp: [0, 6.5, 0] },
-  sandbank: { build: { ...still, sink: 13 }, half: [10, 5, 1.3], model: sandbank, look: { gloss: 0.15, rim: 0xffd9a0 }, room: 6 },
+  surfboard: { build: still, half: [0.75, 0.3, 2], ...toy("surfboard", surfboard, 0x4a6a7a), room: 12 },
+  beachball: { build: still, half: [1.25, 1.25, 1.25], ...toy("beachball", beachball, 0x4a6a7a), room: 8 },
+  buoy: { build: still, half: [0.9, 5, 0.9], ...toy("buoy", buoy, 0x8a4a3a), room: 8, lamp: [0, 6.5, 0] },
+  sandbank: { build: { ...still, sink: 13 }, half: [10, 5, 1.3], model: sandbank, file: ["reef-deep", "gate"], late: true, light: [0.16, 1], look: { gloss: 0, rim: 0x6a4a30, fade: true }, room: 6 },
 };

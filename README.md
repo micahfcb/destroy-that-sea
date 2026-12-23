@@ -6,7 +6,7 @@ Play it from the link in the "About" box of this repository. It is made for tabl
 
 **Controls:** drag anywhere to swim, hold the big bubble to shoot. On a keyboard: arrows or WASD, and Space.
 
-It is a static site with no server, ads, purchases, accounts or data collection. All art, sound, music and lettering are made for this game. The text font is Titan One (SIL Open Font License, see `public/licenses/`).
+It is a static site with no server, ads, purchases, accounts or data collection. All art, sound, music and lettering are made for this game. The fonts are Laila and Andika (SIL Open Font License, see `public/licenses/`).
 
 ## Files
 
@@ -34,7 +34,7 @@ npm install
 npm run dev      # then open the address that it prints
 npm test
 npm run build    # checks the types and writes docs/
-npm run icons    # after a change to public/icons/icon.svg (macOS)
+sh art/ui/all.sh <python> <work folder>   # after a change to the pictures in art/ui (needs Blender as a Python module)
 ```
 
 **Test addresses:** `?city=beach&at=0.6` starts there, and `&at=boss` at the boss. More: `&seed=4`, `&auto=weak|average|strong` (plays by itself), `&safe=1` (never loses), `&up=3` (all upgrades), `&tier=low|mid|high` (picture quality). In the console, `__sea.stats()` shows frame times and draw calls, and `__sea.jump("shop")` goes to a screen.

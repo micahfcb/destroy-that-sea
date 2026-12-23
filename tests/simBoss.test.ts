@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { FLOOR, HALF_WIDTH, STEP, SURFACE, type BossId, type SwimEvent } from "../src/contract.ts";
+import { strike } from "../src/sim/boss.ts";
 import { BOSSES } from "../src/sim/bosses/index.ts";
 import { pilot, skipTo, stepSwim, type Skill } from "../src/sim/index.ts";
 import { BODY } from "../src/sim/rules.ts";
@@ -47,9 +48,10 @@ for (const id of Object.keys(BOSSES) as BossId[]) {
   });
 
   test(`${id}: every attack follows a sign of at least 1.5 s`, () => {
-    const { stages } = BOSSES[id]!;
-    assert.equal(stages.length, 3);
-    for (const acts of stages) {
+    const { stages, other } = BOSSES[id]!;
+    assert.deepEqual([stages.length, other.length], [3, 3]);
+    assert.notDeepEqual(stages.slice(1), other.slice(1), "two orders");
+    for (const acts of [...stages, ...other]) {
       acts.forEach((act, i) => {
         const before = acts[(i + acts.length - 1) % acts.length];
         if (act.attack) assert.ok(before.tell && before.long >= 1.5, act.name);
@@ -76,6 +78,41 @@ for (const id of Object.keys(BOSSES) as BossId[]) {
 }
 
 for (const id of Object.keys(BOSSES) as BossId[]) {
+  test(`${id}: nothing it threw is still ahead when its weak part has just opened`, () => {
+    // The whale has no such moment: its heart opens on a beat.
+    if (id === "gummywhale") return;
+    for (let seed = 1; seed <= 8; seed++) {
+      const sea = atBoss([id], seed);
+      let act = "";
+      while (sea.phase !== "arrival" && sea.phase !== "lost" && sea.time < 200) {
+        stepSwim(sea, pilot(sea, "average"), STEP);
+        sea.events.length = 0;
+        if (!sea.boss || sea.phase !== "boss" || sea.boss.act === act) continue;
+        act = sea.boss.act;
+        if (sea.fight!.now?.open) assert.ok(!sea.bubbles.some((b) => b.foe && b.age < 9 && b.z > sea.me.z + 1), `seed ${seed}: ${act}`);
+      }
+    }
+  });
+
+  test(`${id}: counts missed chances, waits longer after two, and a hit starts the count again`, () => {
+    const sea = atBoss([id], 1);
+    let most = 0, atSign = 0;
+    while (sea.phase === "bossIntro") stepSwim(sea, REST, STEP);
+    assert.equal(sea.boss!.missed, 0);
+    for (let i = 0; i < 60 / STEP && most < 3; i++) {
+      sea.me.safe = 9;
+      stepSwim(sea, REST, STEP);
+      // The number is right before the next act is reported.
+      if (sea.events.some((e) => e.type === "bossAct")) atSign = sea.boss!.missed!;
+      sea.events.length = 0;
+      most = Math.max(most, sea.boss!.missed!);
+      assert.equal(atSign, sea.boss!.missed);
+    }
+    assert.ok(most >= 3, `${most}`);
+    strike(sea.boss!, sea, "test", 0, 0, 0);
+    assert.equal(sea.boss!.missed, 0);
+  });
+
   test(`${id}: whatever it throws, a safe place is one short move away`, () => {
     for (let seed = 1; seed <= 12; seed++) {
       const sea = atBoss([id], seed);
@@ -108,89 +145,52 @@ function nearestSafe(x: number, y: number, lands: { x: number; y: number; r: num
   return least;
 }
 
-test("a lost boss fight starts again in the stage that was reached, with full hearts, as often as needed", () => {
+test("a lost boss fight ends the swim, and the swimmer comes to rest", () => {
   const sea = atBoss(["puffer"], 1);
-  while (sea.fight!.turn < 1 || sea.fight!.mode !== "stage") stepSwim(sea, pilot(sea, "strong"), STEP);
-  assert.equal(sea.boss!.stage, 1);
-  sea.events.length = 0;
-  const seen: string[] = [], { z } = sea.me;
-  let hearts = sea.me.hearts, losses = 0;
-  sea.time = 0;
-  while (losses < 5) {
-    assert.ok(sea.time < 400, "it goes on");
-    stepSwim(sea, REST, STEP);
-    for (const e of sea.events) if (e.type === "phase" || e.type === "lost") seen.push(e.type === "phase" ? e.phase : "end");
-    sea.events.length = 0;
-    if (sea.me.hearts > hearts) {
-      losses++;
-      assert.deepEqual([sea.me.hearts, sea.me.breath, sea.boss!.stage], [3, 1, 1]);
-      assert.ok(sea.boss!.left > 0.66 && sea.boss!.left < 0.67, "the bar keeps the first stage");
-    }
-    hearts = sea.me.hearts;
-  }
-  assert.deepEqual(seen, Array.from({ length: 5 }, (_, i) => (i ? ["boss", "bossIntro"] : ["bossIntro"])).flat());
-  assert.ok(sea.me.z > z, "never back to the beach");
-  fight(sea, "strong");
-  assert.ok(sea.arrived, "and it can still be won");
-});
-
-test("a swim that is lost before the boss comes to rest", () => {
-  const sea = newSea();
-  while (sea.phase !== "lost") stepSwim(sea, REST, STEP);
+  while (sea.phase !== "lost" && sea.time < 400) stepSwim(sea, REST, STEP);
+  assert.equal(sea.phase, "lost");
+  assert.equal(sea.boss?.id, "puffer", "the boss is still there, so the next try knows where to start");
   const { z } = sea.me;
   for (let i = 0; i < 240; i++) stepSwim(sea, REST, STEP);
   assert.ok(sea.me.speed < 0.1 && sea.me.z - z < 8);
 });
 
-test("puffer: every spike has passed before the mouth starts to open, also those that bubbles shook loose", () => {
-  for (const skill of ["beginner", "tapper", "strong"] as const) {
-    for (let seed = 1; seed <= 6; seed++) {
-      const sea = atBoss(["puffer"], seed);
-      let mouths = 0;
-      while (!sea.arrived && sea.time < 200) {
-        stepSwim(sea, pilot(sea, skill), STEP);
-        for (const e of sea.events) {
-          if (e.type !== "bossAct" || e.act !== "gulp") continue;
-          mouths++;
-          assert.ok(!sea.bubbles.some((b) => b.foe && b.age < 4 && b.z > sea.me.z - BODY.z - b.r), `${skill}, seed ${seed}, stage ${sea.boss!.stage}: ${sea.bubbles.filter((b) => b.foe).map((b) => (b.z - sea.me.z).toFixed(1))}`);
-        }
-        sea.events.length = 0;
+for (const id of Object.keys(BOSSES) as BossId[]) {
+  test(`${id}: another try starts at the boss in the stage that was reached, whole and rested, and can be won`, () => {
+    for (const stage of [0, 1, 2]) {
+      const sea = newSea({ bosses: [id], seed: 4, atBoss: stage });
+      assert.deepEqual([sea.phase, sea.boss?.id, sea.boss?.stage, sea.me.hearts, sea.me.breath, sea.money], ["bossIntro", id, stage, 3, 1, 0]);
+      assert.deepEqual([sea.things.length, sea.course.length], [0, 0], "clear water");
+      assert.ok(Math.abs(sea.progress - 0.86 - 0.08 * (1 - sea.boss!.left)) < 0.001, "the way line stands at the boss");
+      assert.ok(sea.events.some((e) => e.type === "bossIntro"));
+      const from = sea.time;
+      let told = false;
+      while (sea.phase === "bossIntro") stepSwim(sea, REST, STEP);
+      assert.ok(sea.time - from <= 2.1, "a short entrance");
+      // The first attack has its sign like every other.
+      while (!sea.fight!.now?.attack) {
+        told ||= sea.boss!.tell && sea.boss!.actLong >= 1.5;
+        stepSwim(sea, REST, STEP);
       }
-      assert.ok(mouths > 2);
+      assert.ok(told);
+      const stages: number[] = [];
+      let paid = 0;
+      fight(sea, "strong", (e) => {
+        if (e.type === "bossStage") stages.push(sea.boss!.stage);
+        if (e.type === "arrive") paid = e.money;
+      });
+      assert.deepEqual(stages, [0, 1, 2].slice(stage), "what was beaten stays beaten");
+      assert.ok(sea.arrived && paid === sea.money && paid < 90, `only the boss and what comes after pay: ${paid}`);
+      assert.deepEqual([sea.songScore, sea.puzzleScore], [0, {}], "songs and puzzles are not judged");
+      assert.ok(sea.goals[0].done && !sea.goals.some((g) => g.id === "hearts" && g.done));
     }
-  }
-});
+  });
+}
 
-test("puffer: bubbles at the swollen body bounce, never undo a hit, and shake one slow spike loose at most every 3 s", () => {
-  const sea = atBoss(["puffer"], 2);
-  let need = Infinity, stage = -1, bounces = 0, last = -9, loose = 0;
-  const known = new Set<number>();
-  while (sea.time < 150) {
-    // It stays in line with the body and shoots all the time, and nothing hurts it.
-    sea.me.safe = 9;
-    sea.me.breath = 1;
-    sea.wantX = sea.boss?.x ?? 0;
-    sea.wantY = sea.boss?.y ?? -4;
-    const act = sea.boss?.act;
-    stepSwim(sea, { ...REST, shoot: act === "puffUp" }, STEP);
-    if (sea.fight?.mode === "stage") {
-      if (sea.fight.turn !== stage) [stage, need] = [sea.fight.turn, sea.fight.need];
-      assert.ok(sea.fight.need <= need, "a hit stays a hit");
-      need = sea.fight.need;
-    }
-    for (const b of sea.bubbles) {
-      if (!b.foe || known.has(b.id)) continue;
-      known.add(b.id);
-      if (sea.boss!.act !== "puffUp") continue;
-      loose++;
-      assert.ok(sea.time - last >= 3, "not more often");
-      assert.ok((b.z - sea.me.z) / (sea.me.speed - b.vz) > 1.6, "slow");
-      last = sea.time;
-    }
-    bounces += sea.events.filter((e) => e.type === "bounce").length;
-    sea.events.length = 0;
-  }
-  assert.ok(bounces > 20 && loose > 3, `${bounces} bounces, ${loose} spikes`);
+test("losing a boss on purpose pays nothing", () => {
+  const sea = newSea({ bosses: ["puffer"], atBoss: 1 });
+  while (sea.phase !== "lost" && sea.time < 400) stepSwim(sea, REST, STEP);
+  assert.deepEqual([sea.phase, sea.money], ["lost", 0]);
 });
 
 test("two bosses of a mixed sea take turns", () => {

@@ -2,3 +2,7 @@ node_modules/
 .DS_Store
 .claude/
 *.log
+
+# Python leftovers hold the path of the machine
+__pycache__/
+*.pyc

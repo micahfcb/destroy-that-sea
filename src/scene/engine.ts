@@ -1,9 +1,12 @@
 /** Owns the renderer, the order of work in one frame, and the warm-up. The parts own everything that is drawn. */
-import { Scene, WebGLRenderer, type Material, type Mesh, type Object3D } from "three";
+import { LinearSRGBColorSpace, Scene, Vector2, Vector3, WebGLRenderer, type Material, type Mesh, type Object3D } from "three";
 import type { GameScene, LookId, Show, Swim, SwimEvent, SwimSetup, Tier } from "../contract.ts";
 import { STEP } from "../contract.ts";
 import { createCamera } from "./camera.ts";
-import { glows } from "./kit.ts";
+import { smooth, toward } from "./ease.ts";
+import { createFinish } from "./finish.ts";
+import { glows, lamps, sea } from "./kit.ts";
+import { setModelTier, setSwimming, uploadMaps, uploadOne } from "./models.ts";
 import type { Frame, ScenePart } from "./parts.ts";
 import { createQuality } from "./quality.ts";
 import { createStage } from "./stage.ts";
@@ -32,14 +35,19 @@ export function createEngine(canvas: HTMLCanvasElement, parts: ScenePart[]): Gam
   const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: false, stencil: false, powerPreference: "high-performance" });
   // Asking the driver for messages makes the page wait for each program.
   renderer.debug.checkShaderErrors = import.meta.env.DEV;
+  // Every material writes its own final color. With one setting for screen and picture, each program is built once.
+  renderer.outputColorSpace = LinearSRGBColorSpace;
+  renderer.info.autoReset = false;
+  const finish = createFinish(renderer);
   const scene = new Scene(), rig = createCamera(), world = createWorld(), stage = createStage();
   scene.matrixWorldAutoUpdate = true;
   scene.add(world.group, glows.mesh, ...parts.map((p) => p.group));
 
+  const real = new Vector2();
   const frame: Frame = { swim: stage.swim, x: 0, y: 0, z: 0, lead: 0, dt: 0, time: 0, camera: rig.camera, reduced: false, show: null };
   let width = 0, height = 0, dpr = 0, clock = 0, drawnAt = 0, lost = false, disposed = false;
   /** What was drawn last, to notice a new swim or a change between swim, title and shop. */
-  let current: Swim | null = null, view = "", preparing = 0, ready = false;
+  let current: Swim | null = null, view = "", preparing = 0, ready = false, turnOf = 0;
 
   const reported = new Set<string>();
   /** A fault in one part costs only that part. The game goes on, and the console says it once. */
@@ -52,6 +60,8 @@ export function createEngine(canvas: HTMLCanvasElement, parts: ScenePart[]): Gam
   }
 
   function setTier(tier: Tier) {
+    setModelTier(tier);
+    finish.on = tier !== "low";
     world.setTier(tier);
     for (const part of parts) guard(part.group.name || "part", () => part.setTier(tier));
   }
@@ -64,13 +74,17 @@ export function createEngine(canvas: HTMLCanvasElement, parts: ScenePart[]): Gam
     renderer.setPixelRatio(ratio);
     renderer.setSize(w, h, false);
     rig.resize(w, h);
+    // The browser rounds the size of the drawing down, and so must everything that counts its pixels.
+    renderer.getDrawingBufferSize(real);
+    sea.screen.value.set(1 / real.x, 1 / real.y);
+    finish.resize(real.x, real.y);
     quality.settle();
   }
 
   /** Watches the real time between frames, because `dt` stands still in a pause and in a held moment. */
   function watch() {
     const now = performance.now();
-    if (drawnAt && !preparing && quality.frame((now - drawnAt) / 1000)) { setTier(quality.tier); resize(); }
+    if (drawnAt && !preparing && quality.frame((now - drawnAt) / 1000)) { setTier(quality.tier); width = 0; resize(); }
     drawnAt = now;
   }
 
@@ -83,16 +97,40 @@ export function createEngine(canvas: HTMLCanvasElement, parts: ScenePart[]): Gam
     quality.settle();
   }
 
+  function paint() {
+    renderer.info.reset();
+    finish.draw(scene, rig.camera, sea.spill.value.x, sea.spill.value.y);
+  }
+
+  const target = new Vector3();
+  /** Marks where the open mouth of a boss is on the screen. Things with `fade` thin out there. */
+  function peek() {
+    const { boss } = frame.swim, part = frame.show ? undefined : boss?.parts.find((one) => one.state === "open"), v = sea.peek.value;
+    v.w = toward(v.w, part ? 0.65 : 0, 14, frame.dt);
+    if (v.w < 0.01) v.w = 0;
+    if (!boss || !part) return;
+    target.set(boss.x + part.x, boss.y + part.y - part.r * 0.12, frame.z - boss.z - part.z);
+    const far = target.distanceTo(rig.camera.position), size = renderer.getDrawingBufferSize(real);
+    target.project(rig.camera);
+    v.x = (target.x * 0.5 + 0.5) * size.x;
+    v.y = (target.y * 0.5 + 0.5) * size.y;
+    v.z = ((part.r * 1.15) / far / Math.tan((rig.camera.fov * Math.PI) / 360)) * size.y * 0.5;
+  }
+
   function compose(events: readonly SwimEvent[], veil: number) {
     world.light(frame, veil);
+    peek();
+    if (!frame.show) sea.curve.value.x *= rig.light;
     glows.clear();
+    lamps.clear();
     guard("sea", () => world.update(frame));
     for (const part of parts) guard(part.group.name || "part", () => {
       for (const event of events) part.event?.(event, frame);
       part.update(frame);
     });
     glows.flush();
-    renderer.render(scene, rig.camera);
+    lamps.flush();
+    paint();
   }
 
   function draw(swim: Swim, events: readonly SwimEvent[], dt: number, ahead: number) {
@@ -100,10 +138,13 @@ export function createEngine(canvas: HTMLCanvasElement, parts: ScenePart[]): Gam
     watch();
     resize();
     begin(swim, "swim", swim.setup.seed, swim.length);
+    if (!preparing) { setSwimming(true); if (++turnOf % 4 === 0) uploadOne(renderer); }
     const { me } = swim, lead = ahead * STEP;
     frame.dt = Math.min(dt, 0.05);
     clock += frame.dt;
     Object.assign(frame, { swim, lead, time: clock, show: null, x: me.x + me.vx * lead, y: me.y + me.vy * lead, z: me.z + me.speed * lead });
+    // At the end the swimmer waits just under the skin and breaks through it in the moment when the camera does.
+    if (swim.phase === "arrival" && !frame.reduced) frame.y = Math.min(frame.y, -2.1 + 1.75 * smooth(1.25, 1.75, swim.phaseT)) + 0.5 * smooth(1.4, 1.9, swim.phaseT);
     if (rig.camera.view?.enabled) rig.camera.clearViewOffset();
     for (const event of events) rig.event(event, frame.reduced);
     rig.follow(frame);
@@ -113,7 +154,7 @@ export function createEngine(canvas: HTMLCanvasElement, parts: ScenePart[]): Gam
   function show(what: Show, dt: number) {
     if (lost || disposed) return;
     // The first screen may ask for the title before any swim was prepared.
-    if (!ready) { if (!preparing) void prepare(stage.setup, "", ""); return; }
+    if (!ready) { if (!preparing) void prepare(stage.setup, what.type === "map" ? "" : what.look, ""); return; }
     watch();
     resize();
     begin(stage.swim, what.type, stage.setup.seed, stage.length);
@@ -125,6 +166,11 @@ export function createEngine(canvas: HTMLCanvasElement, parts: ScenePart[]): Gam
     if (what.type === "title") {
       if (camera.view?.enabled) camera.clearViewOffset();
       rig.stand(Math.sin(clock * 0.17) * 0.5 * calm, -4 + Math.sin(clock * 0.23) * 0.3 * calm, TITLE_BACK, 0, -4.25, -9);
+    } else if (what.type === "map") {
+      if (camera.view?.enabled) camera.clearViewOffset();
+      // At eye height on the water, rocked by the waves. A square screen stands farther back, so the city fits.
+      const back = Math.max(0, 1.6 - camera.aspect) * 34;
+      rig.stand(Math.sin(clock * 0.11) * 3 * calm, 1.25 + Math.sin(clock * 0.8) * 0.12 * calm, back, Math.sin(clock * 0.11 + 0.4) * 1.5 * calm, 7.5, -60);
     } else {
       // The shop panel covers the right side. The stage moves to the middle of what is left.
       camera.setViewOffset(width, height, width * 0.29, 0, width, height);
@@ -137,25 +183,28 @@ export function createEngine(canvas: HTMLCanvasElement, parts: ScenePart[]): Gam
   function warmDraw() {
     const before: [Object3D, boolean, boolean][] = [];
     scene.traverse((o) => { before.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; });
-    renderer.render(scene, rig.camera);
+    paint();
     for (const [o, visible, culled] of before) { o.visible = visible; o.frustumCulled = culled; }
     // The same moment again as it should look, so nobody sees the warm-up.
-    renderer.render(scene, rig.camera);
+    paint();
   }
 
   async function prepare(setup: SwimSetup, look: LookId, bubbleLook: LookId, onProgress: (part: number) => void = () => {}) {
     preparing++;
+    setSwimming(false);
     try {
       onProgress(0.05);
       resize();
       let done = 0.05;
       const pause = () => { onProgress((done = Math.min(0.5, done + 0.08))); return nextFrame(); };
-      await world.prepare(setup, look, bubbleLook, quality.reachable(), pause);
+      await world.prepare(setup, look, bubbleLook, pause);
       for (const [i, part] of parts.entries()) {
         try { await part.prepare(setup, look, bubbleLook); } catch (error) { console.error("scene: a part could not prepare", error); }
         onProgress(0.5 + (0.25 * (i + 1)) / parts.length);
         await nextFrame();
       }
+      if (lost || disposed) return;
+      await uploadMaps(renderer, () => { onProgress(0.76); return nextFrame(); });
       if (lost || disposed) return;
       onProgress(0.78);
       await renderer.compileAsync(scene, rig.camera);
@@ -198,6 +247,7 @@ export function createEngine(canvas: HTMLCanvasElement, parts: ScenePart[]): Gam
       canvas.removeEventListener("webglcontextrestored", onBack);
       for (const part of parts) part.dispose();
       world.dispose();
+      finish.dispose();
       scene.traverse((o) => {
         const { geometry, material } = o as Mesh;
         geometry?.dispose();

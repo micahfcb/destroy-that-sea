@@ -54,6 +54,11 @@ function add(pose: (b: Body, d: Drive) => void, d: Drive, share: number): void {
   blend(now, other, share);
 }
 
+/** Radians that the swimmer is not quite flat, so that the camera sees the back and its mark, not only two soles. */
+const PITCH = 0.42;
+/** Most that short hair swings, in radians. More would lift it off the head like a wing. */
+const SWAY = 0.26;
+
 type Spring = { x: number; z: number; vx: number; vz: number };
 const spring = (): Spring => ({ x: 0, z: 0, vx: 0, vz: 0 });
 
@@ -85,7 +90,7 @@ export class Moves {
     const vx = min(max(d.vx, -12), 12), vy = min(max(d.vy, -10), 10);
     joints[BONE.hips].move.y = k.rise;
     joints[BONE.hips].turn.setFromAxisAngle(Y, -vx * 0.045 * flat)
-      .multiply(q.setFromAxisAngle(X, (vy * 0.075 - PI / 2) * flat + k.lean + spin))
+      .multiply(q.setFromAxisAngle(X, (vy * 0.075 - PI / 2 + PITCH) * flat + k.lean + spin))
       .multiply(q.setFromAxisAngle(Y, PI * flat + k.roll + vx * (d.reduced ? 0.03 : 0.085) * flat));
     joints[BONE.chest].turn.setFromAxisAngle(X, k.chest).multiply(q.setFromAxisAngle(Y, k.chestTwist)).multiply(q.setFromAxisAngle(Z, k.chestSide + vx * 0.022 * flat));
     joints[BONE.head].turn.setFromAxisAngle(Y, k.look - k.roll * 0.55 * flat - vx * 0.035 * flat).multiply(q.setFromAxisAngle(X, k.nod)).multiply(q.setFromAxisAngle(Z, k.tilt));
@@ -112,7 +117,8 @@ export class Moves {
     const dt = min(seconds, 0.05);
     h.vx += ((x - h.x) * stiff - h.vx * 9) * dt;
     h.vz += ((z - h.z) * stiff - h.vz * 9) * dt;
-    h.x = min(max(h.x + h.vx * dt, -0.8), 0.8);
-    h.z = min(max(h.z + h.vz * dt, -0.8), 0.8);
+    const far = this.chain || this.back ? 0.8 : SWAY;
+    h.x = min(max(h.x + h.vx * dt, -far), far);
+    h.z = min(max(h.z + h.vz * dt, -far), far);
   }
 }

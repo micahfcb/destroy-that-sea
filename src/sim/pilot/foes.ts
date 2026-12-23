@@ -7,7 +7,7 @@ import { SPACE } from "../bosses/gummywhale.ts";
 import { LANE, LOCKS } from "../bosses/eel.ts";
 import { BAND, FOLLOWS } from "../bosses/octopus.ts";
 import { GAP } from "../bosses/roboshark.ts";
-import { CHARGE, CHARGE_UP } from "../bosses/walrus.ts";
+import { CHARGE } from "../bosses/walrus.ts";
 import { BUBBLE } from "../rules.ts";
 import type { Picture, Seen } from "./sight.ts";
 
@@ -27,7 +27,7 @@ function walrus(me: Me, p: Picture): Wish | null {
   const { boss } = p;
   if (boss.act === "bellow") return { x: me.x, y: me.y, strong: 0, shoot: "no", safe: false };
   if (boss.act !== "chargeUp" && boss.act !== "charge") return none;
-  const left = boss.act === "chargeUp" ? Math.max(0, CHARGE_UP - boss.actT) : 0;
+  const left = boss.act === "chargeUp" ? Math.max(0, boss.actLong - boss.actT) : 0;
   const gap = boss.z - p.meZ;
   let wish: Wish | null = null, least = Infinity;
   for (let i = 0; i < p.count; i++) {

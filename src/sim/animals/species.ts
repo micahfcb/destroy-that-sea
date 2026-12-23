@@ -25,12 +25,16 @@ import { sharkTakes, sharkTrapped } from "./shark.ts";
 const PUFF_NEAR = 21;
 const PUFF_BIG = 1.5;
 const ANGLER_NEAR = 23;
+/** Hot fish are announced this far ahead, before anyone would shoot at them. */
+const HOT_SHOWS = 42;
+const HOT_GROUP = 16;
 const FISH = [0.55, 0.6, 0.9] as const;
 
 export function stepSpecies(c: Critter, sea: Sea, dt: number): void {
   if (c.kind !== "fish" || c.spent) return;
   const ahead = c.z - sea.me.z;
-  if (c.mover === hunt) baited(c, sea);
+  if (c.mover === hunt) baited(c, sea, dt);
+  if (isHot(c) && !c.told && ahead < HOT_SHOWS) announce(c, sea);
   if (c.skin === "puff") {
     if (ahead < PUFF_NEAR && c.mood === "calm") warn(sea, c);
     if (ahead < PUFF_NEAR) c.a += (1 - c.a) * ease(7, dt);
@@ -50,6 +54,15 @@ export function stepSpecies(c: Critter, sea: Sea, dt: number): void {
 /** Fish that a bubble must not touch. A bubble does not bend toward them. */
 export const isHot = (c: Critter): boolean => c.skin === "ember";
 
+/** One sign for each group of hot fish, also when they swim among others. */
+function announce(c: Critter, sea: Sea): void {
+  c.told = true;
+  for (const other of sea.things) {
+    if (other !== c && isHot(other) && other.told && other.mood !== "gone" && Math.hypot(other.x - c.x, other.y - c.y, other.z - c.z) < HOT_GROUP) return;
+  }
+  emit(sea, { type: "warn", id: c.id, kind: c.kind, skin: c.skin, x: c.x, y: c.y, z: c.z });
+}
+
 const SPARKS = [[0, 0], [2.4, 0.6], [-2.4, -0.6]];
 export function burst(c: Critter, sea: Sea): void {
   setMood(c, "gone");
@@ -68,15 +81,21 @@ export function sparksFrom(sea: Sea, x: number, y: number, z: number): void {
   for (const [dx, dy] of SPARKS) throwAt(sea, "spark", x, y, z, 0.35, sea.me.x + dx, sea.me.y + dy, seconds);
 }
 
+/** Is this place behind a rock, seen from ahead? */
+const isBehind = (rock: Critter, x: number, y: number, room: number): boolean =>
+  Math.abs(x - rock.x) < rock.hx + room && Math.abs(y - rock.y) < rock.hy + room;
+
 /** A hunter that swims into a hazard with `baits` sees stars. */
-function baited(c: Critter, sea: Sea): void {
+function baited(c: Critter, sea: Sea, dt: number): void {
   if (sea.ghost || c.z < sea.me.z + 1) return;
-  const { me } = sea;
+  const { me } = sea, k = ease(1.6, dt);
+  c.hidX += (me.x - c.hidX) * k;
+  c.hidY += (me.y - c.hidY) * k;
   for (const other of sea.things) {
     if (other.kind !== "hazard" || !HAZARDS[other.skin]?.baits || Math.abs(other.z - c.z) > reachZ(other) + 1) continue;
     if (!touches(other, c.x, c.y, c.z, 0.2, 0.2, 0.5)) continue;
-    // Only a lure counts: the swimmer hides behind it.
-    if (Math.abs(me.x - other.x) > other.hx + 0.7 || Math.abs(me.y - other.y) > other.hy + 0.5) return;
+    // Only a lure counts: the swimmer hid behind it for a moment and still does.
+    if (!isBehind(other, me.x, me.y, 0.7) || !isBehind(other, c.hidX, c.hidY, 0.7)) return;
     clever(sea, c, "bait", PAY.trick);
     trap(sea, c);
     return;

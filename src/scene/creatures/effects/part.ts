@@ -1,6 +1,7 @@
 /** Turns events into effects, keeps the bubble trails going, and draws all crumbs and signs in two draw calls. */
 import { Group } from "three";
 import type { Kind, SwimEvent, Thing, Tier } from "../../../contract.ts";
+import { cover } from "../../kit.ts";
 import type { Frame, ScenePart } from "../../parts.ts";
 import type { Shared } from "../shared.ts";
 import { AIR, CYAN, FOAM } from "./recipes.ts";
@@ -55,6 +56,7 @@ export function createEffects(shared: Shared, isDizzy: (id: number) => boolean):
         Object.assign(from, { x: e.x, y: e.y, z: e.z });
         // Right at the swimmer the same burst would cover the way ahead.
         return make.pop(fx, e.x, e.y, e.z, sizeOf(e.kind) * (e.z - me.z < NEAR ? 0.6 : 1), e.chain, e.money);
+      case "burst": return make.blaze(fx, e.x, e.y, e.z);
       case "coin": make.sparks(fx, e.x, e.y, e.z, 4, 4, 0.26, make.GOLD, 0.4); return make.coins(fx, e.x, e.y, e.z, 1, 1.5);
       case "chest": make.coins(fx, e.x, e.y + 0.3, e.z, 9, 5); return make.sparks(fx, e.x, e.y + 0.3, e.z, 12, 7, 0.34, make.GOLD, 0.7);
       case "heart": return make.heart(fx, e.x, e.y, e.z);
@@ -101,7 +103,7 @@ export function createEffects(shared: Shared, isDizzy: (id: number) => boolean):
       else for (const hand of HANDS) if (fx.random() < pull[hand]) trail(frame, hand, 0.075);
     }
     // At the surface each stroke throws up a little foam.
-    if (frame.y > -0.75) for (const hand of HANDS) if (pull[hand] > 0.5 && fx.random() < frame.dt * 16 * fx.plenty) {
+    if (frame.y > -0.75 && !cover.was) for (const hand of HANDS) if (pull[hand] > 0.5 && fx.random() < frame.dt * 16 * fx.plenty) {
       const c = fx.add(SHAPE.foam, limbs[hand].x, 0.04, me.z + 0.4, 0.55, 0.1, 0.32, FOAM, 0.9);
       c.over = true; c.vy = fx.random(1, 2.6); c.vx = fx.random(-0.8, 0.8); c.lift = -8; c.vz = me.speed * 0.6;
     }

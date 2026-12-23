@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { FLOOR, HALF_WIDTH, SURFACE } from "../src/contract.ts";
+import { onEveryTouch } from "../src/game/awake.ts";
 import { createInput, type Input } from "../src/game/input.ts";
 import { reach } from "../src/game/thumb.ts";
 
@@ -81,4 +82,12 @@ test("a mouse has no curve of its own and travels further on the table", () => {
   close(slow, fast, 1e-9);
   const pixels = (2 * HALF_WIDTH * 200) / slow;
   assert.ok(pixels > 550 && pixels < 750, `${pixels} pixels from side to side`);
+});
+
+test("the sound wakes at the start and the end of a touch, at a click and at a key", () => {
+  const page = new EventTarget();
+  let woken = 0;
+  onEveryTouch(page, () => { woken++; });
+  for (const type of ["pointerdown", "pointerup", "click", "keydown"]) page.dispatchEvent(new Event(type));
+  assert.equal(woken, 4);
 });

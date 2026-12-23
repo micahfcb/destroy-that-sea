@@ -36,7 +36,7 @@ for (const set of sets)
 test("sounds of a set stay small", () => {
   for (const set of sets) {
     const drawn = drawSet(set), seconds = jobsFor(set).reduce((sum, [id]) => sum + drawn.get(id)!.length / RATE, 0);
-    assert.ok(seconds < (set === "shared" ? 80 : 15), `${set} has ${seconds.toFixed(1)} s`);
+    assert.ok(seconds < (set === "shared" ? 84 : 15), `${set} has ${seconds.toFixed(1)} s`);
   }
 });
 

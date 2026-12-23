@@ -16,7 +16,7 @@ import { fork } from "../puzzles.ts";
 import { BODY } from "../rules.ts";
 import type { Beat, CityRules, HazardRules, Pattern, Placer } from "./types.ts";
 
-export const LASER_BEAT = 2.4;
+const LASER_BEAT = 2.4;
 const SIGN = 0.3, ON = 0.55, OFF = 0.95;
 
 function power(h: Beat, later = 0): number {
@@ -35,7 +35,7 @@ const laser: HazardRules = {
   solid: (h) => h.a > 0.5,
 };
 
-export const BLADE = 0.4;
+const BLADE = 0.4;
 const rotor: HazardRules = {
   size: [4.3, 4.3, 0.4],
   touch: "hurt",
@@ -73,14 +73,15 @@ const slider: HazardRules = {
 };
 
 /** Three bars, one above the other, take turns. */
-function bars(p: Placer, z: number, turn: number, quiet = false): void {
+export function bars(p: Placer, z: number, turn: number, quiet = false): void {
   [-8.2, -5, -1.8].forEach((y, i) => p.hazard("laser", z, 0, y, { b: ((i * turn + 9) % 3) * (LASER_BEAT / 3), quiet: quiet || i !== 1 }));
 }
 /** Three columns of light side by side take turns. */
-function columns(p: Placer, z: number, turn: number, quiet = false): void {
+export function columns(p: Placer, z: number, turn: number, quiet = false): void {
   [-5.2, 0, 5.2].forEach((x, i) => p.hazard("laser", z, x, -5, { hx: 1.9, hy: 5.4, b: ((i * turn + 9) % 3) * (LASER_BEAT / 3), quiet: quiet || i !== 1 }));
 }
-const LIGHTS_WAY = 128;
+/** Metres that the row of lights and its doors need. */
+export const LIGHTS_WAY = 128;
 
 const opening: Pattern[] = [
   {
@@ -97,6 +98,7 @@ const opening: Pattern[] = [
       p.coins(8, 6, 40, (t) => 3 * Math.sin(t * 6), () => -5);
       p.lights(LIGHTS_WAY);
       p.coins(6, 52, 84, (t) => -3 * Math.sin(t * 6), () => -6.5);
+      p.coins(4, LIGHTS_WAY + 5, LIGHTS_WAY + 14, () => 0, () => -4.6);
     },
   },
 ];
@@ -159,7 +161,7 @@ const thinking: Pattern[] = [
     } },
   {
     id: "forkRotor", group: "fork", length: 50, choice: "calm side, or between the blades to the chests",
-    place: (p) => fork(p, () => {
+    place: (all) => fork(all, (p) => {
       p.hazard("rotor", 23, 4.8, -6, { hx: 3.4, hy: 3.4, b: lerp(0.7, 1, p.d) });
       p.chest(29, 3.4);
       p.chest(36, 6);
@@ -169,7 +171,7 @@ const thinking: Pattern[] = [
   },
   {
     id: "forkBars", group: "fork", length: 50, choice: "calm side, or chests between bars that take turns",
-    place: (p) => fork(p, () => {
+    place: (all) => fork(all, (p) => {
       for (let i = 0; i < 3; i++) p.hazard("laser", 18 + i * 10, 4.8, i % 2 ? -5 : -8, { hx: 3.2, hy: 1.6, b: i * 0.8, quiet: i > 0 });
       p.chest(23, 5.6);
       p.chest(33, 3.6);
@@ -182,7 +184,7 @@ export const robot: CityRules = {
   id: "robot",
   length: 1430,
   boss: "roboshark",
-  hard: 0.3,
+  hard: -0.12,
   skins: { fish: ["clown"], shark: ["tiger", "hammer", "blue"], whale: ["hump"], boat: ["speed"] },
   hazards: { laser, rotor, slider },
   patterns: [...hazards, ...thinking],

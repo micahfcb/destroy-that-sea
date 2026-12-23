@@ -1,8 +1,9 @@
 @import "./base.css";
 @import "./kit.css";
 @import "./title.css";
+@import "./play.css";
+@import "./hints.css";
+@import "./moments.css";
 @import "./map.css";
 @import "./shop.css";
 @import "./settings.css";
-@import "./play.css";
-@import "./moments.css";

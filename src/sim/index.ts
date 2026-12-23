@@ -1,13 +1,13 @@
 /** The rules of the game. Pure and seeded: the same setup and the same input give the same swim. */
 import type { Swim, SwimInput, SwimSetup } from "../contract.ts";
-import { breathe, stepBubbles } from "./bubbles.ts";
-import { CITIES } from "./cities/index.ts";
+import { breathe, stepBubbles, takeAim } from "./bubbles.ts";
+import { seaOf } from "./cities/mixes.ts";
 import { layCourse, stretchesFor } from "./course.ts";
 import { goalsFor, watchGoals } from "./goals.ts";
 import { clamp } from "./maths.ts";
 import { follow, steer, swimOn } from "./motion.ts";
 import { stepPet } from "./pets.ts";
-import { jump, lightAndPlace, setPhase, startBoss, startPlace, stepPhase } from "./phases.ts";
+import { jump, lightAndPlace, setPhase, startAtBoss, startBoss, startPlace, stepPhase } from "./phases.ts";
 import { HEARTS, kitFor } from "./rules.ts";
 import type { Sea } from "./state.ts";
 import { appear, stepThings } from "./things.ts";
@@ -16,31 +16,37 @@ export { pilot, type Skill } from "./pilot/index.ts";
 export { hasCity } from "./cities/index.ts";
 export { goalsFor } from "./goals.ts";
 
-export function createSwim(setup: SwimSetup): Swim {
+/** A new try at a boss has at least this much quiet help: more time and clearer signs, never hearts. */
+const TRY_HELP = -0.5;
+
+/** With `atBoss` the swim starts right before the boss, in the stage that was reached. */
+export function createSwim(given: SwimSetup): Swim {
+  const atBoss = given.atBoss !== undefined;
+  const setup = atBoss ? { ...given, help: Math.min(given.help, TRY_HELP) } : given;
   const theme = setup.themes[0];
-  const city = CITIES[theme];
-  if (!city) throw new Error(`No rules for city ${theme}`);
+  const city = seaOf(setup.themes);
   const kit = kitFor(setup, city.speed);
   const stretches = stretchesFor(setup.themes, city.length);
   const { placements } = layCourse({
-    city, stretches, length: city.length, speed: kit.speed, seed: setup.seed, help: setup.help, first: setup.first, level: setup.level, shells: setup.shells ?? 2, puzzles: setup.puzzles,
+    city, stretches, length: city.length, speed: kit.speed, seed: setup.seed, help: setup.help, level: setup.level, shells: setup.shells ?? 2, puzzles: setup.puzzles, first: setup.first,
   });
   const sea: Sea = {
     setup, phase: "start", phaseT: 0, time: 0, length: city.length, progress: 0, gloom: 0,
     theme, nextTheme: theme, themeMix: 0,
     me: { x: 0, y: 0, z: 0, vx: 0, vy: 0, speed: kit.speed * 0.7, hearts: HEARTS, safe: 0, breath: 1, stroke: 0, winded: false },
-    things: [], bubbles: [], boss: null,
+    things: [], bubbles: [], boss: null, aim: { x: 0, y: 0, z: 0, id: 0 },
     pet: setup.pet ? { id: setup.pet, x: 1.5, y: 0, z: 0, busy: 0 } : null,
-    money: 0, bestChain: 0, goals: goalsFor(setup), retries: 1, events: [],
-    rng: { s: setup.seed ^ 0x5ea }, kit, city,
+    money: 0, bestChain: 0, goals: goalsFor(setup), retries: 0, events: [],
+    rng: { s: setup.seed ^ 0x5ea }, kit,
     wantX: 0, wantY: 0, wantVx: 0, wantVy: 0,
     nextShot: 0, sinceShot: 1, tapped: 0, held: false,
     dip: 0, boost: 0, chain: 0, clams: 0, chests: 0, clevers: 0, songScore: 0, puzzle: null, puzzleScore: {}, sticky: 0, petUsed: false, petWait: 1,
-    course: placements, next: 0, stretches,
+    course: atBoss ? [] : placements, next: 0, stretches,
     fight: null, ghost: false, arrived: false, rain: 0, lastBy: "fish", lastSkin: "",
     ids: 0, spareThings: [], spareShots: [],
   };
-  startPlace(sea);
+  if (atBoss) startAtBoss(sea);
+  else startPlace(sea);
   return sea;
 }
 
@@ -58,6 +64,7 @@ export function stepSwim(swim: Swim, input: SwimInput, dt: number): void {
   appear(sea);
   stepThings(sea, dt);
   stepBubbles(sea, dt);
+  takeAim(sea);
   stepPet(sea, dt);
   stepPhase(sea, dt);
   lightAndPlace(sea, dt);

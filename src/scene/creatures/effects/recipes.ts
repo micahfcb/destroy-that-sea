@@ -4,7 +4,7 @@ import type { Crumbs } from "./crumbs.ts";
 import { SHAPE } from "./shapes.glsl.ts";
 
 export const WHITE = rgb(0xffffff), FOAM = rgb(0xe8fbff), AIR = rgb(0xbdf0ff), CYAN = rgb(0x38e8ff), GOLD = rgb(0xffc414), PINK = rgb(0xff62d8);
-export const DANGER = rgb(0xffe23a), HOT = rgb(0xff6a1a), HEART = rgb(0xff4460), GREEN = rgb(0x4dffa0), VIOLET = rgb(0xa070ff);
+export const DANGER = rgb(0xffb43a), HOT = rgb(0xff6a1a), HEART = rgb(0xff4460), GREEN = rgb(0x4dffa0), VIOLET = rgb(0xa070ff);
 /** Longer chains burn from cyan over gold to pink. */
 const CHAIN: Rgb[] = [CYAN, CYAN, GOLD, HOT, PINK, VIOLET];
 export const chainColor = (chain: number): Rgb => CHAIN[Math.min(chain, CHAIN.length - 1)];
@@ -42,21 +42,26 @@ export function coins(fx: Crumbs, x: number, y: number, z: number, count: number
   }
 }
 
-/** The bubble holds its breath for a blink, then it bursts. Each further one in a chain is bigger. */
+/**
+ * The bubble holds its breath for a blink, then it bursts: light first, then the torn skin, a ring of pressure and air that
+ * rises. Each further one in a chain is bigger.
+ */
 export function pop(fx: Crumbs, x: number, y: number, z: number, big: number, chain: number, money: number): void {
   const color = chainColor(chain), force = 1 + 0.2 * Math.min(chain - 1, 6), r = big * force, HOLD = 0.055;
-  const flash = fx.add(SHAPE.dot, x, y, z, 0.26, r * 1.1, r * 2.1, WHITE, 0.6);
-  flash.light = 1; flash.quick = 3; flash.fade = 1;
-  const burst = fx.add(SHAPE.burst, x, y, z, 0.24, r * 0.7, r * 1.55, color, 0.95);
-  burst.wait = HOLD; burst.quick = 5; burst.fade = 0.6; burst.turn = fx.random(0, 1); burst.near = 0.4; burst.light = 0.25;
-  ripple(fx, x, y, z, r * 0.8, r * 2.5, 0.42, color, 1, HOLD);
-  if (chain > 2) ripple(fx, x, y, z, r * 0.6, r * 3.4, 0.6, WHITE, 0.7, HOLD + 0.07);
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * TURN + 0.3, c = fx.add(SHAPE.film, x, y, z, fx.random(0.3, 0.5), r, r * 1.35, color, 0.9);
-    c.seed = i / 6; c.wait = HOLD; c.vx = Math.cos(a) * 3; c.vy = Math.sin(a) * 3; c.spin = fx.random(-2, 2); c.near = 0.5; c.quick = 3;
+  const breath = fx.add(SHAPE.dot, x, y, z, HOLD + 0.03, r * 1.5, r * 0.8, WHITE, 0.5);
+  breath.light = 1; breath.fade = 0.3;
+  const glow = fx.add(SHAPE.dot, x, y, z, 0.5, r * 1.2, r * 3.2, color, 0.5);
+  glow.light = 1; glow.quick = 4; glow.fade = 1; glow.wait = HOLD;
+  const rays = fx.add(SHAPE.burst, x, y, z, 0.3, r * 0.8, r * 2.3, color, 0.9);
+  rays.wait = HOLD; rays.quick = 5; rays.fade = 0.8; rays.near = 0.4; rays.light = 0.85; rays.spin = 0.8;
+  ripple(fx, x, y, z, r * 0.8, r * 2.6, 0.45, color, 0.9, HOLD);
+  if (chain > 2) ripple(fx, x, y, z, r * 0.6, r * 3.6, 0.7, WHITE, 0.6, HOLD + 0.08);
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * TURN + 0.3, c = fx.add(SHAPE.film, x, y, z, fx.random(0.35, 0.6), r, r * 1.5, color, 0.9);
+    c.seed = i / 7; c.wait = HOLD; c.vx = Math.cos(a) * 3.4; c.vy = Math.sin(a) * 3.4; c.spin = fx.random(-2.4, 2.4); c.near = 0.5; c.quick = 3; c.light = 0.25;
   }
-  fizz(fx, x, y, z, 14 + chain * 3, 7 * force, 0.17 * force, r * 0.6);
-  sparks(fx, x, y, z, 5 + chain * 2, 8 * force, 0.34 * force, color);
+  fizz(fx, x, y, z, 20 + chain * 4, 8 * force, 0.15 * force, r * 0.6);
+  sparks(fx, x, y, z, 8 + chain * 3, 9 * force, 0.2 * force, color, 0.8);
   coins(fx, x, y, z, Math.min(3 + Math.round(money / 3), 10), 4.5 * force, HOLD);
 }
 export function trap(fx: Crumbs, x: number, y: number, z: number, big: number): void {
@@ -68,22 +73,32 @@ export function slow(fx: Crumbs, x: number, y: number, z: number, big: number): 
   ripple(fx, x, y, z, 0.3, big * 1.3, 0.35, CYAN, 0.8);
   fizz(fx, x, y, z, 8, 4.5, 0.14);
 }
-/** Broke out: angry, but no treasure colors. */
+/** Broke out: an angry push of red light and air, no treasure colors. */
 export function escape(fx: Crumbs, x: number, y: number, z: number, big: number): void {
-  const c = fx.add(SHAPE.burst, x, y, z, 0.3, big, big * 1.7, HOT, 0.85);
-  c.quick = 4; c.fade = 0.7;
-  fizz(fx, x, y, z, 12, 6, 0.16, big * 0.6);
+  const c = fx.add(SHAPE.burst, x, y, z, 0.4, big, big * 2.4, HOT, 0.8);
+  c.quick = 4; c.fade = 0.8; c.light = 0.7;
+  ripple(fx, x, y, z, big * 0.7, big * 2.2, 0.4, HOT, 0.8);
+  fizz(fx, x, y, z, 18, 7, 0.15, big * 0.6);
 }
-/** The swimmer was hit: a soft comic burst and a lot of water. No blood. */
-export function hit(fx: Crumbs, x: number, y: number, z: number): void {
-  const c = fx.add(SHAPE.burst, x, y, z, 0.34, 0.5, 1.35, HOT, 0.9);
-  c.quick = 6; c.fade = 0.6; c.near = 1.4;
-  ripple(fx, x, y, z, 0.6, 2.8, 0.5, WHITE, 0.9);
-  fizz(fx, x, y, z, 26, 8, 0.2, 0.4);
-  for (let i = 0; i < 3; i++) {
-    const h = fx.add(SHAPE.star, x, y, z, 0.8, 0.24, 0.14, DANGER);
-    h.vx = (i - 1) * 4; h.vy = 4.2 - Math.abs(i - 1); h.lift = -9; h.drag = 1; h.spin = 6; h.near = 1.4;
+/** A hot fish burst: fire, a hot ring and embers that sink. No treasure colors, so it says "that was wrong". */
+export function blaze(fx: Crumbs, x: number, y: number, z: number): void {
+  const glow = fx.add(SHAPE.dot, x, y, z, 0.6, 1.2, 3.6, HOT, 0.3), c = fx.add(SHAPE.burst, x, y, z, 0.42, 0.6, 2.7, HOT, 1);
+  glow.light = 1; glow.quick = 4; glow.fade = 1;
+  c.quick = 5; c.fade = 0.8; c.light = 0.25; c.near = 0.6; c.spin = 0.8;
+  ripple(fx, x, y, z, 0.7, 3, 0.45, DANGER, 0.9);
+  fizz(fx, x, y, z, 16, 7, 0.16, 0.5);
+  for (let i = fx.some(16); i > 0; i--) {
+    const a = fx.random(0, TURN), v = fx.random(2, 8), s = fx.add(SHAPE.dot, x, y, z, fx.random(0.7, 1.4), fx.random(0.12, 0.26), 0.03, HOT, 1);
+    s.vx = Math.cos(a) * v; s.vy = Math.sin(a) * v; s.vz = fx.random(-2, 2); s.drag = 3; s.lift = -2.4; s.light = 0.8; s.near = 0.4;
   }
+}
+/** The swimmer was hit: a push of light and pressure, and all the air of the lungs. No blood. */
+export function hit(fx: Crumbs, x: number, y: number, z: number): void {
+  const glow = fx.add(SHAPE.dot, x, y, z, 0.45, 0.8, 2.4, HOT, 0.32), c = fx.add(SHAPE.burst, x, y, z, 0.4, 0.5, 2.1, HOT, 0.9);
+  glow.light = 1; glow.quick = 4; glow.fade = 0.9; glow.near = 1.2;
+  c.quick = 6; c.fade = 0.7; c.near = 1.4; c.light = 0.7;
+  ripple(fx, x, y, z, 0.6, 2.4, 0.45, AIR, 0.6);
+  fizz(fx, x, y, z, 34, 9, 0.18, 0.4);
 }
 /** The bubble bounced off something hard. A dull ring in the color of stone and no fizz: "this does not work". */
 export function clank(fx: Crumbs, x: number, y: number, z: number): void {
@@ -124,20 +139,17 @@ export function shield(fx: Crumbs): void {
     c.mine = true; c.quick = 2.5; c.light = 0.35; c.near = 1.2; c.wait = i * 0.1; c.fade = 0.8;
   }
 }
-/** "That was smart": a lamp lights up over the place, with rays and a ring of turning stars. */
+/** "That was smart": light opens over the place, gold dust runs around it in a spiral and rises. */
 export function clever(fx: Crumbs, x: number, y: number, z: number): void {
-  const glow = fx.add(SHAPE.dot, x, y + 1.6, z, 1.2, 1.2, 3.2, GOLD, 0.5);
-  glow.light = 0.8; glow.quick = 3; glow.fade = 0.8;
-  const bulb = fx.add(SHAPE.bulb, x, y + 0.9, z, 1.35, 0.15, 1.15, GOLD);
-  bulb.vy = 3.2; bulb.drag = 4; bulb.quick = 7; bulb.near = 2; bulb.fade = 0.2;
-  ripple(fx, x, y, z, 0.6, 3.2, 0.8, GOLD, 1);
-  for (let i = 0; i < 9; i++) {
-    const a = (i / 9) * TURN, c = fx.add(SHAPE.streak, x + Math.cos(a) * 1.5, y + 1.65 + Math.sin(a) * 1.5, z, 0.55, 0.12, 0.03, GOLD);
-    c.vx = Math.cos(a) * 6; c.vy = Math.sin(a) * 6; c.drag = 4; c.tail = 0.11; c.light = 0.4; c.wait = 0.1; c.near = 1.5;
-  }
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * TURN + 0.5, c = fx.add(SHAPE.star, x + Math.cos(a) * 0.5, y + Math.sin(a) * 0.5, z, 1.05, 0.1, 0.34, GOLD);
-    c.vx = Math.cos(a) * 6.5; c.vy = Math.sin(a) * 6.5; c.drag = 4.2; c.lift = 1.6; c.spin = 3.4; c.near = 1; c.quick = 3; c.fade = 0.3;
+  const glow = fx.add(SHAPE.dot, x, y, z, 1.3, 1.2, 3.8, GOLD, 0.3);
+  glow.light = 1; glow.quick = 3; glow.fade = 0.9;
+  const rays = fx.add(SHAPE.burst, x, y, z, 0.9, 0.8, 3.2, GOLD, 0.4);
+  rays.light = 0.9; rays.quick = 4; rays.fade = 0.9; rays.spin = 0.4;
+  ripple(fx, x, y, z, 0.6, 3.4, 0.9, GOLD, 0.9);
+  for (let i = 0; i < 26; i++) {
+    const a = (i / 26) * TURN * 2, far = 0.5 + i * 0.05, big = i % 5 === 0;
+    const c = fx.add(big ? SHAPE.star : SHAPE.spark, x + Math.cos(a) * far, y + Math.sin(a) * far, z, fx.random(0.8, 1.3), 0.04, big ? 0.3 : 0.16, i % 3 ? GOLD : WHITE);
+    c.vx = -Math.sin(a) * 4 + Math.cos(a) * 2.4; c.vy = Math.cos(a) * 4 + Math.sin(a) * 2.4; c.drag = 2.6; c.lift = 2.2; c.wait = i * 0.012; c.light = 0.8; c.near = 1; c.quick = 3; c.fade = 0.5; c.spin = 2;
   }
 }
 export function heart(fx: Crumbs, x: number, y: number, z: number): void {
@@ -156,7 +168,7 @@ export function splash(fx: Crumbs, x: number, z: number, big: number, speed: num
     c.over = true; c.vx = Math.cos(a) * v; c.vz = Math.sin(a) * v + speed * 0.5; c.vy = (soft ? fx.random(1.5, 4) : fx.random(4, 8.4)) * Math.sqrt(big); c.lift = -13; c.quick = 3; c.fade = 0.4;
   }
   for (let i = 0; i < 2; i++) {
-    const c = fx.add(SHAPE.ring, x, 0.05, z, 1.1, 0.5, (2.6 + i * 1.6) * big, WHITE, 0.8);
+    const c = fx.add(SHAPE.ring, x, 0.05, z, 1.1, 0.5, (2.6 + i * 1.6) * big, FOAM, 0.45);
     c.over = true; c.flat = 1; c.wait = i * 0.14; c.quick = 2.2; c.fade = 0.9;
   }
   for (let i = fx.some(34); i > 0; i--) {

@@ -1,6 +1,6 @@
 /** What makes one city's sea look different. A city worker writes one of these and adds it to `index.ts`. */
 import type { BufferGeometry, Object3D } from "three";
-import type { PlainCity, Tier } from "../../contract.ts";
+import type { PlainCity } from "../../contract.ts";
 import type { ToyOptions } from "../kit.ts";
 import type { Frame, ScenePart } from "../parts.ts";
 import type { Rand } from "../random.ts";
@@ -17,6 +17,21 @@ export type Water = {
   skyTop: Light; skyLow: Light;
   /** Light on things: from above, from below, and the main light. */
   above: Light; below: Light; key: Light;
+  grade: Grade;
+};
+
+/** The finish of one moment, like the grade of a film. */
+export type Grade = {
+  /** Brightness (1 as it is), contrast 0 to 1, strength of color (1 as it is), darkness of the corners 0 to 1. */
+  exposure: number; contrast: number; color: number; corners: number;
+  /** Tint of the shade (added) and of the light (multiplied). */
+  shade: Light; shine: Light;
+  /** How much the sunlight gathers in pools, and how strong the net of light on the ground is, 0 to 1. */
+  pools: number; net: number;
+  /** How fast the water swallows the distance: 0.015 leaves half of a thing at 55 m. */
+  haze: number;
+  /** Bloom: how much light spills, and how bright a place must be for it, 0 to 1. */
+  spill: number; from: number;
 };
 
 export type Ground = {
@@ -27,6 +42,8 @@ export type Ground = {
   dust: [number, number];
   /** 0 smooth to 1 strong ripples in the sand. */
   ripples: number;
+  /** A painted ground of this city instead of the sand: a picture in public/models, 4.8 m wide, with its height in alpha. */
+  map?: string;
 };
 
 /** Where a chunk of scenery lies. */
@@ -40,29 +57,39 @@ export type Spot = {
   floorAt(x: number, z: number): number;
 };
 
-export type Placed = {
-  x: number; y: number; z: number;
-  yaw: number; tilt: number;
-  /** Width and height. */
-  size: number; tall: number;
-  color: number;
+/** One copy in the sea. What is left out has a plain value. */
+export type Placing = {
+  /** Width and height, 1 as sculpted. `tall` is `size` when missing. */
+  size?: number; tall?: number;
+  yaw?: number; tilt?: number;
+  /** Multiplies the width alone, in the model's own x. */
+  thin?: number;
+  /** Metres that it stands above the ground, or below it. */
+  up?: number;
+  /** A fixed height instead, for things that do not stand on the ground. */
+  y?: number;
+  /** Multiplies the color of the model. */
+  color?: number;
+  /** 0 always there, 1 from `mid` on, 2 only on `high`. */
+  rank?: 0 | 1 | 2;
 };
+export type Put = (prop: string, x: number, z: number, how?: Placing) => void;
 
-/**
- * One kind of scenery: one shape, one draw call, many copies.
- * Keep it outside |x| > 9, or lower than y = -10.6: the way of the swimmer belongs to the rules.
- */
+/** One kind of scenery: one sculpted model, at most two draw calls, many copies. */
 export type Prop = {
-  name: string;
-  /** `detail` is 0, 1 or 2 for low, mid and high. Root at y = 0. */
-  shape(detail: number): BufferGeometry;
-  look: ToyOptions;
-  /** Copies in one chunk of 16 m. */
-  count: Record<Tier, number>;
-  /** Puts one copy somewhere in the chunk, or returns false to leave it out. */
-  place(out: Placed, r: Rand, spot: Spot, index: number): boolean;
-  /** A soft light over each copy when it has woken up: height above the root, radius (both for size 1), strength. */
-  halo?: { up: number; radius: number; strength: number };
+  /** File and part in public/models. When it is missing, the sea stays without it. */
+  file: string; part: string;
+  look: Omit<ToyOptions, "map" | "relief">;
+  /** Builds the shape in code instead of loading it: `file` is then "code" and `part` its own name. `far` asks for the light shape. */
+  make?(far: boolean): BufferGeometry;
+  /** Loads after the swim has begun. Its copies then appear far ahead only. The place must also work without it. */
+  late?: boolean;
+  /** The most copies in view. */
+  room: number;
+  /** Small things are not drawn farther away than this many chunks of 16 m. */
+  reach?: number;
+  /** A soft light over each copy when it has woken up: height above the root, radius (both for size 1), strength, color. */
+  halo?: { up: number; radius: number; strength: number; color: number };
 };
 
 /** The city at the end. The engine moves it: from a far shine on the horizon to right in front. */
@@ -80,7 +107,21 @@ export type CityLook = {
   /** Three moments of one slow change: gloom 0, 0.5 and 1. */
   water: { sunny: Water; dusk: Water; deep: Water };
   ground: Ground;
-  props: Prop[];
+  /** Share of the surface that lies under ice: sunny, dusk, deep, and before the city. Light falls through the cracks. */
+  ceiling?: readonly [number, number, number, number];
+  props: Record<string, Prop>;
+  /**
+   * Fills one chunk. Compose, do not scatter: a view has one large thing, a few middle ones that lean on it, small ones at
+   * its foot, and an empty rest beside it. Keep all of it outside |x| > 9 or lower than y = -10.6: the way of the
+   * swimmer belongs to the rules. `r` gives the same numbers for the same chunk of the same swim.
+   */
+  compose(spot: Spot, r: Rand, put: Put): void;
+  /**
+   * Builds the rock that the rules put into the way (hazard `ridge`), long or as a lone pillar. x and z of `put` count from
+   * its middle, `half` is its half size. `has` tells whether a
+   * late prop is there. It must fill that box and not stick out by more than a soft coral: it hurts.
+   */
+  ridge?(half: { x: number; y: number; z: number }, r: Rand, put: Put, has: (prop: string) => boolean): void;
   skyline(): Skyline;
   /** Something that moves by itself all over this sea, for example lava light or falling snow. */
   extra?(): ScenePart;

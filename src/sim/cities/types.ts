@@ -59,7 +59,8 @@ export type Placer = {
   coin(z: number, x: number, y: number): void;
   /** A row of coins along a curve. t runs from 0 to 1. */
   coins(count: number, from: number, to: number, x: (t: number) => number, y: (t: number) => number): void;
-  chest(z: number, x: number): void;
+  /** A big one pays more and is seen from farther away. Every fork ends with one. */
+  chest(z: number, x: number, big?: boolean): void;
   heart(z: number, x: number, y: number): void;
   /** Singing shells and their clam. z is where the shells pass. The clam lies a little behind them. */
   song(z: number): void;
@@ -95,6 +96,8 @@ export type CityRules = {
   boss: BossId;
   /** Added to the difficulty from 0 to 1. */
   hard: number;
+  /** Where on the way a heart to dive for comes, from 0 to 1. Without it there are two, see course.ts. */
+  gifts?: readonly number[];
   /** The look of the shared animals in this city. */
   skins: Partial<Record<Kind, readonly string[]>>;
   hazards: Record<string, HazardRules>;

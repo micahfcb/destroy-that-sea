@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>The same frame on all tiers</title>
+<style>body { margin: 0; background: #111; display: grid; gap: 4px; grid-template-columns: repeat(3, 1fr); } iframe { width: 100%; aspect-ratio: 1.6; border: 0; }</style>
+<script>
+  // tiers.html?at=0.2&depth=5&still=1&t=1.5 shows that moment of scene.html on low, mid and high. Colors must agree. Only detail may differ.
+  for (const tier of ["low", "mid", "high"]) {
+    const query = new URLSearchParams(location.search), frame = document.createElement("iframe");
+    query.set("tier", tier);
+    frame.src = `scene.html?${query}`;
+    addEventListener("DOMContentLoaded", () => document.body.append(frame));
+  }
+</script>

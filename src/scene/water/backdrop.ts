@@ -12,7 +12,8 @@ export function createBackdrop() {
     vertexShader: /* glsl */ `
       varying vec3 vDir;
       void main() {
-        vec3 ray = vec3(position.x / projectionMatrix[0][0], position.y / projectionMatrix[1][1], -1.0);
+        // The third column is a shifted or zoomed lens. Without it the open water would not meet the sheet above it.
+        vec3 ray = vec3((position.xy + projectionMatrix[2].xy) / vec2(projectionMatrix[0][0], projectionMatrix[1][1]), -1.0);
         vDir = ray * mat3(viewMatrix);
         gl_Position = vec4(position.xy, 0.99999, 1.0);
       }`,

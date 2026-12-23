@@ -2,22 +2,23 @@
  * Scripted players for tests, balance numbers and hands-free pictures. They use the same finger and button as a
  * person: a limited finger speed, a reaction time, an aim error, and only what can be seen (see sight.ts).
  */
-import { FLOOR, HALF_WIDTH, STEP, SURFACE, type Swim, type SwimInput } from "../../contract.ts";
+import { FLOOR, HALF_WIDTH, STEP, SURFACE, type CityId, type Swim, type SwimInput } from "../../contract.ts";
 import { touches } from "../bodies.ts";
 import { HAZARDS } from "../cities/index.ts";
-import { clamp, random, type Rng } from "../maths.ts";
+import { clamp, lerp, random, type Rng } from "../maths.ts";
 import { BODY } from "../rules.ts";
+import { drift, isLazy, TAP_DOWN, TAP_EVERY, type Lazy } from "./lazy.ts";
 import { FOES, PLAIN, type Wish } from "./foes.ts";
 import { listen, newPlan, planCost, think, type Plan } from "./plan.ts";
 import { look, newPicture, type Eyes, type Picture, type Seen } from "./sight.ts";
 
 /**
- * masher holds the button, drifts around and reacts to nothing. shooter and planner have the same hands as average:
- * the shooter shoots what is in front, the planner thinks first (plan.ts). strong has better hands and thinks too.
- * beginner acts late, cannot judge height, and taps almost all the time. tapper stays in the middle, taps and never dodges.
+ * beginner is a young child in the first swims: late, not sure about heights, taps all the time, and sees half of what comes.
+ * The lazy ones are in lazy.ts and may not win. shooter and planner have the same hands as average:
+ * the shooter shoots what is in front, the planner thinks first (plan.ts), and careful only dodges until the boss comes. strong has better hands and thinks too.
  */
-export type Skill = "none" | "masher" | "tapper" | "beginner" | "weak" | "average" | "strong" | "shooter" | "planner";
-type Player = Exclude<Skill, "none" | "masher" | "tapper">;
+export type Skill = "none" | Lazy | "beginner" | "weak" | "average" | "strong" | "shooter" | "planner" | "careful";
+type Player = Exclude<Skill, "none" | Lazy>;
 
 type Traits = {
   /** Seconds from seeing to acting. */
@@ -26,8 +27,8 @@ type Traits = {
   think: number;
   /** Metres a second that the finger moves the swimmer. */
   finger: number;
-  /** Spread of the aim in metres, and how many times as wide it is up and down. */
-  miss: number; tall?: number;
+  /** Spread of the aim in metres. */
+  miss: number;
   /** How far ahead in seconds it plans, how much room it leaves, how many things it overlooks. */
   plan: number; room: number; misses: number;
   /** Error when judging a place, and how many dangers it can keep in mind at once. */
@@ -42,27 +43,50 @@ type Traits = {
   thinks: boolean;
   /** How often it does what the boss has taught, in a whole act. */
   learns: number;
-  /** Taps all the time, except in this share of its thoughts. */
-  taps?: number;
+  /** Spread of the height it goes to, when that is worse than `miss`: height is hard to see. */
+  height?: number;
+  /** Taps all the time, whatever is there. */
+  taps?: boolean;
+  /** How often it gets out of the way of a boss in time. Always when missing. */
+  dodges?: number;
 };
 
 const AVERAGE: Traits = {
   delay: 0.33, think: 0.26, finger: 10, miss: 0.5, plan: 1.8, room: 0.3, misses: 0.09, blur: 0.45, minds: 3, far: 48, hunt: 3, line: 1.6, keep: 0.15, thinks: false, learns: 0.8,
 };
 const TRAITS: Record<Player, Traits> = {
-  beginner: { delay: 0.8, think: 0.4, finger: 8, miss: 0.7, tall: 4.3, plan: 1.8, room: 0.3, misses: 0.4, blur: 0.5, minds: 2, far: 42, hunt: 1, line: 2.4, keep: 0, thinks: false, learns: 0.4, taps: 0.1 },
+  beginner: {
+    delay: 0.8, think: 0.4, finger: 7, miss: 0.6, height: 1.5, plan: 1.8, room: 0.3, misses: 0.35, blur: 0.5, minds: 2, far: 40, hunt: 1, line: 3, keep: 0,
+    thinks: false, learns: 0.5, taps: true, dodges: 0.75,
+  },
   weak: { delay: 0.38, think: 0.3, finger: 8.5, miss: 0.6, plan: 1.6, room: 0.25, misses: 0.12, blur: 0.5, minds: 3, far: 42, hunt: 1, line: 2.4, keep: 0, thinks: false, learns: 0.55 },
   average: AVERAGE,
   strong: { delay: 0.21, think: 0.12, finger: 17, miss: 0.2, plan: 2.6, room: 0.55, misses: 0.01, blur: 0.12, minds: 8, far: 55, hunt: 6, line: 1.2, keep: 0.35, thinks: true, learns: 0.98 },
   shooter: AVERAGE,
   planner: { ...AVERAGE, thinks: true },
+  careful: { ...AVERAGE, hunt: 0 },
 };
+/** Each city that a beginner has won brings it this much nearer to `weak`. It goes on tapping all the time. */
+const PRACTICE = 0.1;
+const LEARNED: readonly CityId[] = ["beach", "ice", "pirate", "volcano", "robot", "candy", "fireice", "candypirate", "robovolcano", "crazy"];
+const practised = new Map<CityId, Traits>();
+
+function traitsOf(skill: Player, city: CityId): Traits {
+  if (skill !== "beginner") return TRAITS[skill];
+  let t = practised.get(city);
+  if (!t) {
+    const { beginner, weak } = TRAITS, k = Math.min(1, LEARNED.indexOf(city) * PRACTICE);
+    t = { ...beginner, height: lerp(beginner.height!, weak.miss, k), dodges: lerp(beginner.dodges!, 1, k), minds: Math.round(lerp(beginner.minds, weak.minds, k)) };
+    for (const key of ["delay", "think", "finger", "miss", "plan", "room", "misses", "blur", "far", "learns"] as const) t[key] = lerp(beginner[key], weak[key], k);
+    practised.set(city, t);
+  }
+  return t;
+}
+
 const LOOK_EVERY = 3;
-/** Enough for the longest delay. */
+const SECOND_LOOK = 2.2;
 const PICTURES = 20;
 const TAP_STEPS = 4;
-/** Steps from one tap to the next of someone who taps steadily. */
-const TAP_EVERY = 16;
 
 type Mind = {
   skill: Skill; rng: Rng; eyes: Eyes;
@@ -73,7 +97,7 @@ type Mind = {
   handX: number; handY: number;
   plan: Plan;
   /** The boss act it decided about last, and whether it remembers the trick this time. */
-  act: string; remembers: boolean; wish: Wish | null;
+  act: string; remembers: boolean; dodges: boolean; wish: Wish | null;
   shoot: boolean; tap: number;
   out: SwimInput;
 };
@@ -85,7 +109,7 @@ function mindOf(swim: Swim, skill: Skill, t: Traits): Mind {
     const seed = (swim.setup.seed * 7919 + skill.length * 104729) | 0;
     m = {
       skill, rng: { s: seed }, eyes: { far: t.far, misses: t.misses, blur: t.blur, knows: t.thinks, seed }, pictures: Array.from({ length: PICTURES }, newPicture),
-      at: 0, steps: 0, wait: 0, goalX: swim.me.x, goalY: -2.5, handX: swim.me.x, handY: -2.5, shoot: false, tap: 0, plan: newPlan(), act: "", remembers: false, wish: null,
+      at: 0, steps: 0, wait: 0, goalX: swim.me.x, goalY: -2.5, handX: swim.me.x, handY: -2.5, shoot: false, tap: 0, plan: newPlan(), act: "", remembers: false, dodges: true, wish: null,
       out: { dx: 0, dy: 0, shoot: false },
     };
     minds.set(swim, m);
@@ -97,9 +121,8 @@ const nothing: SwimInput = { dx: 0, dy: 0, shoot: false };
 
 export function pilot(swim: Swim, skill: Skill): SwimInput {
   if (skill === "none") return nothing;
-  if (skill === "masher") return mash(swim);
-  if (skill === "tapper") return tap(swim);
-  const t = TRAITS[skill];
+  if (isLazy(skill)) return drift(swim, skill);
+  const t = traitsOf(skill, swim.setup.city);
   const m = mindOf(swim, skill, t);
   if (m.steps++ % LOOK_EVERY === 0) {
     m.at = (m.at + 1) % PICTURES;
@@ -123,26 +146,8 @@ export function pilot(swim: Swim, skill: Skill): SwimInput {
   m.handX += m.out.dx + (me.x - m.handX) * 0.04;
   m.handY += m.out.dy + (me.y - m.handY) * 0.04;
   m.tap -= 1;
-  m.out.shoot = t.taps === undefined ? m.shoot || m.tap > 0 : m.shoot && tapping(swim);
+  m.out.shoot = t.taps ? swim.time % TAP_EVERY < TAP_DOWN : m.shoot || m.tap > 0;
   return m.out;
-}
-
-/** Slides around without looking, with the button down. */
-function mash(swim: Swim): SwimInput {
-  const t = swim.time + (swim.setup.seed % 97);
-  return {
-    dx: (Math.sin(t * 1.1) + Math.sin(t * 2.3 + 1)) * 3.2 * STEP,
-    dy: (Math.sin(t * 0.9 + 2) + Math.sin(t * 1.9)) * 2 * STEP,
-    shoot: true,
-  };
-}
-
-const tapping = (swim: Swim): boolean => Math.round(swim.time / STEP) % TAP_EVERY < TAP_STEPS;
-
-/** Goes back to the middle when the water moved it, and taps. */
-function tap(swim: Swim): SwimInput {
-  const { x, y } = swim.me, most = 4 * STEP;
-  return { dx: clamp(-x * 0.1, -most, most), dy: clamp((-4.5 - y) * 0.1, -most, most), shoot: tapping(swim) };
 }
 
 const isPrey = (s: Seen): boolean => (s.kind === "fish" && s.skin !== "ember") || s.kind === "shark";
@@ -209,7 +214,7 @@ function decide(swim: Swim, m: Mind, t: Traits, seen: Picture): void {
   if (t.thinks) think(swim, seen, m.plan);
   remember(swim, m, t, seen);
   const priceOf = (x: number, y: number): number =>
-    costOf(swim, seen, t, m.wish, x, y) + bossCost(swim, seen, t, m.wish, x, y) + (t.thinks ? planCost(m.plan, x, y) : 0);
+    costOf(swim, seen, t, m.wish, x, y) + bossCost(swim, seen, t, m, x, y) + (t.thinks ? planCost(m.plan, x, y) : 0);
   let best = priceOf(m.goalX, m.goalY) - 0.6;
   let gx = m.goalX, gy = m.goalY;
   const consider = (x: number, y: number): void => {
@@ -238,25 +243,24 @@ function decide(swim: Swim, m: Mind, t: Traits, seen: Picture): void {
   if (seen.boss.open) consider(seen.boss.mx + seen.boss.vx * 0.5, seen.boss.my + seen.boss.vy * 0.5);
   if (gx !== m.goalX || gy !== m.goalY) {
     m.goalX = clamp(gx + noise(m.rng) * t.miss, -HALF_WIDTH, HALF_WIDTH);
-    m.goalY = clamp(gy + noise(m.rng) * t.miss * (t.tall ?? 1), FLOOR, SURFACE);
-  }
-  if (t.taps !== undefined) {
-    m.shoot = random(m.rng) >= t.taps;
-    return;
+    m.goalY = clamp(gy + noise(m.rng) * (t.height ?? t.miss), FLOOR, SURFACE);
   }
   const planned = t.thinks && !seen.boss.on ? m.plan.shoot : "free";
   m.shoot = planned === "free" ? wantsToShoot(swim, m, seen, t, target) : planned === "yes";
   if (planned === "tap") m.tap = TAP_STEPS;
+  if (m.skill === "careful" && !seen.boss.on) m.shoot = false;
 }
 
 /** What the boss has taught, if it comes to mind in this act. */
 function remember(swim: Swim, m: Mind, t: Traits, seen: Picture): void {
   const b = seen.boss;
-  // In a long act there is time to think again.
-  const act = b.on ? `${b.act}${Math.floor(b.actT / 3)}` : "";
+  // In a long act, or a sign that quiet help made longer, there is time for a second look.
+  const look = Math.floor(b.actT / SECOND_LOOK), again = look > 0 && m.act === `${b.act}${look - 1}`;
+  const act = b.on ? `${b.act}${look}` : "";
   if (act !== m.act) {
     m.act = act;
-    m.remembers = random(m.rng) < (PLAIN.has(b.act) ? Math.sqrt(t.learns) : t.learns);
+    m.dodges = t.dodges === undefined || random(m.rng) < t.dodges;
+    m.remembers = (again && m.remembers) || random(m.rng) < (PLAIN.has(b.act) ? Math.sqrt(t.learns) : t.learns);
   }
   m.wish = b.on && m.remembers ? FOES[b.id]?.(swim.me, seen) ?? null : null;
 }
@@ -280,7 +284,7 @@ function keepInMind(seen: Picture, most: number): void {
 const NEARBY = [[0, 0], [2, 0], [-2, 0], [0, 2], [0, -2], [1.4, 1.4], [-1.4, 1.4], [1.4, -1.4], [-1.4, -1.4]];
 
 /** The boss: get out of its way when it comes, get in line with an open part. */
-function bossCost(swim: Swim, seen: Picture, t: Traits, wish: Wish | null, x: number, y: number): number {
+function bossCost(swim: Swim, seen: Picture, t: Traits, { wish, dodges }: Mind, x: number, y: number): number {
   const b = seen.boss;
   if (!b.on) return 0;
   if (wish?.strong) {
@@ -289,7 +293,7 @@ function bossCost(swim: Swim, seen: Picture, t: Traits, wish: Wish | null, x: nu
     return cost + bodyCost(swim, seen, t, x, y);
   }
   if (b.open) return Math.min(6, 1.6 * Math.hypot(b.mx + b.vx * 0.4 - x, b.my + b.vy * 0.4 - y));
-  return bodyCost(swim, seen, t, x, y);
+  return dodges ? bodyCost(swim, seen, t, x, y) : 0;
 }
 
 function bodyCost(swim: Swim, seen: Picture, t: Traits, x: number, y: number): number {

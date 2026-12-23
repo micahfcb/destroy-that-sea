@@ -3,9 +3,10 @@ import { Group } from "three";
 import type { SwimSetup, Tier } from "../contract.ts";
 import { lookOf } from "./cities/index.ts";
 import type { CityLook } from "./cities/look.ts";
-import { smooth } from "./ease.ts";
+import { mix, smooth } from "./ease.ts";
 import { createHorizon } from "./horizon.ts";
-import { sea } from "./kit.ts";
+import { cover, glows, lamps, sea } from "./kit.ts";
+import { createMarks } from "./marks.ts";
 import type { Frame, ScenePart } from "./parts.ts";
 import { createScenery } from "./scenery.ts";
 import { setAtmosphere } from "./water/atmosphere.ts";
@@ -13,6 +14,7 @@ import { createBackdrop } from "./water/backdrop.ts";
 import { createDrifters } from "./water/drifters.ts";
 import { createFloor } from "./water/floor.ts";
 import { setLand } from "./water/land.ts";
+import { paintIce } from "./water/iceMap.ts";
 import { createShafts, shineBeam } from "./water/light.ts";
 import { createSpecks } from "./water/specks.ts";
 import { createSurface } from "./water/surface.ts";
@@ -22,32 +24,33 @@ import { createWaterline } from "./water/waterline.ts";
 const SHARP: Record<Tier, number> = { low: 2, mid: 4, high: 8 };
 
 export function createWorld() {
-  const group = new Group();
+  const group = new Group(), open = new Group();
   group.name = "sea";
   const backdrop = createBackdrop(), floor = createFloor(), surface = createSurface(), shafts = createShafts(), specks = createSpecks();
-  const drifters = createDrifters(), scenery = createScenery(), horizon = createHorizon(), waterline = createWaterline();
-  group.add(backdrop.mesh, floor.mesh, surface.group, shafts.mesh, specks.mesh, drifters.group, scenery.group, horizon.group, waterline.mesh);
-  const moving = [floor, surface, shafts, specks, drifters, scenery, horizon, waterline], tiered = [floor, surface, shafts, specks, drifters, scenery];
+  const drifters = createDrifters(), scenery = createScenery(), horizon = createHorizon(), waterline = createWaterline(), marks = createMarks();
+  open.add(backdrop.mesh, floor.mesh, surface.group, shafts.mesh, specks.mesh, drifters.group, scenery.group, scenery.shade, horizon.group, waterline.mesh);
+  group.add(open, marks.group);
+  const moving = [surface, shafts, specks, drifters, scenery, horizon, waterline], tiered = [floor, surface, shafts, specks, drifters, scenery];
   const extras = new Map<CityLook, ScenePart>();
-  let ripples: ReturnType<typeof paintRipples> | null = null, tier: Tier = "high", dusk = 0;
+  let ripples: ReturnType<typeof paintRipples> | null = null, tier: Tier = "high", dusk = 0, low = 0;
 
   return {
     group,
     /** The slow work before a swim, one piece per call of `pause`, so the loading picture keeps moving. */
-    async prepare(setup: SwimSetup, look: string, bubbleLook: string, tiers: Tier[], pause: () => Promise<void>) {
+    async prepare(setup: SwimSetup, look: string, bubbleLook: string, pause: () => Promise<void>) {
       if (!sea.tile.value) { sea.tile.value = paintTile(SHARP[tier]); await pause(); }
       if (!ripples) { surface.setRipples((ripples = paintRipples(SHARP[tier]))); await pause(); }
+      if (!sea.iceMap.value && setup.themes.some((t) => lookOf(t).ceiling)) { sea.iceMap.value = paintIce(SHARP[tier]); await pause(); }
       // The title always shows the beach, so its scenery stays ready.
       const looks = [...new Set([...setup.themes, "beach" as const].map(lookOf))];
-      for (const t of tiers) { scenery.warm(looks, t); await pause(); }
-      scenery.use(looks);
+      await Promise.all([scenery.use(looks), floor.dress(tier, looks)]);
       for (const [one, part] of extras) part.group.visible = looks.includes(one);
       for (const one of looks) {
-        if (one.extra && !extras.has(one)) { const part = one.extra(); part.setTier(tier); extras.set(one, part); group.add(part.group); }
+        if (one.extra && !extras.has(one)) { const part = one.extra(); part.setTier(tier); extras.set(one, part); open.add(part.group); }
         await extras.get(one)?.prepare(setup, look, bubbleLook);
       }
       await pause();
-      horizon.prepare(looks[0], setup.city);
+      horizon.prepare(setup.city);
     },
     /** A swim, or the title, begins now. */
     begin(seed: number, length: number) {
@@ -57,23 +60,42 @@ export function createWorld() {
     },
     /** Colors of this frame. The camera must have moved already. */
     light(frame: Frame, veil: number) {
-      const { swim } = frame;
+      const { swim, show } = frame;
       // The city waits in the evening light, whatever the sea was like before.
       dusk = swim.phase === "arrival" ? smooth(0, 3, swim.phaseT) : 0;
-      setAtmosphere(frame, lookOf(swim.theme), lookOf(swim.nextTheme), swim.themeMix, swim.gloom + (0.46 - swim.gloom) * dusk, veil);
+      // On the map each city lies under its own sky.
+      const own = show?.type === "map" ? lookOf(show.city) : null;
+      setAtmosphere(frame, own ?? lookOf(swim.theme), own ?? lookOf(swim.nextTheme), swim.themeMix, swim.gloom + (0.46 - swim.gloom) * dusk, veil);
+      // Without spilling light the deep would look darker on the lowest tier, so it gets that much more of its own.
+      sea.curve.value.x *= 1 + 0.07 * low * swim.gloom;
+      // A city that is still a secret lies in mist: far things lose themselves in the color of the sky.
+      if (show?.type === "map" && show.locked) { sea.fog.value.y = 0.075; sea.curve.value.x *= 0.8; sea.curve.value.z *= 0.72; } else sea.fog.value.y = show?.type === "map" ? 0.02 : mix(0.003, 0.02, dusk);
     },
     update(frame: Frame) {
+      // Before a city the picture belongs to the town: what lives under water leaves it when the camera has come up.
+      const { show, swim } = frame, above = (show?.type === "map" || swim.phase === "arrival") && frame.camera.position.y > -0.1;
+      scenery.group.visible = scenery.shade.visible = drifters.group.visible = specks.mesh.visible = !above;
+      sea.calm.value = above ? 0.94 : 0;
+      floor.update(frame, lookOf(swim.theme), lookOf(swim.nextTheme));
       for (const part of moving) part.update(frame);
       shineBeam();
       for (const part of extras.values()) if (part.group.visible) part.update(frame);
+      // Inside a boss nothing of the sea is seen. It lives on, so that it is there at once when the way out opens.
+      open.visible = !cover.on;
+      if (cover.on) { glows.clear(); lamps.clear(); }
+      cover.was = cover.on;
+      cover.on = false;
+      marks.update(frame);
     },
     setTier(value: Tier) {
       tier = value;
+      low = value === "low" ? 1 : 0;
+      sea.rich.value = value === "low" ? 0 : 1;
       for (const part of tiered) part.setTier(value);
       for (const part of extras.values()) part.setTier(value);
     },
     dispose() {
-      for (const part of [backdrop, floor, surface, shafts, specks, drifters, scenery, waterline, ...extras.values()]) part.dispose();
+      for (const part of [backdrop, floor, surface, shafts, specks, drifters, scenery, waterline, marks, ...extras.values()]) part.dispose();
       sea.tile.value?.dispose();
       ripples?.dispose();
       sea.tile.value = null;

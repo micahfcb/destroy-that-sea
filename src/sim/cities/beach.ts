@@ -72,6 +72,8 @@ const opening: Pattern[] = [
     id: "firstCoins", group: "treasure", length: 48,
     place(p) {
       p.coins(5, 0, 12, () => 0, () => -2.5);
+      // Something to shoot within the first seconds, beside the line.
+      p.fish(16, -2, -2.8, { skin: "clown", vz: -1 });
       p.coins(5, 17, 29, (t) => 1.5 + 3 * t, () => -2.5);
       p.coins(5, 35, 48, (t) => 1 - 4.5 * t, (t) => -2.5 - 1.5 * t);
     },
@@ -124,7 +126,7 @@ const patterns: Pattern[] = [
   {
     // Boards plunge over the chests. Their beat can be read.
     id: "forkBoards", group: "fork", length: 48, to: 0.75, choice: "calm side or chests under plunging boards",
-    place: (p) => fork(p, () => {
+    place: (all) => fork(all, (p) => {
       for (let i = 0; i < 3; i++) p.hazard("surfboard", 18 + i * 9, 3.2 + (i % 2) * 2.6, -0.25, { b: i * 1.2, quiet: i > 0 });
       p.chest(22, 5.5);
       p.chest(33, 3.5);
@@ -157,7 +159,9 @@ export const beach: CityRules = {
   id: "beach",
   length: 1045,
   boss: "puffer",
-  hard: 0,
+  hard: 0.2,
+  // One swim here is short, and the first one of all is milder anyway.
+  gifts: [],
   skins: {
     fish: ["clown"],
     shark: ["blue", "tiger"],
@@ -171,6 +175,6 @@ export const beach: CityRules = {
   rhythm: {
     shallow: ["chain"],
     open: ["fork", "hazard", "song", "fork"],
-    deep: ["shark", "chain", "whale", "boat", "fork", "shark", "fish"],
+    deep: ["shark", "chain", "whale", "boat", "fork", "shark", "hazard"],
   },
 };

@@ -5,7 +5,7 @@
  */
 import {
   DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, Vector2, Vector3, Vector4,
-  type BufferGeometry, type IUniform, type Material, type Matrix4,
+  type BufferGeometry, type IUniform, type Material, type Matrix4, type ShaderMaterial,
 } from "three";
 import { toy, type ToyOptions } from "../../kit.ts";
 
@@ -96,7 +96,7 @@ const BEND = /* glsl */ `{
 
 const NONE = [0, 0] as const;
 /** The toy material with a living body. All species share one program. */
-export function swimming(build: Build, options: ToyOptions = {}): Material {
+export function swimming(build: Build, options: ToyOptions = {}): ShaderMaterial {
   const { fin = NONE, jaw = NONE, eye = [0, 0, 0], look = [1, 0, 1], ball = [0, 0, 1], hub = NONE } = build;
   return toy({
     vertexColors: true, glow: 1, ...options,

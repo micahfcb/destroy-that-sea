@@ -132,8 +132,14 @@ const species = (coat: Coat): Species => ({
   room: 8,
 });
 
+const sculpted: Species = {
+  ...species({ back: 0, side: 0, belly: 0, fin: 0, lid: 0 }),
+  build: { nose: 1.62, long: 3.5, waves: 0.85, stiff: 0.08, fin: [0.3, -0.16], jaw: [-0.2, 0.42], eye: [0.3, 0.165, 0.955], look: norm([0.8, 0.1, 0.6]) },
+  look: { rim: 0x3f7088 },
+};
+
 export const sharks: Record<string, Species> = {
-  blue: species({ back: 0x143a72, side: 0x2c69ad, belly: 0xf4fbff, fin: 0x173f7a, lid: 0x0f2d5c }),
+  blue: { ...sculpted, file: ["shark-blue"] },
   tiger: species({ back: 0x3e6a6a, side: 0x7fb3a4, belly: 0xfdf6e0, fin: 0x3a6464, lid: 0x2c5052, stripes: 0x1f3f46, armor: true }),
   hammer: { ...species({ back: 0x5a4f8c, side: 0x8d86c4, belly: 0xf6f2ff, fin: 0x54498a, lid: 0x40376e, hammer: true }), seas: ["ice", "pirate", "volcano", "robot", "candy"] },
 };

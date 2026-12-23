@@ -1,289 +1,260 @@
-/** Reef, plants and stones of the beach sea. In the sun they are bright toys, in the deep the same kinds glow. */
-import { BufferGeometry, Color, Float32BufferAttribute, LatheGeometry, Vector2, Vector3 } from "three";
-import { between, pick, random, type Rand } from "../random.ts";
-import { smooth } from "../ease.ts";
-import { blade, blend, gray, join, lumps, paint, stone, tube } from "../shapes.ts";
-import type { Placed, Prop, Spot } from "./look.ts";
+/**
+ * How the sculpted pieces of the first sea stand together. The way is a row of places, 16 m each: a letter in SCORE
+ * says what a place shows. Views and rests take turns, and each view leads the eye to the way.
+ */
+import { between, pick, type Rand } from "../random.ts";
+import type { Placing, Prop, Put, Spot } from "./look.ts";
 
-const SUNNY = [0xff7f6b, 0xffb347, 0xf56fa8, 0xb682f0, 0xffd45e, 0xff9478];
-const NIGHT = [0x2fe0ff, 0xff5fd2, 0x8f7bff, 0x3dffc0, 0x4aa8ff];
-const v = (x: number, y: number, z: number) => new Vector3(x, y, z);
+const rock = { mask: "glow", glow: 2.5, wakes: true, fade: true, gloss: 0.32, contact: 1.4, rim: 0x16336a } as const;
+/** The large pieces carry their own corals in the picture. A softer glow keeps the rock between them dark. */
+const grand = { ...rock, glow: 1.7 } as const;
+const coral = { mask: "glow", glow: 2, wakes: true, fade: true, gloss: 0.5, contact: 0.7, through: 0.35, rim: 0x2f78b8 } as const;
+const leaf = { mask: "cut", glow: 0.5, wakes: true, fade: true, gloss: 0.35, contact: 0.9, through: 0.9, doubleSide: true, rim: 0x59c8ff } as const;
+const toy = { mask: "gloss", gloss: 0.8, wakes: true, fade: true, contact: 0.6, rim: 0x59c8ff } as const;
+const ROCKS = "reef-rocks", LIFE = "reef-life", TOYS = "reef-toys", DEEP = "reef-deep";
 
-/** Beside the way: more things close to it, fewer far out. */
-function beside(out: Placed, r: Rand, spot: Spot, near: number, far: number) {
-  const side = r() < 0.5 ? -1 : 1;
-  out.x = side * (near + (far - near) * Math.pow(r(), 1.5));
-  out.z = spot.z + r() * spot.long;
-  out.y = spot.floorAt(out.x, out.z);
+export const beachProps: Record<string, Prop> = {
+  boulder: { file: ROCKS, part: "boulder", look: rock, room: 60 },
+  stack: { file: ROCKS, part: "stack", look: rock, room: 40 },
+  rubble: { file: ROCKS, part: "rubble", look: rock, room: 60, reach: 4 },
+  reef: { file: ROCKS, part: "reef", look: grand, room: 24 },
+  spire: { file: ROCKS, part: "spire", look: grand, room: 30 },
+  ridge: { file: DEEP, part: "ridge", late: true, look: grand, room: 40 },
+  pillar: { file: DEEP, part: "pillar", late: true, look: grand, room: 12 },
+  arch: { file: DEEP, part: "arch", late: true, look: grand, room: 2 },
+  wall: { file: DEEP, part: "wall", late: true, look: grand, room: 12 },
+  statue: { file: DEEP, part: "statue", late: true, look: grand, room: 2 },
+  wreck: { file: DEEP, part: "wreck", late: true, look: grand, room: 2 },
+  brain: { file: LIFE, part: "brain", look: coral, room: 110 },
+  table: { file: LIFE, part: "table", look: coral, room: 90 },
+  staghorn: { file: LIFE, part: "staghorn", look: coral, room: 150, halo: { up: 1, radius: 1.5, strength: 0.2, color: 0xffb070 } },
+  tubes: { file: LIFE, part: "tubes", look: coral, room: 110, halo: { up: 1.3, radius: 1.8, strength: 0.3, color: 0x8a7bff } },
+  fan: { file: LIFE, part: "fan", look: leaf, room: 90, halo: { up: 1.2, radius: 1.5, strength: 0.16, color: 0xff5fae } },
+  bush: { file: LIFE, part: "bush", look: coral, room: 260 },
+  grass: { file: LIFE, part: "grass", look: { ...leaf, sway: 0.3 }, room: 220, reach: 4 },
+  kelp: { file: LIFE, part: "kelp", look: { ...leaf, sway: 0.34 }, room: 80, halo: { up: 3.4, radius: 2, strength: 0.14, color: 0x9fe85a } },
+  lantern: { file: DEEP, part: "lantern", late: true, look: coral, room: 50, halo: { up: 1.9, radius: 2.4, strength: 0.4, color: 0x7affd8 } },
+  starfish: { file: LIFE, part: "starfish", look: coral, room: 60, reach: 4 },
+  urchin: { file: LIFE, part: "urchin", look: coral, room: 60, reach: 4 },
+  shell: { file: LIFE, part: "shell", look: coral, room: 60, reach: 4 },
+  pebbles: { file: LIFE, part: "pebbles", look: coral, room: 80, reach: 4 },
+  surfboard: { file: TOYS, part: "surfboard", look: toy, room: 6 },
+  beachball: { file: TOYS, part: "beachball", look: toy, room: 6 },
+  buoy: { file: TOYS, part: "buoy", look: toy, room: 8 },
+  pier: { file: TOYS, part: "pier", look: toy, room: 8 },
+};
+
+/**
+ * From the beach to the boss. r rest, g garden, b mound with a crown, k kelp forest, c canyon, A arch, S statue, w wreck,
+ * p towers, n glowing garden. The gap lies at a third of the way, there `-` leaves the ground empty.
+ */
+const SCORE = "rgbrgpbkkkrbgbrpcccrg---rAgrpSnprngbrpccrnnwrpnArkkrbnnrpnr";
+
+/** The color of a coral: in the sun as sculpted, a little warmer or cooler. In the deep the light of each family. */
+const WARM = [0xffffff, 0xffe2c8, 0xffd0dc, 0xe8dcff], NIGHT = [0x66d8ff, 0xff78d0, 0x9a80ff, 0x6affc4, 0xffb088];
+
+type Hand = { put: Put; r: Rand; deep: boolean };
+const near = (r: Rand, middle: number, off: number) => between(r, middle - off, middle + off);
+
+/** What lies on the open sand of the way. */
+const FLAT = ["starfish", "urchin", "shell", "pebbles", "pebbles", "grass"] as const;
+const SMALL = ["staghorn", "brain", "tubes", "table", "fan", "fan"] as const;
+
+/** Low life on the ground. One kind leads in each patch, a second one answers it, so a patch reads as one thing. */
+function carpet({ put, r, deep }: Hand, x: number, z: number, wide: number, long: number, many: number, least = 0.45, most = 0.85) {
+  const tones = deep ? NIGHT : WARM, lead = pick(r, SMALL), second = pick(r, SMALL), color = pick(r, tones);
+  for (let i = 0; i < many; i++) {
+    // Evenly spread without rows: a golden spiral, pressed into the patch.
+    const a = i * 2.39996 + r() * 0.5, d = Math.sqrt((i + 0.5) / many), px = x + Math.cos(a) * d * wide, pz = z + Math.sin(a) * d * long, rank = (i % 3) as 0 | 1 | 2;
+    const size = between(r, least, most) * (1.15 - 0.4 * d);
+    // On the way itself nothing stands higher than a hand.
+    if (Math.abs(px) < 8.9) { put(pick(r, FLAT), px, pz, { size: between(r, 0.8, 1.2), yaw: r() * 6.28, rank }); continue; }
+    if (i % 5 === 1 || i % 5 === 3) put("bush", px, pz, { size: size * 1.35, tall: size * 1.7, yaw: r() * 6.28, color: pick(r, tones), rank, up: -0.06 });
+    else if (i % 5 === 4) put("grass", px, pz, { size: between(r, 0.8, 1.4), yaw: r() * 6.28, rank });
+    else if (i % 5 === 2) put(second, px, pz, { size: size * 0.9, yaw: second === "fan" ? near(r, 0, 0.6) : r() * 6.28, color: pick(r, tones), rank, up: -0.04 });
+    else put(lead, px, pz, { size, yaw: lead === "fan" ? near(r, 0, 0.6) : r() * 6.28, color, rank, up: -0.04 });
+  }
 }
-/** Under the way, low enough to stay out of it. */
-function below(out: Placed, r: Rand, spot: Spot) {
-  out.x = between(r, -10, 10);
-  out.z = spot.z + r() * spot.long;
-  out.y = spot.floorAt(out.x, out.z);
+
+/** The small life at the foot of something large, thicker on the side of the way. */
+function foot(hand: Hand, x: number, z: number, wide: number, many: number) {
+  carpet(hand, x - Math.sign(x) * wide * 0.45, z - wide * 0.35, wide * 0.95, wide * 1.05, many);
 }
-/** The bottom of the gap stays empty and dark. Its steps carry the first glowing corals. */
-const inGap = (out: Placed) => out.y < -25 && Math.abs(out.x) < 14;
-const colorFor = (r: Rand, spot: Spot) => pick(r, spot.deep > 0.45 + r() * 0.1 ? NIGHT : SUNNY);
 
-// ---------- shapes ----------
+/**
+ * Coral along one side of the way. A dense place has large pieces in the back, middle ones on their flanks and small ones
+ * at their feet, all close together. A thin place is open sand with one small group, so that the next dense place counts.
+ */
+function bank(hand: Hand, side: number, z: number, long: number, dense: boolean) {
+  const { put, r, deep } = hand, tones = deep ? NIGHT : WARM, middle = z + long * between(r, 0.35, 0.65);
+  if (!dense) { carpet(hand, side * between(r, 10.4, 13), middle, 1.5, 1.8, 5, 0.5, 0.9); return; }
+  // One grown reef carries the place. The loose corals only join it to the sand.
+  const x = side * between(r, 14, 15.4), s = between(r, 0.85, 1.1);
+  put("reef", x, middle, { size: s, yaw: r() * 6.28, up: -0.3 });
+  put("boulder", x + side * 3.6, middle + 3.6, { size: 1.3, tall: 1.6, yaw: r() * 6.28, up: -0.4, rank: 1 });
+  put(pick(r, ["staghorn", "tubes"]), x - side * 3.4, middle + 2.4, { size: 1.4, yaw: r() * 6.28, color: pick(r, tones) });
+  put("brain", x - side * 3.6, middle - 1.8, { size: 1.1, yaw: r() * 6.28, color: pick(r, tones) });
+  carpet(hand, x - side * 3, middle - 2.4, 2.4, 3.6, 15, 0.6, 1.1);
+}
 
-/** Staghorn: arms that split and split again, pale at the tips. */
-function branches(detail: number): BufferGeometry {
-  const r = random(4), parts: BufferGeometry[] = [], sides = 4 + detail, deepest = 2;
-  const grow = (from: Vector3, way: Vector3, long: number, thick: number, level: number) => {
-    const end = from.clone().addScaledVector(way, long), middle = from.clone().lerp(end, 0.5).add(v(between(r, -0.06, 0.06), 0.03, between(r, -0.06, 0.06)));
-    const g = tube([from, middle, end], (t) => thick * (1 - 0.28 * t), sides, 1 + Math.min(detail, 1));
-    const start = (deepest - level) / (deepest + 1);
-    paint(g, (_x, y) => gray(0.55 + 0.45 * smooth(0.1, 1.7, y)), (x, y, z) => smooth(0.35, 1, start + 0.45 * Math.hypot(x - from.x, y - from.y, z - from.z) / long));
-    parts.push(g);
-    if (!level) return;
-    const n = level === deepest ? 4 : 2 + Math.floor(r() * 1.6);
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * 6.283 + r() * 1.2, lean = between(r, 0.5, 0.85);
-      grow(end.clone().addScaledVector(way, -thick * 0.6), v(way.x * 0.5 + Math.cos(a) * lean, 0.8, way.z * 0.5 + Math.sin(a) * lean).normalize(), long * between(r, 0.72, 0.95), thick * 0.72, level - 1);
+/** Seen from far away, it says where the way goes: a tower almost up to the light, with a crown that shines in the dark. */
+function landmark(hand: Hand, spot: Spot, x: number, z: number) {
+  const { put, r, deep } = hand, side = Math.sign(x), high = -1.4 - spot.floorAt(x, z), tones = deep ? NIGHT : WARM, color = pick(r, tones), top = deep ? Math.min(high, 11) : high;
+  put("spire", x + side, z, { size: 1, tall: top / 12.2, yaw: r() * 6.28, up: -0.3 });
+  put("boulder", x + side * 4, z + 2.4, { size: 1.4, tall: 1.9, yaw: r() * 6.28, up: -0.4 });
+  put("fan", x - side * 1.7, z - 2, { size: 1.6, yaw: near(r, 0, 0.4), color });
+  put("brain", x - side * 1.8, z - 3.4, { size: 1.3, yaw: r() * 6.28, color: pick(r, tones) });
+  put("staghorn", x + side * 1.6, z - 3.4, { size: 1.5, yaw: r() * 6.28, color: pick(r, tones) });
+  foot(hand, x, z - 1.6, 3.2, 12);
+}
+
+/** The largest kind of coral mound: one grown reef as high as the swimmer, a smaller one that leans on it, and life at the foot. */
+function mound(hand: Hand, x: number, z: number, s: number) {
+  const { put, r, deep } = hand, side = Math.sign(x), tones = deep ? NIGHT : WARM;
+  put("reef", x, z, { size: s, yaw: r() * 6.28, up: -0.25 });
+  put("boulder", x + side * 3.8 * s, z + 2.6 * s, { size: 1.5 * s, tall: 1.9 * s, yaw: r() * 6.28, up: -0.4 });
+  put("tubes", x - side * 3.7 * s, z + 1.4 * s, { size: 1.1 * s, yaw: r() * 6.28, color: pick(r, tones) });
+  put("fan", x - side * 3 * s, z - 2.4 * s, { size: 1.2 * s, yaw: near(r, 0, 0.5), color: pick(r, tones) });
+  put("staghorn", x + side * 0.6 * s, z - 3.2 * s, { size: 1.1 * s, yaw: r() * 6.28, color: pick(r, tones), rank: 1 });
+  foot(hand, x, z - s, 3.2 * s, 11);
+}
+
+/** Corals of one family stand together, as they grow: a thicket, one tall accent, low life around it. */
+function garden(hand: Hand, x: number, z: number, s: number) {
+  const { put, r, deep } = hand, color = pick(r, deep ? NIGHT : WARM), kind = pick(r, deep ? (["lantern", "tubes", "lantern", "staghorn"] as const) : (["staghorn", "tubes", "fan", "staghorn"] as const)), many = kind === "lantern" ? 4 : 6;
+  for (let i = 0; i < many; i++) {
+    const a = i * 2.4, d = 0.75 * Math.sqrt(i) * s;
+    put(kind, x + Math.cos(a) * d * 1.25, z + Math.sin(a) * d, { color, size: s * between(r, 0.75, 1.15) * (1.2 - i * 0.07), yaw: kind === "fan" ? near(r, 0, 0.6) : r() * 6.28, rank: (i > 3 ? 1 : 0) as 0 });
+  }
+  put(kind === "tubes" ? "brain" : "tubes", x + 1.7 * s, z + 1.1 * s, { color: pick(r, deep ? NIGHT : WARM), size: 1.2 * s, yaw: r() * 6.28 });
+  foot(hand, x, z, 2 * s, 7);
+}
+
+/** Three towers, large, middle and small, that lean toward each other. */
+function towers(hand: Hand, x: number, z: number, s: number) {
+  const { put, r } = hand, side = Math.sign(x);
+  put("spire", x, z, { size: s, tall: 0.86 * s, yaw: r() * 6.28, up: -0.4 });
+  put("spire", x - side * 4.2 * s, z - 3 * s, { size: 0.55 * s, tall: 0.46 * s, yaw: r() * 6.28, up: -0.3, tilt: 0.05 });
+  put("boulder", x - side * 2 * s, z - 5 * s, { size: 0.9 * s, yaw: r() * 6.28, up: -0.2 });
+  foot(hand, x - side * 2 * s, z - 3.6 * s, 3 * s, 8);
+}
+
+/** Behind all of it: shapes that only the haze tells apart. */
+function far(hand: Hand, spot: Spot) {
+  const { put, r, deep } = hand;
+  for (const side of [-1, 1]) {
+    if (deep) {
+      if (r() < 0.75) put(pick(r, ["spire", "stack"]), side * between(r, 24, 34), spot.z + r() * spot.long, { size: between(r, 1, 1.5), tall: between(r, 0.9, 1.3), yaw: r() * 6.28, up: -1 });
+      continue;
     }
-  };
-  grow(v(0, -0.15, 0), v(0, 1, 0), 0.55, 0.17, deepest);
-  return join(parts);
-}
-
-/** Three brain corals grown together, with soft winding folds. */
-function domes(detail: number) {
-  const one = (x: number, z: number, size: number, seed: number, fine: number) => {
-    const g = stone(fine, seed, 0.07, 0.3);
-    const groove = (a: number, b: number, c: number) => Math.sin(a * 3.4 + 1.6 * Math.sin(c * 2.6 + seed) + Math.sin(b * 3));
-    paint(g, (a, b, c) => gray(0.5 + 0.5 * smooth(-0.7, 0.5, groove(a, b, c))), (a, b, c) => 0.3 + 0.45 * (1 - smooth(-0.9, 0.7, groove(a, b, c))));
-    return g.scale(size, size * 0.85, size).translate(x, -0.1, z);
-  };
-  return join([one(0, 0, 0.95, 2, detail ? 3 : 2), one(0.95, 0.35, 0.6, 5, 2), one(-0.5, 0.85, 0.5, 7, 1)]);
-}
-
-/** Organ pipes: open tubes of different height with a light inside. */
-function pipes(detail: number) {
-  const r = random(12), parts: BufferGeometry[] = [];
-  for (let i = 0; i < 6; i++) {
-    const a = i * 1.05, away = i ? between(r, 0.32, 0.5) : 0, tall = i ? between(r, 0.8, 1.7) : 2.1, w = between(r, 0.17, 0.25);
-    const g = new LatheGeometry([[w * 0.7, 0], [w * 0.85, tall * 0.5], [w * 1.15, tall * 0.93], [w * 1.12, tall], [w * 0.8, tall], [w * 0.6, tall * 0.8], [0, tall * 0.7]].map(([x, y]) => new Vector2(x, y)), 7 + detail);
-    paint(g, (_x, y) => gray(0.5 + 0.5 * smooth(0, tall, y)), (x, y, z) => (y > tall * 0.68 && Math.hypot(x, z) < w * 1.05 ? 1 : 0.55 * smooth(tall * 0.55, tall, y)));
-    g.rotateZ(-Math.cos(a) * away * 0.5).rotateX(Math.sin(a) * away * 0.5).translate(Math.cos(a) * away, -0.1, Math.sin(a) * away);
-    parts.push(g);
+    // In the sun the sides come up close to the light: round heads, and here and there a tower that almost touches it.
+    const x = side * between(r, 22, 30), z = spot.z + r() * spot.long, top = -1 - spot.floorAt(x, z);
+    put("boulder", x, z, { size: between(r, 1.5, 2.3), tall: Math.min(between(r, 1.2, 1.9), top / 2.7), yaw: r() * 6.28, up: -0.6 });
+    if (r() < 0.6) put(pick(r, ["brain", "table"]), side * between(r, 19, 25), spot.z + r() * spot.long, { size: between(r, 1.8, 2.8), yaw: r() * 6.28, color: pick(r, WARM), rank: 1 });
+    if (r() < 0.5) put("spire", side * between(r, 19, 24), spot.z + r() * spot.long, { size: between(r, 0.8, 1.1), tall: between(r, 0.6, 0.8), yaw: r() * 6.28, up: -0.6 });
   }
-  return join(parts);
 }
 
-/** Sea fan: flat lace of thin arms. */
-function fan() {
-  const r = random(23), parts: BufferGeometry[] = [];
-  const grow = (x: number, y: number, a: number, long: number, thick: number, level: number) => {
-    const ex = x + Math.sin(a) * long, ey = y + Math.cos(a) * long, z = Math.sin(ex * 2) * 0.09;
-    const g = tube([v(x, y, Math.sin(x * 2) * 0.09), v((x + ex) / 2 + 0.03, (y + ey) / 2, z), v(ex, ey, z)], (t) => thick * (1 - 0.3 * t), 3, 1);
-    parts.push(paint(g, (px, py) => gray(0.6 + 0.4 * smooth(0.2, 2.2, Math.hypot(px, py))), (px, py) => smooth(0.7, 2.3, Math.hypot(px, py))));
-    if (!level) return;
-    for (const turn of level > 3 ? [-0.5, 0, 0.5] : [-0.34, 0.3]) grow(ex, ey, a + turn * between(r, 0.75, 1.2), long * between(r, 0.76, 0.9), thick * 0.74, level - 1);
-  };
-  grow(0, -0.1, 0, 0.55, 0.085, 3);
-  return join(parts);
-}
-
-/** Kelp: a rope from the ground toward the light, with leaves and small floats that turn into lanterns. */
-function kelp(detail: number) {
-  const parts: BufferGeometry[] = [], tall = 7, steps = 8 + detail;
-  parts.push(paint(tube([v(0, -0.2, 0), v(0.12, tall * 0.4, 0.05), v(-0.05, tall * 0.75, 0.1), v(0.05, tall, 0)], (t) => 0.06 * (1 - t * 0.6), 4, 7), () => blend(0x3f7a35, 0x3f7a35, 0)));
-  for (let i = 0; i < steps; i++) {
-    const t = (i + 0.7) / steps, a = i * 2.4, y = t * tall, long = 1.5 - t * 0.6;
-    const leaf = blade(v(0, y, 0), v(Math.cos(a) * 0.95, 0, Math.sin(a) * 0.95), long, 0.17, 3, a + 1.571);
-    parts.push(paint(leaf, (_x, py) => blend(0x2f7f3f, 0xa6d84a, (py - y) / long * 0.9 + 0.1), (_x, py) => 0.22 * smooth(y, y + long, py)));
-    if (i % 2 === 0) {
-      const g = stone(detail > 1 ? 1 : 0, i, 0, 1).scale(0.13, 0.17, 0.13).translate(Math.cos(a) * 0.16, y - 0.1, Math.sin(a) * 0.16);
-      parts.push(paint(g, () => blend(0xd8f07a, 0xd8f07a, 0), () => 1));
+/** The rock that splits the way: sculpted pieces in a row, every second one turned around, with soft life at the foot. */
+export function beachRidge(half: { x: number; y: number; z: number }, r: Rand, put: Put, has: (prop: string) => boolean) {
+  const lone = half.z < 4, tint = () => pick(r, WARM), ground = -11.6;
+  const count = lone ? 1 : Math.max(2, Math.round(half.z / 3)), step = (half.z * 2) / count, long = lone ? 1 : (step * 1.08) / 6.5;
+  for (let i = 0; i < count; i++) {
+    const z = -half.z + (i + 0.5) * step;
+    if (!has(lone ? "pillar" : "ridge")) {
+      // The sculpted piece is still on its way. Stone blocks, one on the other, stand in, because this rock hurts.
+      const long2 = lone ? half.z / 1.72 : step / 3.4;
+      for (const [y, tall] of [[ground, 1.36], [ground + 5.8, 1.42]]) put("stack", 0, z, { size: long2, thin: (half.x * 2.1) / (3.67 * long2), tall, y, yaw: y > ground ? Math.PI : 0 });
+    } else if (lone) put("pillar", 0, 0, { size: (half.x * 2) / 2.6, tall: 1.01, y: ground, yaw: r() * 6.28 });
+    // The nose stands a little lower, so the eye finds the edge where the way splits.
+    else put("ridge", 0, z, { size: long, thin: (half.x * 2) / (2.7 * long), tall: i ? between(r, 0.99, 1.03) : 0.9, y: ground, yaw: i % 2 ? Math.PI : 0 });
+    for (const side of [-1, 1]) {
+      put("bush", side * (half.x + 0.5), z + near(r, 0, 1.4), { size: between(r, 0.6, 0.9), y: -11.35, yaw: r() * 6.28, color: tint(), rank: side > 0 ? 1 : 0 });
+      put(pick(r, ["fan", "tubes", "staghorn"]), side * (half.x + 0.3), z + near(r, 0, 2), { size: between(r, 0.5, 0.8), y: -11.4, yaw: near(r, 0, 0.5), color: tint(), rank: 1 });
     }
   }
-  return join(parts);
 }
 
-/** Meadow: one clump of sea grass. */
-function grass(detail: number) {
-  const r = random(9), parts: BufferGeometry[] = [];
-  for (let i = 0; i < 9 + detail * 4; i++) {
-    const a = r() * 6.283, d = Math.sqrt(r()) * 0.6, long = between(r, 0.7, 1.7);
-    const g = blade(v(Math.cos(a) * d, -0.1, Math.sin(a) * d), v(Math.cos(a) * 0.35, 0, Math.sin(a) * 0.35), long, 0.055, 3, r() * 3.1);
-    parts.push(paint(g, (_x, y) => gray(0.4 + 0.6 * smooth(0, 1.3, y)), (_x, y) => smooth(0.5, 1.6, y) * 0.8));
+/** The first metres are a holiday beach: the pier the swimmer jumped from, what floats beside it, and buoys to the open sea. */
+function holiday({ put, r }: Hand, z: number) {
+  if (z < 60) for (let i = 0; i < 2; i++) put("pier", -13, z + 4 + i * 8, { y: 0 });
+  if (z < 30) { put("surfboard", 10.5, z + 9, { y: -0.12, yaw: 0.7 }); put("beachball", 12.6, z + 14, { y: 0.25 }); }
+  put("buoy", 11.6 + r(), z + 12, { y: 0, yaw: r() * 6.28 });
+}
+
+export function composeBeach(spot: Spot, r: Rand, put: Put) {
+  const { z, long, share } = spot, deep = spot.deep > 0.45, hand: Hand = { put, r, deep }, index = Math.floor(share * SCORE.length), what = SCORE[index] ?? "r";
+  if (z < 14) return;
+  // The large thing of a view changes sides from place to place, so the eye is led across the way and back.
+  const side = index % 2 ? 1 : -1, middle = z + long / 2;
+  if (z < 90) holiday(hand, z);
+  if (what === "-") return far(hand, spot);
+  far(hand, spot);
+  // One side speaks while the other one rests.
+  if (what !== "c" && what !== "b") bank(hand, side, z, long, what !== "r");
+  if (what !== "c") bank(hand, -side, z, long, what === "n");
+  // From each landmark one sees the next.
+  if (index % 4 === 2 && !"cpSA".includes(what)) landmark(hand, spot, -side * between(r, 12.6, 14), z + long * 0.6);
+  // A few small things on the sand of the way itself.
+  carpet(hand, side * between(r, 2, 6), z + r() * long, 2.6, 3, 6);
+  switch (what) {
+    case "r":
+      garden(hand, side * between(r, 12, 15), middle, 0.8);
+      put("rubble", -side * between(r, 9.6, 12), middle + between(r, -4, 4), { size: 0.8, yaw: r() * 6.28, up: -0.1 });
+      foot(hand, -side * 11, middle, 1.4, 4);
+      break;
+    case "g":
+      garden(hand, side * 10.6, middle - 4, 1);
+      garden(hand, side * 14.6, middle + 2, 1.3);
+      garden(hand, -side * 11.4, middle + 4, 1.1);
+      break;
+    case "b":
+      mound(hand, side * 14, middle, 1.35);
+      garden(hand, -side * 11.2, middle - 3, 0.9);
+      break;
+    case "k":
+      for (let i = 0; i < 11; i++) {
+        const s = i % 2 ? 1 : -1, x = s * (9.6 + Math.pow(r(), 1.4) * 9), at = z + ((i + r()) / 11) * long;
+        put("kelp", x, at, { size: between(r, 0.9, 1.3), tall: between(r, 0.9, 1.35), yaw: r() * 6.28, rank: (i > 7 ? 1 : 0) as 0 });
+        if (i % 4 === 0) { put("rubble", x + s, at + 1, { size: between(r, 0.8, 1.2), yaw: r() * 6.28, up: -0.1 }); foot(hand, x, at, 1.3, 4); }
+      }
+      break;
+    case "c":
+      for (const s of [-1, 1]) {
+        put("wall", s * 15, middle, { size: 1, yaw: s > 0 ? Math.PI : 0, up: -0.3 });
+        // A tower closes the end of the wall, where the canyon begins.
+        if (SCORE[index - 1] !== "c") { put("spire", s * 13, z - 2.4, { size: 1.05, tall: 0.96, yaw: r() * 6.28, up: -0.4 }); put("boulder", s * 11, z - 4.6, { size: 1.1, yaw: r() * 6.28, up: -0.3 }); }
+        put("fan", s * 10.4, z + between(r, 3, 13), { size: 1.5, yaw: near(r, 0, 0.5), up: 1.4, color: pick(r, deep ? NIGHT : WARM) });
+        foot(hand, s * 11.6, middle, 1.9, 6);
+      }
+      break;
+    case "A":
+      // Beside the way, half turned, as a window into the blue. Across the way its crown would hang where the swimmer goes.
+      put("arch", side * 20.6, middle + 2, { size: 0.62, tall: 0.78, yaw: side * 0.5, up: -0.3 });
+      put("tubes", side * 10.6, middle - 3, { size: 1.3, yaw: r() * 6.28 });
+      foot(hand, side * 11.4, middle - 1, 1.6, 7);
+      mound(hand, -side * 14.6, middle + 1, 1.05);
+      break;
+    case "S":
+      put("statue", side * 14.5, middle + 2, { yaw: -side * 0.55, up: -0.5 });
+      garden(hand, side * 10.8, middle - 4, 1);
+      towers(hand, -side * 16, middle + 3, 1.1);
+      break;
+    case "w":
+      put("wreck", side * 15, middle, { yaw: side * 0.5, up: -0.4 });
+      garden(hand, side * 10.4, middle - 5, 0.9);
+      put("rubble", -side * 11, middle, { size: 1, yaw: r() * 6.28 });
+      foot(hand, -side * 11.5, middle, 1.6, 6);
+      break;
+    case "p":
+      towers(hand, side * 15, middle + 2, 1.25);
+      garden(hand, -side * 11.4, middle - 2, 1);
+      break;
+    case "n":
+      garden(hand, side * 10.4, middle - 4, 1.15);
+      garden(hand, -side * 10.8, middle + 1, 1.1);
+      garden(hand, side * 13.8, middle + 3, 1.5);
+      mound(hand, -side * 14.8, middle + 5, 0.95);
+      break;
   }
-  return join(parts);
 }
-
-/** Anemone: a soft crown of fingers. */
-function anemone(detail: number) {
-  const r = random(15), n = 13 + detail * 3, parts: BufferGeometry[] = [];
-  parts.push(paint(stone(2, 3, 0.08, 0.2).scale(0.42, 0.42, 0.42), () => gray(0.45)));
-  for (let i = 0; i < n; i++) {
-    const a = i * 2.4, d = Math.sqrt(i / n) * 0.34, out = 0.25 + d * 1.7, tall = between(r, 0.65, 0.95) * (1.1 - d);
-    const x = Math.cos(a), z = Math.sin(a);
-    const g = tube([v(x * d, 0.3, z * d), v(x * (d + out * 0.35), 0.3 + tall * 0.55, z * (d + out * 0.35)), v(x * (d + out * 0.6), 0.3 + tall, z * (d + out * 0.6))], (t) => 0.06 + 0.035 * smooth(0.75, 1, t) - 0.015 * t, 4, 2);
-    parts.push(paint(g, (_x, y) => gray(0.6 + 0.4 * smooth(0.5, 1, y)), (_x, y) => smooth(0.65, 1.1, y)));
-  }
-  return join(parts);
-}
-
-/** Worn stones. In the deep, living dust sits on their upper side. */
-function boulder() {
-  const g = stone(3, 6, 0.3, 0.3), n = g.attributes.normal;
-  return paint(g, (x, y, z, i) => gray(0.45 + 0.4 * smooth(0.05, 1.1, y) + 0.22 * lumps(x * 4, y * 4, z * 4, 3) * (0.4 + 0.6 * n.getY(i))), (_x, _y, _z, i) => smooth(-0.35, 0.55, n.getY(i)));
-}
-
-/** A tower of rock with ledges, about 1 m wide and 1 m tall before scaling. Rings follow the ledges, so few faces give a clean outline. */
-function tower(detail: number) {
-  const around = 12 + detail * 2, levels = [0, 0.13, 0.17, 0.2, 0.33, 0.38, 0.41, 0.56, 0.61, 0.64, 0.78, 0.83, 0.9, 0.96, 1], pos: number[] = [], index: number[] = [];
-  for (const [j, y] of levels.entries()) for (let i = 0; i < around; i++) {
-    const a = (i / around) * 6.283, x = Math.cos(a), z = Math.sin(a), ledge = [2, 5, 8, 11].includes(j) ? 0.84 : [3, 6, 9].includes(j) ? 0.8 : 1;
-    const r = (1.2 - 0.72 * Math.pow(y, 0.8)) * ledge * (1 + 0.3 * lumps(x * 1.4, y * 2.2, z * 1.4, 5)) * (y > 0.93 ? (1.02 - y) * 9 : 1);
-    pos.push(x * r + Math.sin(y * 3) * 0.2, y, z * r);
-    if (j) { const k = (i + 1) % around, p = (j - 1) * around, q = j * around; index.push(p + i, q + i, p + k, q + i, q + k, p + k); }
-  }
-  const g = new BufferGeometry();
-  g.setAttribute("position", new Float32BufferAttribute(pos, 3));
-  g.setIndex(index);
-  g.computeVertexNormals();
-  const n = g.attributes.normal;
-  return paint(g, (_x, y, _z, i) => gray(0.36 + 0.34 * y + 0.3 * smooth(0.0, 0.8, n.getY(i))), (_x, _y, _z, i) => 0.25 + 0.75 * smooth(0, 0.6, n.getY(i)));
-}
-
-/** A gate of rock over the whole way. Its feet stand outside the way and its top is above the water. */
-function gate(detail: number) {
-  const g = tube([v(-17, -17, 0), v(-15.5, -9, 0.6), v(-13.6, -2, 0), v(-9, 5.2, -0.6), v(0, 7.6, 0), v(9.5, 5.4, 0.5), v(14, -2, 0), v(15.4, -9, -0.5), v(18, -17, 0)],
-    (t) => 2.5 + 2.4 * Math.pow(Math.abs(t * 2 - 1), 3), 12 + detail * 2, 34 + detail * 8);
-  const p = g.attributes.position, n = g.attributes.normal;
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), d = 0.75 * lumps(x * 0.5, y * 0.5, z * 0.5, 3) + 0.35 * Math.sin(y * 1.9 + lumps(x * 0.4, y * 0.3, z * 0.6, 7) * 3);
-    p.setXYZ(i, x + n.getX(i) * d, y + n.getY(i) * d, z + n.getZ(i) * d);
-  }
-  g.computeVertexNormals();
-  const green = new Color(0x9fd06a);
-  return paint(g, (x, y, z, i) => {
-    const up = g.attributes.normal.getY(i);
-    const c = gray(0.5 + 0.3 * smooth(-0.3, 0.8, up) + 0.16 * Math.sin(y * 1.9 + lumps(x * 0.4, y * 0.3, z * 0.6, 7) * 3));
-    return y > 1 ? c.lerp(green, 0.75 * smooth(0.35, 0.75, up)) : c;
-  }, (x, y, z) => (y < -0.5 ? 0.4 + 0.6 * smooth(-0.2, 0.5, lumps(x * 0.6, y * 0.6, z * 0.6, 5)) : 0));
-}
-
-/** Small finds on the sand: a sea star, a shell and pebbles. */
-function finds() {
-  const star = stone(3, 1, 0, 0.4), p = star.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), z = p.getZ(i), a = Math.atan2(z, x), arm = 0.4 + 0.6 * Math.pow(Math.abs(Math.cos(a * 2.5)), 1.6);
-    p.setXYZ(i, x * arm * 0.55, p.getY(i) * 0.13 * (0.5 + arm), z * arm * 0.55);
-  }
-  star.computeVertexNormals();
-  const parts = [paint(star, () => blend(0xff7a45, 0xff7a45, 0), () => 0.12)];
-  const shell = stone(1, 2, 0, 0.1).scale(0.3, 0.17, 0.26).translate(0.95, 0, 0.35);
-  parts.push(paint(shell, (x, _y, z) => blend(0xfff2df, 0xf2a68c, 0.5 + 0.5 * Math.sin(Math.atan2(z - 0.6, x - 0.95) * 14)), () => 0.08));
-  for (const [x, z, s, seed] of [[-0.7, 0.6, 0.18, 3], [-0.95, 0.35, 0.11, 4], [0.5, -0.75, 0.15, 5]]) parts.push(paint(stone(0, seed, 0.1, 0.3).scale(s, s * 0.7, s).translate(x, 0, z), () => blend(0xcfc4c0, 0x9c8fa6, seed / 5 - 0.5)));
-  return join(parts);
-}
-
-// ---------- where they stand ----------
-
-const coral = { vertexColors: true, gloss: 0.55, glow: 1, wakes: true, rim: 0x59c8ff };
-
-export const beachProps: Prop[] = [
-  {
-    name: "stones", shape: boulder, look: { ...coral, gloss: 0.35, glow: 0.8, rim: 0x2f62e0, grain: 0.8 }, count: { low: 3, mid: 4, high: 5 },
-    place(out, r, spot, i) {
-      if (i < 1) { below(out, r, spot); out.size = between(r, 0.4, 0.8); out.tall = out.size * 0.45; }
-      else { beside(out, r, spot, 10.5, 34); out.size = between(r, 1.2, 3.8); out.tall = out.size * between(r, 0.6, 1); }
-      out.y -= 0.15;
-      out.color = spot.deep > 0.45 ? pick(r, [0x3d4a9a, 0x4a3f96, 0x2f5a9c]) : pick(r, [0xb79a94, 0xa98fa3, 0xc4a78e]);
-      return spot.z > 14 && !inGap(out);
-    },
-  },
-  {
-    name: "towers", shape: tower, look: { ...coral, gloss: 0.3, glow: 0.9, rim: 0x2f62e0, grain: 0.9 }, count: { low: 2, mid: 2, high: 3 },
-    place(out, r, spot, i) {
-      const side = i % 2 ? 1 : -1;
-      out.x = side * between(r, 17, 44); out.z = spot.z + r() * spot.long; out.y = Math.min(spot.floorAt(out.x, out.z), -9) - 1;
-      const deep = spot.deep > 0.3;
-      out.size = deep ? between(r, 2.4, 5) : between(r, 2, 3.6);
-      // In the deep they rise from far below. None of them reaches the surface, so the sky stays open.
-      out.tall = Math.min(-2.5 - out.y, deep ? between(r, 11, 24) : between(r, 5, 8.5));
-      out.color = deep ? pick(r, [0x35459c, 0x4a3aa0, 0x2c5aa6]) : pick(r, [0xb08f9c, 0x9f8fb4, 0xbd9c8c]);
-      return spot.z > 30 && r() < (deep ? 0.95 : 0.55);
-    },
-  },
-  {
-    name: "gate", shape: gate, look: { ...coral, gloss: 0.25, rim: 0x4a90ff, grain: 1, dissolve: true }, count: { low: 1, mid: 1, high: 1 },
-    place(out, r, spot) {
-      Object.assign(out, { x: 0, y: 0, z: spot.z + 8, yaw: between(r, -0.12, 0.12) + (r() < 0.5 ? Math.PI : 0) });
-      out.color = spot.deep > 0.45 ? 0x4450a8 : 0xc2a294;
-      return Math.round(spot.z / spot.long) % 11 === 5 && spot.share < 0.94;
-    },
-  },
-  {
-    name: "branches", shape: branches, look: coral, count: { low: 3, mid: 4, high: 4 }, halo: { up: 1.3, radius: 1.7, strength: 0.32 },
-    place(out, r, spot, i) {
-      if (i < 1) { below(out, r, spot); out.size = 0.45; } else { beside(out, r, spot, 9.8, 28); out.size = between(r, 0.9, 2.1); }
-      out.tall = out.size; out.color = colorFor(r, spot);
-      if (i < 1 && out.y > -10.9) return false;
-      return spot.z > 34 && !inGap(out);
-    },
-  },
-  {
-    name: "domes", shape: domes, look: { ...coral, gloss: 0.7 }, count: { low: 2, mid: 2, high: 3 },
-    place(out, r, spot) {
-      beside(out, r, spot, 9.8, 26);
-      out.size = between(r, 0.8, 2.2); out.tall = out.size; out.color = colorFor(r, spot);
-      return spot.z > 30 && !inGap(out);
-    },
-  },
-  {
-    name: "pipes", shape: pipes, look: coral, count: { low: 2, mid: 3, high: 3 }, halo: { up: 1.6, radius: 1.7, strength: 0.34 },
-    place(out, r, spot) {
-      beside(out, r, spot, 9.8, 25);
-      out.size = between(r, 0.9, 1.8); out.tall = out.size * between(r, 0.9, 1.4); out.color = colorFor(r, spot);
-      return spot.z > 34 && !inGap(out);
-    },
-  },
-  {
-    name: "fans", shape: fan, look: coral, count: { low: 1, mid: 2, high: 3 },
-    place(out, r, spot) {
-      beside(out, r, spot, 10, 24);
-      out.yaw = between(r, -0.6, 0.6); out.size = between(r, 1.1, 2.2); out.tall = out.size; out.color = colorFor(r, spot);
-      return spot.z > 34 && !inGap(out);
-    },
-  },
-  {
-    name: "kelp", shape: kelp, look: { ...coral, sway: 0.34, doubleSide: true, gloss: 0.4 }, count: { low: 2, mid: 3, high: 3 }, halo: { up: 4.4, radius: 2, strength: 0.18 },
-    place(out, r, spot, i) {
-      // They stand in groups: every third chunk is a small forest.
-      const forest = Math.round(spot.z / spot.long) % 3 === 0;
-      beside(out, r, spot, 11.5, 24);
-      out.size = between(r, 1, 1.5); out.tall = Math.min(between(r, 0.7, 1.15), (-1.2 - out.y) / 7.2);
-      out.color = spot.deep > 0.45 ? pick(r, [0x5fd8ff, 0x7dffd0]) : 0xffffff;
-      return spot.z > 40 && !inGap(out) && (forest || i < 1) && out.tall > 0.3;
-    },
-  },
-  {
-    name: "grass", shape: grass, look: { ...coral, sway: 0.3, doubleSide: true, gloss: 0.3 }, count: { low: 4, mid: 6, high: 8 },
-    place(out, r, spot, i) {
-      if (i % 3 === 0) { below(out, r, spot); out.size = 0.7; out.tall = 0.42; } else { beside(out, r, spot, 9, 22); out.size = between(r, 0.9, 1.7); out.tall = out.size; }
-      out.color = spot.deep > 0.45 ? pick(r, [0x3ad0ff, 0x9a80ff, 0x3dffc0]) : pick(r, [0x7ccf5a, 0x58b86a, 0xa8d850]);
-      return spot.z > 24 && !inGap(out);
-    },
-  },
-  {
-    name: "anemones", shape: anemone, look: { ...coral, sway: 0.5 }, count: { low: 1, mid: 2, high: 2 }, halo: { up: 0.9, radius: 1.5, strength: 0.42 },
-    place(out, r, spot) {
-      beside(out, r, spot, 9.6, 15);
-      out.size = between(r, 1, 1.7); out.tall = out.size; out.color = colorFor(r, spot);
-      return spot.z > 34 && !inGap(out);
-    },
-  },
-  {
-    name: "finds", shape: finds, look: { ...coral, gloss: 0.6 }, count: { low: 0, mid: 1, high: 1 },
-    place(out, r, spot) {
-      below(out, r, spot);
-      out.size = between(r, 0.7, 1.1); out.tall = out.size;
-      return !inGap(out);
-    },
-  },
-];

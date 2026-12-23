@@ -3,7 +3,7 @@
  * and a star. A shell sings with its mouth, which is its front half. The giant clam keeps the pearl.
  */
 import { Clay } from "../build/clay.ts";
-import { Model, mix, mixRgb, mirrored, rgb, smooth, type Rgb, type Rig, type V3 } from "../build/model.ts";
+import { Model, mixRgb, mirrored, rgb, smooth, type Rig, type V3 } from "../build/model.ts";
 import { dot, eye, lid, loft, tube } from "../build/shapes.ts";
 import type { Species } from "./species.ts";
 

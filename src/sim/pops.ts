@@ -1,7 +1,7 @@
 /** Trapped animals: floating, breaking out, popping, chain reactions. */
 import { FLOOR } from "../contract.ts";
 import { clamp, ease } from "./maths.ts";
-import { CHAIN_PAY, CHAIN_REACH, ESCAPE_ROOM, PAY, SHARK_NEED, TRAP_DRIFT } from "./rules.ts";
+import { CHAIN_PAY, CHAIN_REACH, ESCAPE_ROOM, FLOATS_TO, PAY, SHARK_NEED, TRAP_DRIFT } from "./rules.ts";
 import { emit, type Critter, type Sea } from "./state.ts";
 
 export function trap(sea: Sea, c: Critter): void {
@@ -14,9 +14,10 @@ export function trap(sea: Sea, c: Critter): void {
 
 export function stepTrapped(sea: Sea, c: Critter, dt: number): void {
   const k = ease(6, dt);
-  // It floats to where the swimmer can reach it.
+  // It floats to where the swimmer can reach it. In the dark it stays below the surface, and so does whoever follows it.
+  const top = sea.gloom > 0.4 ? FLOATS_TO.dark : FLOATS_TO.sunny;
   c.vx += ((clamp(c.x, -7, 7) - c.x) * 1.5 - c.vx) * k;
-  c.vy += ((clamp(c.y + 0.4, FLOOR + 1, -1.2) - c.y) * 1.2 - c.vy) * k;
+  c.vy += ((clamp(c.y + 0.4, FLOOR + 1, top) - c.y) * 1.2 - c.vy) * k;
   c.vz += (TRAP_DRIFT - c.vz) * k;
   c.pitch *= 1 - k;
   if (c.moodT > sea.kit.trapTime && c.z - sea.me.z > ESCAPE_ROOM && c.fuse <= 0) breakOut(sea, c);

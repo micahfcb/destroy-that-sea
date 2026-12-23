@@ -16,6 +16,7 @@ import type { Boss } from "../../contract.ts";
 import { throwAt } from "../bubbles.ts";
 import { clamp, ease, smooth } from "../maths.ts";
 import { push } from "../motion.ts";
+import { gentle, HELP } from "../rules.ts";
 import type { Sea } from "../state.ts";
 import { hold, turnTo } from "./moves.ts";
 import type { Act, BossRules } from "./types.ts";
@@ -28,21 +29,27 @@ const HEART = 1.5;
 const BEAT = [2.5, 2.35, 2.2];
 const OPEN = 1.35;
 export const SPACE = 1.75;
-const FLIGHT = 1.3;
+const FLIGHT = 1.75;
 const INSIDE = new Set(["heart", "juiceUp", "juice", "pressUp", "belly"]);
 
-const squirt: Act[] = [{ name: "squirtUp", long: 1.5, tell: true }, { name: "squirt", long: 1, attack: true }];
+const squirt: Act[] = [{ name: "squirtUp", long: 1.5, tell: true }, { name: "squirt", long: 1.8, attack: true }];
 const swallow: Act[] = [{ name: "suckIn", long: 1.7, tell: true }, { name: "swallow", long: 1.3 }];
-const juice: Act[] = [{ name: "juiceUp", long: 1.5, tell: true }, { name: "juice", long: 1.1, attack: true }];
+const juice: Act[] = [{ name: "juiceUp", long: 1.5, tell: true }, { name: "juice", long: 1.8, attack: true }];
 const press: Act[] = [{ name: "pressUp", long: 1.7, tell: true }, { name: "belly", long: 0.9, attack: true }];
 const burp: Act = { name: "burp", long: 1.2 };
 /** Whole beats, so that it always ends with a shut heart. */
-const heart = (stage: number, beats: number): Act => ({ name: "heart", long: BEAT[stage] * beats });
+const heart = (stage: number, beats: number): Act => ({ name: "heart", long: BEAT[stage] * beats, chance: true });
 
 const stages: Act[][] = [
   [...squirt, ...swallow, heart(0, 3), burp],
   [...squirt, ...swallow, heart(1, 2), ...juice, heart(1, 2), burp],
   [...swallow, heart(2, 1), ...press, heart(2, 2), ...juice, heart(2, 2), ...press, burp],
+];
+
+const other: Act[][] = [
+  stages[0],
+  [...swallow, heart(1, 2), ...juice, heart(1, 2), burp, ...squirt],
+  [...swallow, heart(2, 1), ...juice, heart(2, 2), ...press, heart(2, 2), ...juice, burp],
 ];
 
 /** A flower, a cross and a net take turns. Each leaves places within one short move. */
@@ -63,16 +70,17 @@ function spit(boss: Boss, sea: Sea): void {
 }
 
 /** The glow of the heart in its beat. It swells a little before it opens. */
-function glow(boss: Boss): number {
-  const beat = BEAT[boss.stage], t = boss.actT % beat, from = beat - OPEN - 0.25;
+function glow(boss: Boss, help: number): number {
+  const beat = BEAT[boss.stage], t = boss.actT % beat, from = beat - OPEN * (1 + HELP.opens * 0.7 * help) - 0.25;
   return 0.4 * smooth(from - 0.35, from, t) + 0.6 * smooth(from, from + 0.1, t) - smooth(beat - 0.3, beat - 0.15, t);
 }
 
 export const gummywhale: BossRules = {
   id: "gummywhale",
   demo: [{ name: "arrive", long: 2.6 }, ...swallow, heart(0, 1), burp],
-  stages,
-  hits: [6, 7, 8],
+  stages, other,
+  again: [heart(2, 1)],
+  hits: [4, 4, 5],
   leave: [{ name: "leave", long: 3.4 }],
 
   create: (sea) => ({
@@ -117,7 +125,7 @@ export const gummywhale: BossRules = {
     }
     if (act === "squirtUp" || act === "squirt") mouth = act === "squirt" ? 0.8 : 0.3;
     if (act === "burp") mouth = 1;
-    if (act === "heart") light = glow(boss);
+    if (act === "heart") light = glow(boss, gentle(sea.setup));
     if (act === "pressUp") walls = 0.4 * Math.min(1, t * 2);
     if (act === "belly") walls = 1;
     data[0] += clamp(inside - data[0], -dt * 3, dt * 3);

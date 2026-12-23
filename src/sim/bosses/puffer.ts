@@ -1,10 +1,10 @@
 /**
  * Giant puffer fish. It swells and throws spikes: dodge. It breathes in: shoot its open mouth.
- * A bubble at its swollen body bounces off, and now and then shakes a slow spike loose. So watching wins and constant shooting does not.
+ * A bubble at its shut body bounces off, the body wobbles, and the breath is gone. As the first boss it never gets a hit back.
  *
  * Acts: arrive, idle, puffUp (tell), spikes (attack), gulp (tell: the mouth starts to open), inhale (open),
  * curl (tell), roll (attack: a big ball along a line past the swimmer), back (harmless), dizzy, leave.
- * data: 0 puff 0..1, 1 mouth open 0..1, 2 spikes out 0..1, 3 roll angle in radians.
+ * data: 0 puff 0..1, 1 mouth open 0..1, 2 spikes out 0..1, 3 roll angle in radians, 6 wobble 1 to 0 after a wrong bubble.
  * Parts: "body" (shut, r is the solid size now), "mouth" (open only while it breathes in).
  * Thrown things are foe bubbles with the skin "spike".
  */
@@ -13,51 +13,50 @@ import { endAct } from "../boss.ts";
 import { throwAt } from "../bubbles.ts";
 import { clamp, ease } from "../maths.ts";
 import { push } from "../motion.ts";
-import { emit, type Sea } from "../state.ts";
+import type { Sea } from "../state.ts";
 import { hold } from "./moves.ts";
 import type { Act, BossRules } from "./types.ts";
 
 const AHEAD = 20;
 const SMALL = 1.7;
 const BIG = 3;
+const MOUTH = 1.9;
 const SPIKE_R = 0.32;
 /** Seconds from the throw to the swimmer. Never below 1.2. */
-const FLIGHT = [1.5, 1.5, 1.45];
+const FLIGHT = [1.65, 1.6, 1.5];
+/** Bubbles this near to its line are drawn into the mouth. */
+const REACH = 2.4;
 /** After this many good hits in one breath it closes its mouth, so every stage has at least two rounds. */
-const GULPS = 4;
-const MOUTH = 1.9;
-/** While it breathes in it swims this many metres to each side, this fast. */
-const SWAY = [{ wide: 1.2, rate: 0.9 }, { wide: 2.8, rate: 0.9 }, { wide: 3.4, rate: 1 }];
-/** Metres a second at which it comes closer. The line is fixed when it starts, so this is the time to get out of the way. */
-const ROLL_SPEED = 12.5;
+const GULPS = 3;
+const ROLL_SPEED = 13;
 
-const puffUp: Act = { name: "puffUp", long: 1.5, tell: true };
-/** Long enough that every spike has passed before the mouth starts to open. A second throw may follow sooner. */
-const spikes: Act = { name: "spikes", long: 1.7, attack: true };
-const quick: Act = { ...spikes, long: 0.5 };
 const idle = (long: number): Act => ({ name: "idle", long });
-const inhaleOf = (long: number): Act[] => [{ name: "gulp", long: 0.8, tell: true }, { name: "inhale", long }];
+const puffUp: Act = { name: "puffUp", long: 1.5, tell: true };
+/** Long enough that the last spike is gone before the mouth opens. A second throw may follow sooner. */
+const spikes: Act = { name: "spikes", long: 1.7, attack: true };
+const quick: Act = { ...spikes, long: 0.6 };
+const inhale = (long: number): Act[] => [{ name: "gulp", long: 0.8, tell: true }, { name: "inhale", long, open: true }];
+/** It rolls right at the swimmer. */
+const roll: Act[] = [{ name: "curl", long: 1.6, tell: true }, { name: "roll", long: 2.1, attack: true }, { name: "back", long: 1.5 }];
 
-/** It rolls right at the swimmer, and on until it is behind the camera. From there it moves far ahead unseen. */
-const roll: Act[] = [{ name: "curl", long: 1.6, tell: true }, { name: "roll", long: 2.7, attack: true }, { name: "back", long: 1.2 }];
-
-/**
- * The first stage can be won in one breath, the others need two. There three attacks come before the second breath,
- * so nobody wins without moving, however often the fight starts again.
- */
 const stages: Act[][] = [
-  [idle(0.7), puffUp, spikes, ...inhaleOf(4.5)],
-  // Two throws in a row, then one, and it swims from side to side while it breathes in.
-  [idle(0.5), puffUp, quick, puffUp, spikes, ...inhaleOf(4.3), idle(0.5), puffUp, spikes, ...inhaleOf(4.3)],
-  // It rolls first.
-  [idle(0.4), ...roll, puffUp, spikes, ...inhaleOf(4), idle(0.4), puffUp, spikes, ...inhaleOf(4)],
+  [idle(0.5), puffUp, spikes, ...inhale(4.5)],
+  // Two throws in a row, and it swims from side to side while it breathes in.
+  [idle(0.4), puffUp, quick, puffUp, spikes, ...inhale(4.2)],
+  [idle(0.3), ...roll, puffUp, spikes, ...inhale(4)],
+];
+const other: Act[][] = [
+  stages[0],
+  [idle(0.4), puffUp, spikes, ...inhale(4.2)],
+  [idle(0.3), puffUp, quick, ...roll, ...inhale(4)],
 ];
 
 /** Where the spikes go, as offsets from the swimmer's place at the throw. Each leaves room within one short move. */
 const RING = [[0, 0], ...round(6, 3.2, 0.5)];
 const STAR = [[0, 0], ...round(3, 1.5, 0.5), ...round(3, 3.1, 0.5), ...round(3, 4.7, 0.5)];
-const NET = [-6, -3, 0, 3, 6].flatMap((x) => [-3, 0, 3].map((y) => [x, y]));
-const SHAPES = [[RING], [RING, STAR], [NET, STAR]];
+/** A wall with a window around the swimmer. Who stays calm is safe, who always moves runs into it. At most 34 spikes. */
+const WALL = [-6.6, -4.4, -2.2, 0, 2.2, 4.4, 6.6].flatMap((x) => [-4.4, -2.2, 0, 2.2, 4.4].map((y) => [x, y])).filter(([x, y]) => x || y);
+const SHAPES = [[RING, WALL], [STAR, WALL], [WALL, STAR]];
 
 function round(count: number, r: number, turn: number): number[][] {
   return Array.from({ length: count }, (_, i) => {
@@ -76,21 +75,12 @@ function throwSpikes(boss: Boss, sea: Sea): void {
   const wide = demo ? 2.2 : 1;
   for (const [dx, dy] of shape) {
     if (demo && dx === 0 && dy === 0) continue;
+    // Nothing flies outside the water that the swimmer can reach.
+    if (Math.abs(me.x + dx * wide) > 9 || me.y + dy * wide > 0.6 || me.y + dy * wide < -11) continue;
     const far = Math.hypot(dx, dy) || 1;
     throwAt(sea, "spike", boss.x + (dx / far) * BIG * 0.8, boss.y + (dy / far) * BIG * 0.8, boss.z - 1.5, SPIKE_R,
       me.x + dx * wide, me.y + dy * wide, FLIGHT[boss.stage]);
   }
-}
-
-/** One spike comes loose for bubbles at the swollen body: at most one in `every` seconds, slow, and only between these
- * seconds of puffUp. Earlier the bubbles were meant for the mouth, later it would still fly when the mouth opens. */
-const LOOSE = { every: 3, flight: 2, from: 0.4, to: 1 };
-
-function loosen(boss: Boss, sea: Sea): void {
-  const ripe = boss.act === "puffUp" && boss.actT > LOOSE.from && boss.actT < LOOSE.to;
-  if (!ripe || sea.time < boss.data[6] || sea.fight?.mode !== "stage") return;
-  boss.data[6] = sea.time + LOOSE.every;
-  throwAt(sea, "spike", boss.x, boss.y, boss.z - BIG, SPIKE_R, sea.me.x, sea.me.y, LOOSE.flight);
 }
 
 /** Its breath draws bubbles into the mouth and the swimmer slowly nearer to its line. */
@@ -99,7 +89,7 @@ function suck(boss: Boss, sea: Sea, dt: number): void {
   for (const b of sea.bubbles) {
     if (b.foe || b.z > mouthZ || mouthZ - b.z > 12) continue;
     const dx = boss.x - b.x, dy = boss.y - b.y;
-    if (Math.hypot(dx, dy) > 3) continue;
+    if (Math.hypot(dx, dy) > REACH) continue;
     const k = ease(7, dt);
     b.x += dx * k;
     b.y += dy * k;
@@ -113,9 +103,10 @@ function suck(boss: Boss, sea: Sea, dt: number): void {
 export const puffer: BossRules = {
   id: "puffer",
   demo: [
-    { name: "arrive", long: 2.6 }, puffUp, spikes, ...inhaleOf(2.2),
+    { name: "arrive", long: 2.6 }, puffUp, spikes, ...inhale(2.2),
   ],
-  stages,
+  stages, other,
+  again: [idle(0.3), ...inhale(3.4)],
   hits: [4, 5, 5],
   leave: [{ name: "leave", long: 3.4 }],
 
@@ -127,7 +118,7 @@ export const puffer: BossRules = {
       { name: "body", x: 0, y: 0, z: 0, r: SMALL, state: "shut", left: 1 },
       { name: "mouth", x: 0, y: 0, z: -SMALL, r: MOUTH, state: "shut", left: 1 },
     ],
-    // 4 counts the throws, 5 the hits in this breath, 6 is the time from which a spike can come loose again.
+    // 4 counts the throws, 5 the hits in this breath.
     data: [0, 0, 0, 0, 0, 0, 0],
   }),
 
@@ -166,8 +157,8 @@ export const puffer: BossRules = {
     } else if (act === "gulp" || act === "inhale") {
       mouth = act === "gulp" ? 0.35 : 1;
       puff = act === "gulp" ? 0 : 0.25;
-      const { wide, rate } = SWAY[stage];
-      const turn = act === "inhale" ? t * rate : 0;
+      const wide = [0.9, 2.4, 3.2][stage];
+      const turn = act === "inhale" ? t * [0.8, 1, 1.15][stage] : 0;
       hold(boss, sea, wide * Math.sin(turn), -4.8 + 0.8 * Math.sin(turn * 1.7), AHEAD, 1.8, dt);
       if (act === "inhale") suck(boss, sea, dt);
     } else if (act === "curl") {
@@ -187,6 +178,7 @@ export const puffer: BossRules = {
       mouth = 0.5;
       hold(boss, sea, 6 * Math.sin(t * 5.5) * (1 - k * 0.4), -4 + 2.4 * Math.sin(t * 7.3), AHEAD - 3 + k * k * 60, 5, dt);
     }
+    data[6] = Math.max(0, data[6] - dt * 1.6);
     data[0] += (puff - data[0]) * ease(act === "puffUp" ? 3 : 5, dt);
     data[1] += (mouth - data[1]) * ease(8, dt);
     data[2] += (spikes - data[2]) * ease(6, dt);
@@ -212,14 +204,8 @@ export const puffer: BossRules = {
       return "hit";
     }
     if (far >= body.r + shot.r * 0.5) return "miss";
-    loosen(boss, sea);
+    boss.data[6] = 1;
     return "bounce";
-  },
-
-  /** Spikes are hard. Who stays in place and shoots at them is hit: only a move helps. */
-  returned(_boss, sea, _thrown, shot) {
-    emit(sea, { type: "bounce", x: shot.x, y: shot.y, z: shot.z });
-    return true;
   },
 
   touches(boss, sea) {

@@ -82,26 +82,27 @@ function crawlArm(a: Arm, stroke: number): void {
   setArm(a, onPath(t, 1), onPath(t, 2), onPath(t, 3), 0.8, 0.25, 0.35 + 1.1 * smooth(0.52, 0.72, t) * (1 - smooth(0.86, 1, t)));
 }
 const flutter = (l: Leg, t: number, big: number, spread = 0.045) =>
-  setLeg(l, sin(t) * 0.23 * big - 0.05, max(0, 0.12 - 0.24 * cos(t)) * big + 0.05, -0.22 * cos(t - 0.5) * big, -0.55 * cos(t - 1.2) * big, spread);
+  setLeg(l, sin(t) * 0.23 * big - 0.05, max(0, 0.12 - 0.24 * cos(t)) * big + 0.02, -0.22 * cos(t - 0.5) * big, -0.55 * cos(t - 1.2) * big, spread);
 
 export function crawl(b: Body, d: Drive): void {
   const t = d.stroke * TURN, k = b.trunk;
   crawlArm(b.right, d.stroke);
   crawlArm(b.left, d.stroke + 0.5);
   // The body rolls with the arms: the side of the arm in the air is up. The hips follow a moment later.
-  setTrunk(k, 0, sin(t - 0.15) * 0.42, -0.08, -0.62);
+  setTrunk(k, 0, sin(t - 0.15) * 0.34, -0.08, -0.3);
   k.chestTwist = sin(t) * 0.16;
   k.chestSide = sin(t) * 0.07;
   k.look = sin(t) * 0.1;
-  flutter(b.legL, t * 3, 1);
-  flutter(b.legR, t * 3 + PI, 1);
+  // Small and quick, so that the line from hand to fin stays one curve and no sole fills the picture.
+  flutter(b.legL, t * 3, 0.55);
+  flutter(b.legR, t * 3 + PI, 0.55);
 }
 /** One wave from the hands to the toes. */
 export function dolphin(b: Body, d: Drive): void {
   const t = d.stroke * TURN * 2;
   setArm(b.left, -0.1, 0.45, 0.03 - sin(t + 0.6) * 0.05, 1, 0.3, 0.2);
   setArm(b.right, -0.1, 0.45, 0.03 - sin(t + 0.6) * 0.05, 1, 0.3, 0.2);
-  setTrunk(b.trunk, -sin(t - 0.2) * 0.12, 0, sin(t) * 0.24, -0.42 - sin(t) * 0.14, sin(t + 0.5) * 0.045);
+  setTrunk(b.trunk, -sin(t - 0.2) * 0.12, 0, sin(t) * 0.24, -0.2 - sin(t) * 0.14, sin(t + 0.5) * 0.045);
   for (const l of [b.legL, b.legR]) setLeg(l, sin(t - 1.2) * 0.28, 0.26 - 0.3 * cos(t - 1), sin(t - 2.5) * 0.28, sin(t - 3.1) * 0.7, -0.03);
 }
 /** Only the upper body aims, so this changes the pose that is there. */
@@ -110,7 +111,7 @@ export function aim(b: Body, d: Drive): void {
   setArm(b.left, 0.16, -0.3, 0.02, 0.8, 0, 0.6);
   b.trunk.roll = b.trunk.roll * 0.3 - 0.2;
   b.trunk.chestTwist = -0.18 + d.recoil * 0.14;
-  b.trunk.nod = -0.78;
+  b.trunk.nod = -0.42;
 }
 export function tumble(b: Body, d: Drive): void {
   const t = d.time * 11;

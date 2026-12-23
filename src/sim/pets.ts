@@ -60,7 +60,7 @@ function dolphin(sea: Sea, dt: number): void {
     if (!best || c.z < best.z) best = c;
   }
   if (!best) return;
-  fire(sea, pet!.x, pet!.y, pet!.z + 1, 0.4);
+  fire(sea, pet!.x, pet!.y, pet!.z + 1, 0.4, false);
   pet!.busy = 0.6;
   sea.petWait = DOLPHIN_EVERY;
 }

@@ -32,23 +32,29 @@ export const FOLLOWS = 1.3;
 /** The tip rises this far beside the place where the swimmer was, and waits there. Who wants to hold it must get in line first. */
 const ASIDE = 2.3;
 const NEEDS = [2, 3, 4];
-const FLIGHT = 1.3;
+const FLIGHT = 1.6;
 /** Where the numbers of the two arms begin in data. */
 const SLOTS = [4, 7];
 
-const armUp: Act = { name: "armUp", long: 2.1, tell: true };
-const quick: Act = { ...armUp, long: 1.8 };
+const armUp: Act = { name: "armUp", long: 2.1, tell: true, chance: true };
+const quick: Act = { ...armUp, long: 2 };
 const armSwing: Act = { name: "armSwing", long: 0.9, attack: true };
 const trapped: Act = { name: "armTrapped", long: 0.45 };
-const held: Act = { name: "held", long: 3.5 };
+const held: Act = { name: "held", long: 3.5, open: true };
 const back: Act = { name: "back", long: 0.8 };
-const ink: Act[] = [{ name: "inkUp", long: 1.5, tell: true }, { name: "ink", long: 0.9, attack: true }];
+const ink: Act[] = [{ name: "inkUp", long: 1.5, tell: true }, { name: "ink", long: 1.6, attack: true }];
 const idle = (long: number): Act => ({ name: "idle", long });
 
 const stages: Act[][] = [
   [idle(0.4), armUp, armSwing],
   [idle(0.3), quick, armSwing, ...ink, quick, armSwing],
   [idle(0.2), quick, armSwing, quick, armSwing, ...ink],
+];
+
+const other: Act[][] = [
+  stages[0],
+  [idle(0.3), ...ink, quick, armSwing, quick, armSwing],
+  [idle(0.2), quick, armSwing, ...ink, quick, armSwing],
 ];
 
 const armsOf = (boss: Boss): BossPart[] => boss.parts.slice(1);
@@ -110,10 +116,10 @@ function moveTips(boss: Boss, sea: Sea, dt: number): void {
 /** Balls of ink: a flower around the swimmer, or a grid with holes. */
 function spray(boss: Boss, sea: Sea): void {
   const { me } = sea;
-  const count = boss.stage === 2 ? 8 : 6;
+  const count = boss.stage === 2 ? 8 : 5;
   throwAt(sea, "ink", boss.x, boss.y, boss.z - 2, 0.55, me.x, me.y, FLIGHT);
   for (let i = 0; i < count; i++) {
-    const turn = (i / count) * Math.PI * 2 + boss.data[10], far = i % 2 ? 2.3 : 4;
+    const turn = (i / count) * Math.PI * 2 + boss.data[10], far = boss.stage === 2 && i % 2 ? 4 : 2.6;
     const x = me.x + far * Math.cos(turn), y = me.y + far * Math.sin(turn);
     if (Math.abs(x) < 9 && y > -11 && y < 0.5) throwAt(sea, "ink", boss.x, boss.y, boss.z - 2, 0.55, x, y, FLIGHT);
   }
@@ -123,8 +129,9 @@ export const octopus: BossRules = {
   id: "octopus",
   // In the demonstration one arm tangles itself in a bubble, and the head opens for a moment.
   demo: [{ name: "arrive", long: 2.6 }, armUp, armSwing, { ...trapped, long: 0.9 }, { ...held, long: 1.8 }, back],
-  stages,
-  hits: [7, 9, 11],
+  stages, other,
+  again: [{ ...held, long: 2.4 }],
+  hits: [5, 6, 8],
   leave: [{ name: "leave", long: 3.4 }],
 
   create: (sea) => ({

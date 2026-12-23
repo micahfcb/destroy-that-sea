@@ -72,7 +72,7 @@ function clam(t: Thing, m: Memory, frame: Frame): void {
 }
 
 export function pose(t: Thing, m: Memory, frame: Frame, ahead: number): void {
-  const { time, dt } = frame;
+  const { time } = frame;
   stand.x = stand.y = stand.yaw = stand.pitch = stand.roll = 0;
   stand.sx = stand.sy = stand.sz = stand.size = 1;
   if (m.fresh) { m.pose.jaw = t.kind === "clam" ? -0.2 : 0; m.pose.lid = -0.4; }

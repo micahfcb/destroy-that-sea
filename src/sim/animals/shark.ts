@@ -8,14 +8,15 @@
  * state: 0 comes nearer, 1 circles, 2 takes aim (warn), 3 charges and still turns, 4 angry after breaking out,
  * 5 charges in a fixed line, 6 swims past the swimmer to the front (harmless), 7 rests with its side open.
  * a = charges so far. b = bubbles it takes when fresh. aimX, aimY = its place while it takes aim.
+ * hidX = the place of the swimmer in the middle of the aim. While it charges, aimX and aimY are the swimmer's place when the line was fixed.
  * phase = the side it circles on, freq = seconds of circling, amp = seconds it lets another shark go first.
  */
 import { touches } from "../bodies.ts";
 import { HAZARDS } from "../cities/index.ts";
 import { clamp, ease, toward } from "../maths.ts";
 import { clever, trap } from "../pops.ts";
-import { PAY } from "../rules.ts";
-import type { Critter, Mover, Sea } from "../state.ts";
+import { gentle, HELP, PAY } from "../rules.ts";
+import { emit, type Critter, type Mover, type Sea } from "../state.ts";
 import { setMood, warn } from "../things.ts";
 
 type Type = {
@@ -34,11 +35,15 @@ const TYPES: Record<string, Type> = {
 const typeOf = (c: Critter): Type => TYPES[c.skin] ?? TYPES.blue;
 
 const NEAR = 24;
-export const SHARK_AIM = 1.55;
+const SHARK_AIM = 1.55;
+/** Longer with quiet help. */
+export const aimTime = ({ setup }: Pick<Sea, "setup">): number => SHARK_AIM * (1 + HELP.signs * gentle(setup));
 /** How fast the gap closes in a charge, in m/s. */
 const CHARGE = 22;
 /** It takes aim from the side. To shoot it, the swimmer must get in line with it. */
 const AIM_ASIDE = 3.4;
+/** Metres that the swimmer must have moved after the line was fixed, to call it a trick. */
+const LEFT = 0.8;
 const REST_AHEAD = 17;
 const REST_TIME = 3;
 /** The state with the fixed line, for the fairness test. */
@@ -90,12 +95,23 @@ const isHard = (c: Critter): boolean =>
   c.kind === "boat" || c.kind === "whale"
   || (c.kind === "hazard" && (HAZARDS[c.skin]?.touch === "hurt" || HAZARDS[c.skin]?.touch === "wall"));
 
-/** A charge into something hard. The shark sees stars and floats away in a bubble. */
+/**
+ * A charge into something hard. It is a trick when the swimmer waited behind that rock while the shark took aim, and left
+ * after the line was fixed. Then the shark floats in a bubble. Otherwise it was luck: the shark just sees stars and goes.
+ */
 function crash(c: Critter, sea: Sea): void {
   for (const other of sea.things) {
     if (!isHard(other) || !touches(other, c.x, c.y, c.z, c.hx * 0.9, c.hy * 0.9, 1)) continue;
-    clever(sea, c, "bait", PAY.sharkTrick);
-    trap(sea, c);
+    const { me } = sea, room = other.hx + 1.8;
+    // hidX is the swimmer in the middle of the aim, aimX when the line was fixed.
+    const lured = Math.abs(c.hidX - other.x) < room && Math.abs(c.aimX - other.x) < room && Math.abs(c.aimY - other.y) < other.hy + 1.2;
+    if (lured && Math.hypot(me.x - c.aimX, me.y - c.aimY) > LEFT) {
+      clever(sea, c, "bait", PAY.sharkTrick);
+      trap(sea, c);
+    } else {
+      emit(sea, { type: "bounce", x: c.x, y: c.y, z: c.z });
+      leave(c, sea);
+    }
     return;
   }
 }
@@ -146,12 +162,15 @@ export const shark: Mover = {
       case 2:
         hold(c, sea, c.aimX, toward(c.y, me.y, 2), NEAR - 1, 1.6 * pace, dt);
         turnTo(c, Math.atan2(me.x - c.x, c.z - me.z), Math.atan2(c.y - me.y, c.z - me.z), 8, dt);
-        if (c.stateT > SHARK_AIM) charge(c, sea, 1);
+        if (c.stateT < aimTime(sea) * 0.55) c.hidX = me.x;
+        if (c.stateT > aimTime(sea)) charge(c, sea, 1);
         break;
       case 3:
       case FIXED:
         if (c.state === 3) {
           aim(c, sea);
+          c.aimX = me.x;
+          c.aimY = me.y;
           if (c.stateT > typeOf(c).turns) go(c, FIXED);
         }
         if (c.slow > 0) c.vz += (me.speed - 10 - c.vz) * ease(3 * c.slow, dt);
@@ -163,7 +182,7 @@ export const shark: Mover = {
         // Angry: it shakes at a fair distance first, then comes faster than before.
         hold(c, sea, c.x, clamp(c.y, -8.6, -1.6), NEAR, 1, dt);
         turnTo(c, Math.sin(c.stateT * 16) * 0.3, 0, 12, dt);
-        if (c.stateT > SHARK_AIM) charge(c, sea, 1.25);
+        if (c.stateT > aimTime(sea)) charge(c, sea, 1.25);
         break;
       case PASSING: {
         const again = c.a < typeOf(c).charges;

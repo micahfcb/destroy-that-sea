@@ -14,7 +14,7 @@ import type { Critter, Placement, Sea } from "../src/sim/state.ts";
 import { newSea, openSea, REST, run, setup } from "./simTools.ts";
 
 const place = (put: (p: Placer) => void, shells = 2, seed = 3): Placement[] =>
-  placePattern({ id: "test", group: "fish", length: 90, place: put }, CITIES.beach!, 100, 0.5, { s: seed }, SPEED, 1, shells);
+  placePattern({ id: "test", group: "fish", length: 90, place: put }, CITIES.beach!, 100, 0.5, { s: seed }, SPEED, { shells });
 
 const find = (sea: Sea, kind: string): Critter | undefined => sea.things.find((c) => c.kind === kind);
 
@@ -39,10 +39,11 @@ for (const shells of [2, 3, 4]) {
       const sung = (sea: Sea): { tones: number[]; clam: Critter } => {
         until(sea, () => find(sea, "clam")?.state === 2);
         const heard = sea.events.filter((e): e is Extract<SwimEvent, { type: "song" }> => e.type === "song" && e.what === "sing").map((e) => e.tone);
-        assert.equal(heard.length, shells * 2, "it sings twice");
-        const tones = heard.slice(0, shells);
-        assert.deepEqual(heard.slice(shells), tones);
-        assert.equal(new Set(tones).size, shells);
+        const notes = shells === 2 ? 3 : shells;
+        assert.equal(heard.length, notes * 2, "it sings twice");
+        const tones = heard.slice(0, notes);
+        assert.deepEqual(heard.slice(notes), tones);
+        assert.equal(new Set(tones).size, shells, "two shells sing three notes, more shells one each");
         return { tones, clam: find(sea, "clam")! };
       };
       const shell = (sea: Sea, tone: number): Critter => sea.things.find((c) => c.kind === "shell" && c.a === tone && c.mood !== "gone")!;
@@ -50,14 +51,15 @@ for (const shells of [2, 3, 4]) {
       const good = openSea(place((p) => p.song(70), shells, seed));
       const { tones, clam } = sung(good);
       const start = good.time;
-      for (const tone of tones) {
+      for (const [i, tone] of tones.entries()) {
         const goal = shell(good, tone);
         run(good, 0.35);
         at(goal, good);
         shoot(good);
-        until(good, () => goal.mood === "gone", 2);
+        until(good, () => clam.a === i + 1, 2);
+        assert.equal(goal.mood === "gone", !tones.includes(tone, i + 1), "a shell stays while it has a note left");
       }
-      assert.ok(good.time - start < 3.4, "there is time for a calm player");
+      assert.ok(good.time - start < 4, "there is time for a calm player");
       assert.equal(clam.a, clam.b);
       good.wantX = clam.x;
       good.wantY = clam.y;
@@ -68,7 +70,7 @@ for (const shells of [2, 3, 4]) {
 
       const bad = openSea(place((p) => p.song(70), shells, seed));
       const wrong = sung(bad);
-      at(shell(bad, wrong.tones[1]), bad);
+      at(shell(bad, wrong.tones.find((t) => t !== wrong.tones[0])!), bad);
       shoot(bad);
       run(bad, 6);
       assert.equal(wrong.clam.a, -1);
@@ -102,28 +104,29 @@ test("a light in the dark takes one bubble from afar, two when it has shown itse
   assert.equal(find(near, "fish")!.need, 2);
 });
 
-test("a blue shark can be baited into a rock, and it charges where the swimmer was", () => {
+test("a blue shark charges where the swimmer was. Only who hid behind the rock and left in time is paid for the bait", () => {
   const sea = openSea(place((p) => p.shark(40, { skin: "blue" })));
   until(sea, () => find(sea, "shark")?.state === FIXED);
-  const shark = find(sea, "shark")!;
   sea.wantX = sea.me.x - 4;
   run(sea, 1.4);
   assert.equal(sea.me.hearts, 3, "a step aside is enough");
 
-  const trap = openSea(place((p) => p.shark(40, { skin: "blue" })));
-  until(trap, () => find(trap, "shark")?.state === FIXED);
-  const baited = find(trap, "shark")!;
-  // A rock on its line, where the two will meet.
-  const rock = place((p) => p.hazard("ridge", 0, 0, -5, { hx: 1.3, hz: 1.3 }))[0];
-  rock.z = trap.me.z + 15;
-  rock.x = baited.x + baited.vx * 0.7;
-  rock.at = 0;
-  trap.course = [rock];
-  trap.next = 0;
-  run(trap, 1.3);
-  assert.ok(trap.events.some((e) => e.type === "clever" && e.trick === "bait"));
-  assert.ok(baited.mood === "trapped" || baited.mood === "gone");
-  assert.ok(shark.id > 0);
+  for (const leaves of [true, false]) {
+    const trap = openSea(place((p) => p.shark(40, { skin: "blue" })));
+    until(trap, () => find(trap, "shark")?.state === FIXED);
+    const baited = find(trap, "shark")!;
+    // A rock on its line, where the two will meet.
+    const rock = place((p) => p.hazard("ridge", 0, 0, -5, { hx: 1.3, hz: 1.3 }))[0];
+    rock.z = trap.me.z + 15;
+    rock.x = baited.x + baited.vx * 0.7;
+    rock.at = 0;
+    trap.course = [rock];
+    trap.next = 0;
+    if (leaves) trap.wantX = trap.me.x - 2;
+    run(trap, 0.9);
+    assert.equal(trap.events.some((e) => e.type === "clever" && e.trick === "bait"), leaves);
+    assert.equal(baited.mood === "trapped" || baited.mood === "gone", leaves);
+  }
 });
 
 test("a tiger shark: bubbles bounce off its front, one is enough while it rests", () => {
@@ -165,21 +168,21 @@ test("three goals, the same for every seed of a city, and each is told once", ()
   assert.ok(sea.goals[0].done);
 });
 
-/** One try: a lost boss fight ends the swim here, although the game lets it start again. */
-function swims(skill: Skill, count: number, hold = false, boss?: BossId): { won: number; money: number } {
-  let won = 0, money = 0;
+function swims(skill: Skill, count: number, button: "" | "hold" | "tap" = "", boss?: BossId): { won: number; money: number; time: number } {
+  let won = 0, money = 0, time = 0;
   for (let seed = 1; seed <= count; seed++) {
     const swim = createSwim(setup({ seed, ...(boss ? { bosses: [boss] } : {}) }));
     if (boss) skipTo(swim, "boss");
-    while (swim.phase !== "arrival" && swim.phase !== "lost" && swim.retries > 0 && swim.time < 500) {
+    while (swim.phase !== "arrival" && swim.phase !== "lost" && swim.time < 500) {
       const input = pilot(swim, skill);
-      stepSwim(swim, hold ? { ...input, shoot: true } : input, STEP);
+      stepSwim(swim, button ? { ...input, shoot: button === "hold" || swim.time % 0.4 < 0.08 } : input, STEP);
       swim.events.length = 0;
     }
     if (swim.phase === "arrival") won++;
     money += swim.money;
+    time += swim.time;
   }
-  return { won: won / count, money: money / count };
+  return { won: won / count, money: money / count, time: time / count };
 }
 
 test("who mashes wins under 5%, who plans earns at least 1.6 times as much as who only shoots", (t) => {
@@ -189,11 +192,26 @@ test("who mashes wins under 5%, who plans earns at least 1.6 times as much as wh
   assert.ok(planner.money >= 1.6 * shooter.money);
 });
 
+test("only being careful is possible, but poor", (t) => {
+  const careful = swims("careful", 150), average = swims("average", 150);
+  t.diagnostic(`careful won ${(careful.won * 100).toFixed(0)}% with ${careful.money.toFixed(0)}, average ${(average.won * 100).toFixed(0)}% with ${average.money.toFixed(0)}`);
+  assert.ok(careful.won > 0.08 && careful.won < average.won * 0.6);
+  assert.ok(careful.money < average.money * 0.6);
+});
+
+test("tapping at the puffer all the time brings nothing: who waits for the mouth is as fast", (t) => {
+  const waits = swims("average", 20, "", "puffer"), taps = swims("average", 20, "tap", "puffer");
+  t.diagnostic(`waiting ${waits.time.toFixed(0)} s, tapping ${taps.time.toFixed(0)} s`);
+  assert.ok(taps.time > waits.time * 0.97 && taps.won <= waits.won);
+});
+
 for (const id of Object.keys(BOSSES) as BossId[]) {
-  test(`${id}: watching wins, constant shooting and mashing do not`, (t) => {
-    const watch = swims("average", 40, false, id).won, hold = swims("average", 40, true, id).won, mash = swims("masher", 20, false, id).won;
-    t.diagnostic(`${id}, average player from the boss on: ${(watch * 100).toFixed(0)}% won, with the button held ${(hold * 100).toFixed(0)}%, masher ${(mash * 100).toFixed(0)}%`);
+  test(`${id}: watching wins, constant shooting, mashing and tapping in one place do not`, (t) => {
+    const watch = swims("average", 40, "", id).won, hold = swims("average", 40, "hold", id).won, mash = swims("masher", 20, "", id).won;
+    const tap = swims("tapper", 20, "", id).won;
+    t.diagnostic(`${id}, average player from the boss on: ${(watch * 100).toFixed(0)}% won, with the button held ${(hold * 100).toFixed(0)}%, tapping in one place ${(tap * 100).toFixed(0)}%, masher ${(mash * 100).toFixed(0)}%`);
     assert.ok(hold < watch * 0.6);
+    assert.ok(tap < 0.1);
     assert.ok(mash < 0.1);
   });
 }

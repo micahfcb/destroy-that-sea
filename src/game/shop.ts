@@ -21,13 +21,13 @@ const bubbleLook = (id: string, price: number): Item => ({ id, kind: "bubbleLook
 
 /** Every item. Ids are unique within a kind: "puffer" is a pet, "shark" and "robot" are suits. */
 export const ITEMS: readonly Item[] = [
-  upgrade("flippers", [80, 300, 700]),
-  upgrade("bubbles", [80, 300, 700]),
-  pet("turtle", 250), pet("dolphin", 450), pet("puffer", 700),
+  upgrade("flippers", [120, 420, 950]),
+  upgrade("bubbles", [120, 420, 950]),
+  pet("turtle", 330), pet("dolphin", 600), pet("puffer", 900),
   // Ordinary swimmers are free, so everyone can pick someone like themselves.
   look("wave", 0), look("coral", 0), look("mint", 0), look("sunny", 0), look("berry", 0), look("storm", 0),
-  look("shark", 200), look("astro", 300), look("dino", 400), look("robot", 600),
-  bubbleLook("clear", 0), bubbleLook("rainbow", 80), bubbleLook("gold", 150), bubbleLook("star", 250), bubbleLook("heart", 250),
+  look("shark", 260), look("astro", 400), look("dino", 520), look("robot", 800),
+  bubbleLook("clear", 0), bubbleLook("rainbow", 100), bubbleLook("gold", 200), bubbleLook("star", 320), bubbleLook("heart", 320),
 ];
 
 const idsOf = (kind: ItemKind): string[] => ITEMS.filter((i) => i.kind === kind).map((i) => i.id);

@@ -58,7 +58,7 @@ const icicle: HazardRules = {
 };
 
 const pillar = { a: 2, hx: 1.2, hy: 5.4, hz: 1.2 };
-const bergAt = (p: Placer, z: number, x: number, low: boolean, quiet = false): void =>
+export const bergAt = (p: Placer, z: number, x: number, low: boolean, quiet = false): void =>
   p.hazard("iceberg", z, x, low ? -7.7 : -2.5, { a: low ? 1 : 0, hx: 2.4, hy: 2.6, hz: 2, quiet });
 
 /** A stream of water from one place to another. A swimmer who lets go is carried along its whole way. */
@@ -165,7 +165,7 @@ const thinking: Pattern[] = [
   {
     // The rich side pulls down, under hanging ice.
     id: "forkUndertow", group: "fork", length: 50, choice: "calm side, or the pull down to the chests",
-    place: (p) => fork(p, () => {
+    place: (all) => fork(all, (p) => {
       stream(p, 14, 18, [4.6, -3], [4.6, -8.6]);
       bergAt(p, 30, 4.8, false);
       p.chest(24, 4);
@@ -177,7 +177,7 @@ const thinking: Pattern[] = [
   {
     // Two hunters guard the side. Stay behind the ice, and they catch themselves.
     id: "forkBait", group: "fork", length: 50, from: 0.22, choice: "calm side, or bait the hunters into the ice",
-    place: (p) => fork(p, () => {
+    place: (all) => fork(all, (p) => {
       p.hazard("iceberg", 20, 4.4, -5, { ...pillar, hx: 0.9 });
       p.fish(22, 3, -4, { vz: -6, mover: hunt, amp: 3 });
       p.fish(25, 6.5, -6, { vz: -6, mover: hunt, amp: 3, quiet: true });
@@ -210,7 +210,7 @@ export const ice: CityRules = {
   id: "ice",
   length: 1150,
   boss: "walrus",
-  hard: 0.1,
+  hard: 0.04,
   skins: { fish: ["clown"], shark: ["hammer", "blue"], whale: ["hump"], boat: ["fisher", "sail"] },
   hazards: { iceberg, current, crack, split, icicle },
   patterns: [...hazards, ...thinking],

@@ -1,57 +1,48 @@
-.shop { background: linear-gradient(90deg, transparent 34%, rgba(5, 18, 66, .78) 50%, rgba(5, 14, 52, .93)); }
-.shop-stage { position: absolute; left: 0; top: 0; bottom: 0; width: 42%; }
+/* The swimmer floats in the lit left part. The right part is the dark of the cave, with a ledge of treasure. */
+.shop::before { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent 20%, rgba(2, 14, 34, .74) 38%, rgba(2, 11, 28, .90) 58%); }
 .shop .bar { right: auto; }
-.counter {
-  position: absolute; right: var(--right); top: var(--top); bottom: var(--bottom); width: calc(58% - var(--right));
-  display: grid; grid-template: "tabs goods" 1fr "tabs till" auto / auto 1fr; gap: calc(3 * var(--u)) calc(4 * var(--u));
-}
-.tabs { grid-area: tabs; display: flex; flex-direction: column; justify-content: space-between; gap: calc(2 * var(--u)); }
-.tabs button {
-  width: max(64px, calc(17 * var(--u))); flex: 1; max-height: calc(27 * var(--u)); min-height: 64px; display: grid; place-items: center;
-  border-radius: calc(6 * var(--u)); background: rgba(16, 62, 150, .7); border: calc(.6 * var(--u)) solid rgba(143, 233, 255, .35);
-}
-.tabs .goods { width: calc(13 * var(--u)); transition: transform .2s var(--spring); }
-.tabs button:active .goods { transform: scale(.86); transition: none; }
-.tabs .on { background: linear-gradient(#5CE0FF, #1C7FDA); border-color: #fff; box-shadow: 0 0 0 calc(.8 * var(--u)) var(--ink); }
-.tabs .on .goods { transform: scale(1.14); }
+.shop .bar .coins { font-size: calc(7 * var(--u)); text-shadow: 0 0 .5em rgba(2, 14, 34, .8); }
+.cave { position: absolute; left: 38cqw; right: 0; top: 0; bottom: 0; display: flex; flex-direction: column; padding: var(--top) var(--right) var(--bottom) 0; }
+.tabs { display: flex; justify-content: flex-end; gap: calc(2.4 * var(--u)); }
+.tab { flex: 1; max-width: calc(26 * var(--u)); min-width: 64px; height: max(64px, calc(19 * var(--u))); border-radius: calc(4 * var(--u)); display: grid; justify-items: center; align-content: center; gap: calc(.4 * var(--u)); font-size: var(--t-small); font-weight: 700; color: var(--mist); transition: transform .3s var(--settle), color .3s; }
+.tab .thing { width: calc(9.6 * var(--u)); height: calc(9.6 * var(--u)); object-fit: contain; opacity: .8; }
+.tab .glass-light { border: calc(5 * var(--u)) solid; border-image: url("/ui/pane.webp") 25% fill / calc(5 * var(--u)); opacity: .55; }
+.tab.on { color: var(--foam); }
+.tab.on .thing { opacity: 1; transform: scale(1.12); }
+.tab.on .glass-light { opacity: 1; }
+.tab.on::after { content: ""; position: absolute; left: 24%; right: 24%; bottom: calc(-1.4 * var(--u)); height: calc(.8 * var(--u)); border-radius: 9em; background: var(--lamp); }
 
-.goods-list {
-  grid-area: goods; min-height: 0; overflow: hidden auto; touch-action: pan-y; overscroll-behavior: contain; scrollbar-width: none;
-  display: grid; gap: calc(3 * var(--u)); padding: calc(1.4 * var(--u)); align-content: center; grid-auto-rows: minmax(calc(37 * var(--u)), auto);
-  grid-template-columns: repeat(auto-fit, minmax(calc(31 * var(--u)), 1fr));
-}
-.goods-list.looks { align-content: start; padding-bottom: calc(6 * var(--u)); scroll-padding: calc(6 * var(--u)) 0; mask-image: linear-gradient(#000 calc(100% - 5 * var(--u)), transparent); grid-template-columns: repeat(auto-fill, minmax(calc(24.5 * var(--u)), 1fr)); }
-.goods-list.power { grid-template-columns: 1fr 1fr; grid-auto-rows: minmax(0, calc(74 * var(--u))); }
-.goods-list.pets { grid-template-columns: repeat(3, 1fr); grid-auto-rows: minmax(0, calc(66 * var(--u))); }
-.good {
-  position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: space-evenly; gap: calc(.8 * var(--u)); padding: calc(2.4 * var(--u));
-  border-radius: calc(7 * var(--u)); font-size: var(--t-small); text-shadow: var(--edge);
-  background: linear-gradient(165deg, rgba(48, 134, 226, .95), rgba(16, 62, 150, .95)); border: calc(.6 * var(--u)) solid rgba(143, 233, 255, .5);
-  box-shadow: inset 0 calc(.8 * var(--u)) 0 rgba(255, 255, 255, .22), 0 calc(1.2 * var(--u)) 0 rgba(5, 12, 45, .7);
-  transition: transform .2s var(--spring);
-}
-.good .goods { flex: 1 1 0; min-height: calc(18 * var(--u)); max-height: calc(40 * var(--u)); width: 100%; filter: drop-shadow(0 calc(1 * var(--u)) calc(1 * var(--u)) rgba(3, 12, 50, .45)); }
-.good:active { transform: scale(.95); transition: none; }
-.good.worn { background: linear-gradient(165deg, #3FD8C0, #0E7C9E); border-color: #D7FFF4; }
-.good.chosen { border-color: #FFE66B; box-shadow: 0 0 0 calc(.9 * var(--u)) var(--ink), 0 0 calc(8 * var(--u)) rgba(255, 214, 60, .75); }
-.cost { padding: .16em .6em .2em .35em; border-radius: 9em; background: rgba(6, 22, 70, .75); color: #A9BEE4; }
-.cost:not(.can) .icon { filter: saturate(.25) brightness(.85); }
-.cost.can { background: linear-gradient(#FFDE59, #F08F00); color: #fff; box-shadow: 0 0 0 calc(.5 * var(--u)) var(--ink); }
-.have { height: calc(7 * var(--u)); }
-.have .icon { height: 100%; width: auto; }
+.ledge { --words: calc(18.5 * var(--u)); --rock: calc(17 * var(--u)); background: url("/ui/ledge.webp") 50% calc(100% - var(--words) + 4 * var(--u)) / 100% var(--rock) no-repeat; flex: 1; min-height: 0; display: flex; align-items: stretch; justify-content: safe center; gap: calc(3 * var(--u)); margin: calc(3 * var(--u)) calc(-.6 * var(--right)) 0 0; overflow: auto hidden; scrollbar-width: none; touch-action: pan-x; }
+html[data-turn] .ledge { touch-action: none; }
+.ledge::-webkit-scrollbar { display: none; }
+.good { position: relative; flex: 0 1 calc(44 * var(--u)); min-width: calc(27 * var(--u)); display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: calc(1.2 * var(--u)); font-size: var(--t-body); line-height: 1; animation: arrive .6s var(--rise) both; }
+.good-thing { position: relative; flex: 1; min-height: 0; width: 100%; display: grid; grid-template-rows: minmax(0, 1fr); place-items: end center; margin-bottom: calc(8.6 * var(--u)); }
+/* Its shadow on the stone, and warm light when it is chosen. */
+.good-thing::before, .good-thing::after { content: ""; position: absolute; left: 8%; right: 8%; bottom: calc(-2.4 * var(--u)); height: calc(5.5 * var(--u)); background: radial-gradient(closest-side, rgba(2, 8, 20, .85), rgba(2, 8, 20, .4) 55%, transparent); }
+.good-thing::after { left: -14%; right: -14%; bottom: calc(-6 * var(--u)); height: 118%; background: radial-gradient(closest-side, rgba(255, 200, 110, .55), rgba(255, 170, 70, .18) 55%, transparent); opacity: 0; transition: opacity .3s; }
+.good-thing .thing { position: relative; z-index: 1; width: 100%; height: 100%; object-fit: contain; object-position: 50% 100%; transition: transform .5s var(--settle); }
+.good.chosen .good-thing::after { opacity: 1; }
+.good.chosen .thing { transform: translateY(-5%) scale(1.08); }
+.good > b { flex: none; }
+.good > :last-child { flex: none; }
+.good .coins { height: calc(6.4 * var(--u)); }
+.good .short { opacity: .62; }
+.levels { display: flex; gap: calc(1.2 * var(--u)); }
+.levels i { width: calc(4.4 * var(--u)); height: calc(1.1 * var(--u)); border-radius: 9em; background: rgba(214, 244, 250, .28); }
+.levels i.on { background: var(--aqua); }
+.have { height: calc(6.4 * var(--u)); color: var(--gold); }
+.have .sign { width: calc(6.4 * var(--u)); stroke-width: 2.6; }
 
-.till { grid-area: till; min-height: max(68px, calc(19 * var(--u))); display: flex; align-items: center; justify-content: space-between; gap: .5em; font-size: calc(5.8 * var(--u)); white-space: nowrap; text-shadow: var(--edge); }
-.till .tip { width: 100%; text-align: center; color: #BFEBFF; }
-.till .need { font-size: calc(6.4 * var(--u)); }
-.till .float { padding: 0 1.15em; }
-.cheer { position: absolute; left: 50%; top: 50%; }
-.cheer i { position: absolute; width: calc(5 * var(--u)); aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle at 34% 28%, #fff, #FFC414 60%); animation: cheer .8s var(--out) both; }
-@keyframes cheer { from { transform: rotate(var(--turn)) translateX(4cqh) scale(.4); } 60% { opacity: 1; } to { transform: rotate(var(--turn)) translateX(38cqh) scale(1.1); opacity: 0; } }
-.good small { font-size: calc(4.2 * var(--u)); color: #CFF2FF; }
-.compare { width: 100%; display: grid; gap: calc(1.4 * var(--u)); }
-.compare > span { display: flex; align-items: center; gap: calc(1.6 * var(--u)); }
-.compare .icon { width: calc(6.4 * var(--u)); flex: none; }
-.compare i { position: relative; flex: 1; height: calc(3.6 * var(--u)); border-radius: 9em; overflow: hidden; background: rgba(6, 22, 70, .75); }
-.compare u { position: absolute; inset: 0; border-radius: 9em; background: linear-gradient(#9DF6FF, #18AEE6); transform-origin: 0 0; }
-.compare .gain { background: linear-gradient(#D5FFB0, #4FD26A); animation: gain 1.2s ease-in-out infinite alternate; }
-@keyframes gain { from { opacity: .45; } }
+.till { min-height: calc(19 * var(--u)); display: flex; align-items: center; justify-content: flex-end; gap: calc(5 * var(--u)); padding-top: calc(2 * var(--u)); }
+.till-word { margin-right: auto; padding-left: calc(3 * var(--u)); line-height: 1.15; text-wrap: balance; }
+.compare { display: grid; gap: calc(1.6 * var(--u)); }
+.compare > span { display: grid; grid-template-columns: 3.4em calc(38 * var(--u)); align-items: center; gap: .5em; }
+.compare small { font-size: var(--t-body); font-weight: 700; }
+.compare i { position: relative; height: calc(2.2 * var(--u)); border-radius: 9em; overflow: hidden; background: rgba(214, 244, 250, .2); }
+.compare u { position: absolute; inset: 0; border-radius: inherit; background: var(--aqua); transform-origin: 0 0; transition: transform .6s var(--rise); }
+.compare .gain { background: var(--lamp); animation: breathe 1.4s ease-in-out infinite; }
+.have-all { display: flex; align-items: center; gap: .4em; font-weight: 700; color: var(--gold); }
+.have-all .sign { width: 1.4em; }
+/* The light of a new treasure falls on the swimmer. */
+.bought { position: absolute; left: 0; top: 0; bottom: 0; width: 46cqw; background: radial-gradient(closest-side, rgba(255, 240, 196, .9), rgba(255, 184, 74, .35) 55%, transparent); animation: open-light 1.5s ease-out both; pointer-events: none; }
+.looks .good { min-width: calc(33 * var(--u)); }

@@ -4,7 +4,7 @@
  * It works on the same late and blurred pictures as everybody else.
  */
 import type { Swim } from "../../contract.ts";
-import { RESTING, SHARK_AIM } from "../animals/shark.ts";
+import { aimTime, RESTING } from "../animals/shark.ts";
 import { CHAIN_REACH } from "../rules.ts";
 import { hideSpot, riddleSpot, streamSpot } from "./riddles.ts";
 import type { Picture, Seen } from "./sight.ts";
@@ -17,12 +17,14 @@ export type Plan = {
   /** The side of a coming ridge: -1, 1, or 0 for none. */
   side: number;
   ridgeX: number;
-  /** Shell tones in the order they were heard, and the clam they belong to. */
-  heard: number[]; clam: number;
+  /** Shell tones in the order they were heard, the clam they belong to, and when the last note was heard. */
+  heard: number[]; clam: number; heardAt: number;
+  /** The notes that were answered already, so that no bubble goes twice. */
+  answered: number; answerAt: number;
   /** The last animals it shot at, with the time. It goes on to the next one while the bubble still flies. */
   sent: Map<number, number>;
 };
-export const newPlan = (): Plan => ({ x: 0, y: 0, strong: 0, shoot: "free", side: 0, ridgeX: 0, heard: [], clam: 0, sent: new Map() });
+export const newPlan = (): Plan => ({ x: 0, y: 0, strong: 0, shoot: "free", side: 0, ridgeX: 0, heard: [], clam: 0, heardAt: -9, answered: -1, answerAt: -9, sent: new Map() });
 
 const IN_LINE = 0.95;
 /** Seconds in which it trusts that a bubble will hit. */
@@ -40,7 +42,7 @@ export function think(swim: Swim, p: Picture, plan: Plan): void {
   chooseSide(swim, p, plan);
   if (swim.boss) return;
   // The most urgent plan wins.
-  if (sharkPlan(swim, p, plan) || songPlan(swim, p, plan) || shoalPlan(swim, p, plan)) return;
+  if (sharkPlan(swim, p, plan) || songPlan(swim, p, plan) || chestPlan(swim, p, plan, 11) || shoalPlan(swim, p, plan) || chestPlan(swim, p, plan, 26)) return;
   const riddle = riddleSpot(swim, p);
   if (riddle) {
     saveBreath(swim, p, plan);
@@ -80,7 +82,7 @@ function sharkPlan(swim: Swim, p: Picture, plan: Plan): boolean {
     return false;
   }
   // Be where a rock lies on the line of the coming charge.
-  const left = Math.max(0, SHARK_AIM - s.moodT);
+  const left = Math.max(0, aimTime(swim) - s.moodT);
   let best = Infinity;
   each(p, (rock) => {
     if (rock.kind !== "boat" && !(rock.kind === "hazard" && (rock.skin === "ridge" || rock.skin === "iceberg") && rock.hz < 5)) return;
@@ -97,15 +99,21 @@ function sharkPlan(swim: Swim, p: Picture, plan: Plan): boolean {
   return aimAt(swim, plan, s, 1.5, 1.3);
 }
 
-/** Remembers each tone when it is heard for the first time. */
+/** Remembers the notes of the first round. */
 export function listen(p: Picture, plan: Plan): void {
   each(p, (s) => {
     if (s.kind !== "shell") return;
     if (s.b !== plan.clam) {
       plan.clam = s.b;
       plan.heard.length = 0;
+      plan.answered = -1;
     }
-    if (s.mood === "warn" && !plan.heard.includes(s.a)) plan.heard.push(s.a);
+    // Each note is seen in several pictures. moodT tells when it began.
+    const began = p.time - s.moodT;
+    if (s.mood === "warn" && began > plan.heardAt + 0.3) {
+      plan.heard.push(s.a);
+      plan.heardAt = began;
+    }
   });
 }
 
@@ -124,8 +132,19 @@ function songPlan(swim: Swim, p: Picture, plan: Plan): boolean {
     return true;
   }
   let next: Seen | null = null;
-  each(p, (s) => { if (s.kind === "shell" && s.a === plan.heard[c.a]) next = s; });
-  return next ? aimAt(swim, plan, next, 5, 0.85) : false;
+  each(p, (s) => { if (s.kind === "shell" && s.a === plan.heard[c.back ? c.b - 1 - c.a : c.a]) next = s; });
+  if (!next) return false;
+  aimAt(swim, plan, next, 5, 0.85);
+  // One bubble for each note, and another one when it seems to have missed.
+  if (plan.shoot === "yes") {
+    const waits = plan.answered === c.a && swim.time - plan.answerAt < FLIES;
+    plan.shoot = waits ? "no" : "tap";
+    if (!waits) {
+      plan.answered = c.a;
+      plan.answerAt = swim.time;
+    }
+  }
+  return true;
 }
 
 /** Traps every animal of a group first, and pops only then. */
@@ -151,27 +170,37 @@ function shoalPlan(swim: Swim, p: Picture, plan: Plan): boolean {
   });
   const target = free as Seen | null, bait = held as Seen | null;
   if (target && near > 8 && oldest < 3.8) {
-    // A trapped one in the line of fire would go off too early.
-    const blocked = p.things.some((s, i) => i < p.count && s.mood === "trapped" && s.z < target.z + 1 && off(swim, s) < 0.9);
     aimAt(swim, plan, target, 3.5);
-    if (blocked) plan.shoot = "no";
     if (plan.shoot === "yes") {
       plan.shoot = "tap";
       plan.sent.set(target.id, swim.time);
     }
     return true;
   }
-  // The last bubble may still be on its way.
   if (!bait) return false;
+  // The last bubble may still be on its way.
   if (near > 8 && oldest < 3.8 && waiting(swim, p, plan, f)) return go(plan, bait.x, bait.y, 2, "no");
+  // Swim into one of them, and all go.
   each(p, (s) => { s.saved = false; });
-  return aimAt(swim, plan, bait, 3.5, 1.2);
+  return go(plan, bait.x, bait.y, 3.5, "no");
 }
 
 function waiting(swim: Swim, p: Picture, plan: Plan, f: Seen): boolean {
   let any = false;
   each(p, (s) => { if (s.kind === "fish" && s.skin !== "ember" && s.mood !== "trapped" && distance(s, f) < CHAIN_REACH * 1.3 && swim.time - (plan.sent.get(s.id) ?? -9) < FLIES) any = true; });
   return any;
+}
+
+/** Treasure is what the risky side is for. */
+function chestPlan(swim: Swim, p: Picture, plan: Plan, near: number): boolean {
+  let first: Seen | null = null;
+  each(p, (s) => {
+    const far = ahead(s, p);
+    if (s.kind !== "chest" || far < 0 || far > near || (plan.side && (s.x - plan.ridgeX) * plan.side < 0)) return;
+    if (!first || s.z < first.z) first = s;
+  });
+  const c = first as Seen | null;
+  return !!c && go(plan, c.x, c.y, 1.6, plan.shoot);
 }
 
 const distance = (a: Seen, b: Seen): number => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
@@ -223,7 +252,7 @@ function chooseSide(swim: Swim, p: Picture, plan: Plan): void {
 function saveBreath(swim: Swim, p: Picture, plan: Plan): void {
   if (plan.shoot !== "free" || swim.me.breath > 0.75) return;
   let threat = false;
-  each(p, (s) => { if (isPrey(s) && s.mood !== "trapped" && ahead(s, p) < 20 && ahead(s, p) > 3 && off(swim, s) < 2) threat = true; });
+  each(p, (s) => { if (isPrey(s) && s.mood !== "trapped" && ahead(s, p) < 28 && ahead(s, p) > 3 && off(swim, s) < 2.5) threat = true; });
   if (!threat) plan.shoot = "no";
 }
 

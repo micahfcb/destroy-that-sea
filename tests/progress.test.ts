@@ -91,6 +91,28 @@ test("quiet help follows recent results", () => {
   assert.deepEqual(p.won, ["beach"]);
 });
 
+test("a win from the boss on opens the next city, and nothing is paid twice", () => {
+  const lost = afterLoss(freshProgress(), 170, "beach");
+  const swim = createSwim({ ...setupFor(lost, "beach", 3), atBoss: 1 });
+  let won = false;
+  while (!won && swim.phase !== "lost") {
+    stepSwim(swim, pilot(swim, "strong"), STEP);
+    won = swim.events.some((e) => e.type === "arrive");
+    swim.events.length = 0;
+  }
+  assert.ok(won);
+  const p = afterWin(lost, "beach", swim.money, swim.goals, swim.songScore, swim.puzzleScore);
+  assert.equal(p.money, 170 + swim.money);
+  assert.deepEqual([p.shells, p.puzzles], [lost.shells, lost.puzzles]);
+  assert.ok(p.won.includes("beach") && canOpen(p, "ice"));
+});
+
+test("only until the first win the sea is milder", () => {
+  assert.equal(setupFor(freshProgress(), "beach", 1).first, true);
+  assert.equal(setupFor(afterLoss(freshProgress(), 10), "beach", 1).first, true);
+  assert.equal(setupFor(afterWin(freshProgress(), "beach", 10), "beach", 1).first, false);
+});
+
 test("every city has a setup, and crazy seas change with the seed and the level", () => {
   const p = freshProgress();
   for (const city of ROUTE) {
@@ -103,6 +125,15 @@ test("every city has a setup, and crazy seas change with the seed and the level"
   assert.ok(seen.size > 25, `${seen.size} different seas`);
   assert.deepEqual(setupFor(p, "crazy", 9), setupFor(p, "crazy", 9));
   assert.equal(afterWin(p, "crazy", 1).crazyLevel, 1);
+});
+
+test("each kind of puzzle gets richer after a right answer and simpler after a wrong one, from 1 to 3", () => {
+  let p = freshProgress();
+  for (let i = 0; i < 4; i++) p = afterWin(p, "pirate", 0, [], 0, { keys: 2, sum: 1 });
+  assert.deepEqual(p.puzzles, { keys: 3, sum: 3 });
+  p = afterLoss(p, 0, "pirate", [], 0, { keys: -1, pattern: -1 });
+  assert.deepEqual(p.puzzles, { keys: 2, sum: 3, pattern: 1 });
+  assert.deepEqual(cleanProgress({ puzzles: { keys: 9, sum: "x", moon: 2 } }).puzzles, { keys: 3 });
 });
 
 test("saved data that is missing, old or broken is repaired", () => {

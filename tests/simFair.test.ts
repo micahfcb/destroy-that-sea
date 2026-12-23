@@ -2,20 +2,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { STEP } from "../src/contract.ts";
-import { reachZ } from "../src/sim/bodies.ts";
+import { hunt } from "../src/sim/animals/fish.ts";
 import { CITIES } from "../src/sim/cities/index.ts";
 import type { Placer } from "../src/sim/cities/types.ts";
 import { layCourse, placePattern, stretchesFor, type Laid } from "../src/sim/course.ts";
 import { stepSwim } from "../src/sim/index.ts";
 import { COMMON } from "../src/sim/patterns.ts";
-import { BODY, CHAIN_REACH, SPEED } from "../src/sim/rules.ts";
+import { PAY, SPEED } from "../src/sim/rules.ts";
 import { songWay } from "../src/sim/song.ts";
-import type { Placement, Sea } from "../src/sim/state.ts";
-import { isDanger } from "../src/sim/things.ts";
-import { newSea, openSea, openWay, REST } from "./simTools.ts";
+import { HERE, largestShoal, newSea, openSea, openWay, REST, watchDangers } from "./simTools.ts";
 
-const CLEAR_SIGHT = 55;
-const HERE = [[0, -3], [-6, -1.5], [6, -9], [-5, -8], [5, -2]] as const;
 
 test("the search finds a wall that nobody can pass", () => {
   const wall = { id: "wall", group: "hazard", length: 20, place: (p: Placer) => p.hazard("sandbank", 5, 0, -5, { hy: 9, a: 0, b: 0 }) } as const;
@@ -28,7 +24,7 @@ for (const city of Object.values(CITIES)) {
     test(`${city.id}: ${pattern.id} leaves an open way`, () => {
       for (const d of [0.1, 0.5, 1]) {
         for (let seed = 1; seed <= 6; seed++) {
-          const course = placePattern(pattern, city, 110, d, { s: seed * 977 }, SPEED, seed % 2 ? 1 : -1);
+          const course = placePattern(pattern, city, 110, d, { s: seed * 977 }, SPEED, { side: seed % 2 ? 1 : -1 });
           const [x, y] = HERE[seed % HERE.length];
           const open = openWay(openSea(course, { themes: [city.id], bosses: [city.boss] }), x, y, 110 + pattern.length + 25);
           assert.ok(open > 0, `d ${d}, seed ${seed}, from ${x},${y}`);
@@ -74,6 +70,42 @@ for (const city of Object.values(CITIES)) {
   });
 }
 
+test("every fork: the last chest is a big one, the risky side has 40 coins more, and its treasure is seen from afar", () => {
+  for (const city of Object.values(CITIES)) {
+    for (const pattern of [...city.patterns, ...COMMON].filter((p) => p.group === "fork")) {
+      const laid = placePattern(pattern, city, 110, 0.5, { s: 7 }, SPEED);
+      const worth = (side: number): number => laid.filter((p) => p.x * side > 0)
+        .reduce((sum, p) => sum + (p.kind === "coin" ? PAY.coin : p.kind === "chest" ? (p.b ? PAY.bigChest : PAY.chest) : 0), 0);
+      const chests = laid.filter((p) => p.kind === "chest").sort((a, b) => a.z - b.z);
+      assert.deepEqual(chests.map((c) => c.b), chests.map((_, i) => Number(i === chests.length - 1)), pattern.id);
+      assert.ok(worth(1) - worth(-1) >= 40, `${city.id} ${pattern.id}: ${worth(1)} against ${worth(-1)}`);
+    }
+  }
+});
+
+test("hunters keep away from songs and sharks, both edges have rocks, and every seed has its own order", () => {
+  for (const city of Object.values(CITIES)) {
+    const orders = new Set<string>();
+    for (let seed = 1; seed <= 20; seed++) {
+      const { order, placements } = layCourse({
+        city, stretches: stretchesFor([city.id], city.length), length: city.length, speed: SPEED, seed, help: 0, level: 0, shells: 2,
+      });
+      orders.add(order.map((o) => o.group).join());
+      const quiet = order.filter((o) => o.group === "song" || o.group === "shark");
+      for (const p of placements) {
+        if (p.mover !== hunt) continue;
+        const meet = p.z + (p.vz * (p.z - p.at)) / (SPEED - p.vz);
+        assert.ok(!quiet.some((o) => meet > o.from && meet < o.from + o.length + 10), `${city.id}, seed ${seed}: a hunter at ${meet.toFixed(0)}`);
+      }
+      const rims = placements.filter((p) => p.skin === "ridge" && Math.abs(p.x) > 7);
+      assert.ok(rims.some((p) => p.x < 0) && rims.some((p) => p.x > 0));
+      // Something other than coins within the first 5 s.
+      assert.ok(placements.some((p) => p.kind !== "coin" && p.z + (p.vz * (p.z - p.at)) / (SPEED - p.vz) < 5 * SPEED), city.id);
+    }
+    assert.ok(orders.size >= 4, `${city.id}: ${orders.size} orders`);
+  }
+});
+
 for (const city of Object.values(CITIES)) {
   const lay = (seed: number, shells = 2): Laid => layCourse({
     city, stretches: stretchesFor([city.id], city.length), length: city.length, speed: SPEED, seed, help: 0, level: 0, shells,
@@ -106,43 +138,4 @@ for (const city of Object.values(CITIES)) {
       assert.ok(order.filter((o) => o.group === "fork").length >= 3);
     }
   });
-}
-
-/** How many drifting fish are linked, each near enough to the next for a chain. */
-function largestShoal(fish: Placement[]): number {
-  const left = new Set(fish);
-  let most = 0;
-  for (const first of fish) {
-    const group = left.delete(first) ? [first] : [];
-    for (const a of group) {
-      for (const b of left) if (Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) < CHAIN_REACH && left.delete(b)) group.push(b);
-    }
-    most = Math.max(most, group.length);
-  }
-  return most;
-}
-
-function watchDangers(sea: Sea, seed: number): void {
-  const seen = new Map<number, number>(), warned = new Map<number, number>(), done = new Set<number>();
-  while (sea.phase === "start" || sea.phase === "swim") {
-    sea.me.safe = 9;
-    stepSwim(sea, REST, STEP);
-    for (const c of sea.things) {
-      if (!isDanger(c) || c.passed) continue;
-      const ahead = c.z - sea.me.z;
-      if (ahead < CLEAR_SIGHT && !seen.has(c.id)) seen.set(c.id, sea.time);
-      // What broke out of a bubble shakes and is red, which is a sign too.
-      if ((c.mood === "warn" || c.mood === "angry") && !warned.has(c.id)) warned.set(c.id, sea.time);
-      if (done.has(c.id) || ahead > reachZ(c) + BODY.z) continue;
-      done.add(c.id);
-      const sight = sea.time - (seen.get(c.id) ?? sea.time);
-      assert.ok(sight >= 1.2, `seed ${seed}: ${c.kind} ${c.skin} was seen for ${sight.toFixed(2)} s`);
-      const sign = sea.time - (warned.get(c.id) ?? sea.time);
-      const least = c.kind === "fish" ? 1.2 : 1.5;
-      // A fork must be readable long before it.
-      if (c.skin === "ridge" && c.hz > 5) assert.ok(sight >= 2.5, `seed ${seed}: the fork was seen for ${sight.toFixed(2)} s`);
-      assert.ok(sign >= least, `seed ${seed}: ${c.kind} ${c.skin} warned ${sign.toFixed(2)} s ahead`);
-    }
-    sea.events.length = 0;
-  }
 }

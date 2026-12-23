@@ -1,22 +1,48 @@
 /** The few building blocks that all screens share. */
-import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from "react";
 import type { Game } from "../game/game.ts";
-import { Icon, type IconName } from "./art/Icon.tsx";
+import { addGlass } from "./lens.ts";
+import { Sign, type SignName } from "./Sign.tsx";
 
 type Press = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "type">;
 
-/** The big float: one per screen, the thing to do next. */
-export const Big = ({ icon, children, className = "", ...rest }: Press & { icon?: IconName }) => (
-  <button type="button" className={`float ${className}`} {...rest}>{icon && <Icon name={icon} />}<span>{children}</span></button>
+/** A rendered object from public/ui. scripts and light: see art/ui. */
+export const picture = (name: string) => `ui/${name}.webp`;
+export const Thing = ({ name, className = "" }: { name: string; className?: string }) => <img className={`thing ${className}`} src={picture(name)} alt="" decoding="async" draggable={false} />;
+
+/** What the next screens need, fetched while the player still looks at the title. */
+const SOON = ["bubble", "breath", "breath-low", "heart", "heart-empty", "coin", "pane", "star", "star-empty", "goal-arrive", "goal-chain", "goal-clam", "goal-chests"];
+export const fetchSoon = (more: readonly string[]) => [...SOON, ...more].forEach((name) => { new Image().src = picture(name); });
+
+/** The sea behind a piece of glass, soft and bent. Goes first inside an element with the class "glass". */
+export function Lens() {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  useEffect(() => addGlass(canvas.current!), []);
+  return <canvas ref={canvas} className="lens" aria-hidden="true" />;
+}
+
+/** The lamp: one per screen, the thing to do next. */
+export const Go = ({ sign, children, className = "", ...rest }: Press & { sign?: SignName }) => (
+  <button type="button" className={`go ${className}`} {...rest}><i className="go-glow" /><i className="go-glass" /><span>{sign && <Sign name={sign} />}{children}</span></button>
 );
 
-/** A round glass bubble with a picture. */
-export const Round = ({ icon, off, label, className = "", ...rest }: Press & { icon: IconName; off?: boolean; label: string }) => (
-  <button type="button" className={`round ${className}`} aria-label={label} {...rest}><Icon name={icon} off={off} /></button>
+/** A round piece of glass with a sign. `live` shows the sea behind it, for the screens where nothing must be fast. */
+export const Round = ({ sign, off, label, live = true, className = "", ...rest }: Press & { sign: SignName; off?: boolean; label: string; live?: boolean }) => (
+  <button type="button" className={`round glass ${className}`} aria-label={label} {...rest}>{live && <Lens />}<i className="glass-light" /><Sign name={sign} off={off} /></button>
+);
+
+/** A flat piece of glass for words and pictures. */
+export const Pane = ({ children, className = "", style }: { children: ReactNode; className?: string; style?: CSSProperties }) => (
+  <div className={`pane glass ${className}`} style={style}><Lens /><i className="glass-light" />{children}</div>
 );
 
 export const Coins = ({ money, className = "" }: { money: ReactNode; className?: string }) => (
-  <span className={`coins ${className}`}><Icon name="coin" /><b>{money}</b></span>
+  <span className={`coins ${className}`}><Thing name="coin" /><b>{money}</b></span>
+);
+
+/** Large words with light in them: bright above, the color of the water below. */
+export const Lit = ({ children, as: Tag = "h1", className = "" }: { children: string; as?: "h1" | "h2" | "p"; className?: string }) => (
+  <Tag className={`lit ${className}`} data-words={children}><span>{children}</span></Tag>
 );
 
 /** Counts up to a number, with a coin sound now and then. */
@@ -40,12 +66,3 @@ export function CountUp({ from = 0, to, game, wait = 0 }: { from?: number; to: n
   }, [to, wait, game]);
   return <>{now}</>;
 }
-
-/** Bubbles that rise behind a flat screen. Pure decoration, moved by CSS. */
-export const Rising = ({ count = 12 }: { count?: number }) => (
-  <div className="rising" aria-hidden="true">
-    {Array.from({ length: count }, (_, i) => (
-      <i key={i} style={{ left: `${(i * 37 + 9) % 100}%`, width: `${8 + ((i * 13) % 26)}px`, animationDelay: `${-((i * 2.7) % 11)}s`, animationDuration: `${8 + ((i * 5) % 7)}s` }} />
-    ))}
-  </div>
-);

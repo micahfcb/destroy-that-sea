@@ -19,7 +19,7 @@ import { BODY } from "../rules.ts";
 import { wreck } from "./pirate.ts";
 import type { Beat, CityRules, HazardRules, Pattern, Placer } from "./types.ts";
 
-export const FIZZ_BEAT = 2.8;
+const FIZZ_BEAT = 2.8;
 const LIFT = 8;
 
 const jelly: HazardRules = {
@@ -59,7 +59,7 @@ const lollipop: HazardRules = {
 
 const wafer: HazardRules = { ...wreck };
 
-const pop = (p: Placer, z: number, x: number, y: number, quiet = false): void =>
+export const pop = (p: Placer, z: number, x: number, y: number, quiet = false): void =>
   p.hazard("lollipop", z, x, -5, { a: y, b: 1.4, quiet });
 
 /** Gums in rows, and something to dodge between them. The jar swims ahead all the time. */
@@ -98,7 +98,7 @@ const hazards: Pattern[] = [
     },
   },
   {
-    id: "fizzRow", group: "hazard", length: 58, choice: "ride the fountain up, or slip past while it sleeps",
+    id: "fizzRow", group: "hazard", length: 58, weight: 2, choice: "ride the fountain up, or slip past while it sleeps",
     place(p) {
       for (const x of [-5.2, -1.7, 1.8, 5.3]) p.hazard("fizz", 14, x, -5, { b: 0.6, quiet: true });
       p.hazard("wafer", 30, 0, -5, { a: p.r(-3, 3), b: -2.8 });
@@ -119,7 +119,7 @@ const hazards: Pattern[] = [
   },
   {
     // The syrup is in the way of the short line. Thick arms meet quick hunters.
-    id: "syrupRun", group: "hazard", length: 54, choice: "through the syrup to the coins, or around it", from: 0.15,
+    id: "syrupRun", group: "hazard", length: 54, weight: 2, choice: "through the syrup to the coins, or around it", from: 0.15,
     place(p) {
       const x = p.r(-3, 3);
       p.hazard("syrup", 18, x, -5, { hx: 3.4, hz: 7 });
@@ -150,7 +150,7 @@ const thinking: Pattern[] = [
   },
   {
     id: "forkSyrup", group: "fork", length: 50, choice: "calm side, or chests in the syrup with hunters about",
-    place: (p) => fork(p, () => {
+    place: (all) => fork(all, (p) => {
       p.hazard("syrup", 27, 5, -8, { hx: 2.8, hy: 2.4, hz: 9 });
       p.chest(22, 4);
       p.chest(29, 6.2);
@@ -162,7 +162,7 @@ const thinking: Pattern[] = [
   {
     // The fountain throws you up to hot fish, or it sleeps, and the chest is yours.
     id: "forkFizz", group: "fork", length: 50, choice: "calm side, or over a sleeping fountain to the chests",
-    place: (p) => fork(p, () => {
+    place: (all) => fork(all, (p) => {
       p.hazard("fizz", 23, 4.8, -5, { hx: 2.8, hz: 3, b: 0.4 });
       p.hazard("fizz", 35, 4.8, -5, { hx: 2.8, hz: 3, b: 1.8, quiet: true });
       p.chest(24, 4);
@@ -186,7 +186,7 @@ export const candy: CityRules = {
   id: "candy",
   length: 1520,
   boss: "gummywhale",
-  hard: 0.45,
+  hard: -0.22,
   skins: { fish: ["clown", "clown", "ember"], shark: ["hammer", "blue"], whale: ["hump"], boat: ["fisher", "sail", "speed"] },
   hazards: { jelly, syrup, fizz, lollipop, wafer },
   patterns: [...hazards, ...thinking],
@@ -195,7 +195,7 @@ export const candy: CityRules = {
   goals: [{ id: "chain", need: 4 }, { id: "hearts", need: 2 }],
   rhythm: {
     shallow: ["chain", "hazard"],
-    open: ["hazard", "fork", "song", "fork", "hazard", "riddle"],
-    deep: ["fork", "shark", "hazard", "whale", "fork", "boat", "hazard", "riddle", "fork", "hazard", "chain", "hazard", "treasure"],
+    open: ["fork", "hazard", "song", "fork", "hazard", "riddle"],
+    deep: ["fork", "shark", "boat", "whale", "fork", "hazard", "riddle", "chain", "fork", "hazard", "hazard", "treasure"],
   },
 };

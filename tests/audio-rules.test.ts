@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { BossId, PlainCity, Swim, Swimmer, Thing } from "../src/contract.ts";
+import type { BossId, PlainCity, Swim, SwimEvent, Swimmer, Thing } from "../src/contract.ts";
 import { BOSS_SOUNDS, isQuiet, signalFor } from "../src/audio/bosses/index.ts";
 import { CITIES } from "../src/audio/cities/index.ts";
+import { Director } from "../src/audio/director.ts";
 import { HazardEars } from "../src/audio/hazards.ts";
 import type { Loops } from "../src/audio/loops.ts";
 import type { Mixer } from "../src/audio/mixer.ts";
@@ -10,6 +11,12 @@ import { dangerNear, dressFor } from "../src/audio/music/feel.ts";
 import { placeOf, placeOfWarning } from "../src/audio/place.ts";
 import { EFFECTS } from "../src/audio/sounds.ts";
 import { Tunes } from "../src/audio/tunes.ts";
+import { RESTING, sharkTakes } from "../src/sim/animals/shark.ts";
+import { CITIES as RULES } from "../src/sim/cities/index.ts";
+import { placePattern } from "../src/sim/course.ts";
+import { stepSwim } from "../src/sim/index.ts";
+import { SPEED } from "../src/sim/rules.ts";
+import { openSea } from "./simTools.ts";
 import { DETAIL, FADE, NORMAL, Voices, WARNING } from "../src/audio/voices.ts";
 
 test("a warning always finds a voice, a detail never pushes a warning out", () => {
@@ -37,6 +44,96 @@ test("every act of a boss has its own signal, and always the same one", () => {
   assert.ok(isQuiet("idle") && !isQuiet("roll"));
 });
 
+/** A director with a mixer that writes down what it plays. */
+function stage() {
+  const book = notebook();
+  return { ...book, director: new Director(book.mixer), heard: (id: string) => book.played.filter((p) => p.id === id).length };
+}
+
+test("the puffer calls when two open mouths went by, beside its normal sound", () => {
+  const { director, heard } = stage(), open: SwimEvent = { type: "bossAct", boss: "puffer", act: "inhale", tell: false };
+  const calls = [undefined, 0, 1, 2, 3].map((missed) => {
+    director.events([open], swim({ phase: "boss", boss: { missed, x: 0, y: 0, z: 120 } as Swim["boss"] }));
+    return heard("puffer:call");
+  });
+  assert.deepEqual(calls, [0, 0, 0, 1, 2]);
+  assert.equal(heard("signOpen"), 5);
+});
+
+test("a reversed song says so before its first note, and only once", () => {
+  for (const back of [true, false]) {
+    const { desk, director, played } = stage(), lay = placePattern(
+      { id: "test", group: "song", length: 86, place: (p) => p.song(70) }, RULES.beach!, 100, 0.5, { s: 3 }, SPEED, { shells: 3, back },
+    ), sea = openSea(lay);
+    let turned = -9, sung = -9;
+    for (let i = 0; i < 60 * 25 && sea.phase === "swim"; i++) {
+      stepSwim(sea, { dx: 0, dy: 0, shoot: false }, 1 / 60);
+      desk.now += 1 / 60;
+      const before = played.length;
+      director.events(sea.events, sea);
+      sea.events.length = 0;
+      if (i % 6 === 0) director.look(sea);
+      for (const { id } of played.slice(before)) {
+        if (id === "songTurns") { assert.equal(turned, -9); turned = desk.now; }
+        if (/shell\d/.test(id) && sung < 0) sung = desk.now;
+      }
+    }
+    assert.ok(sung > 0);
+    if (back) assert.ok(sung - turned >= 1.2 && sung - turned < 2, `${(sung - turned).toFixed(2)} s before`);
+    else assert.equal(turned, -9);
+  }
+});
+
+test("a symbol keeps its pitch, and the last dot of a full jar is the last dot of its number", () => {
+  const { desk, played, mixer } = notebook(), tunes = new Tunes(mixer);
+  const say = (name: string, what: "show" | "take" | "right" | "wrong", value: number, filled = 0, need = 0) => {
+    const before = played.length;
+    desk.now += 1;
+    tunes.puzzle({ type: "puzzle", name, what, value, x: 0, y: 0, z: 0 }, 0, filled, need);
+    return played.slice(before);
+  };
+  const key = say("keys", "take", 2);
+  tunes.key = 5; // the music moves on before the lock comes
+  desk.now += 9;
+  const lock = say("keys", "right", 2);
+  assert.equal(lock[0].rate, key[0].rate);
+  assert.deepEqual(lock.map((p) => p.id), ["symbol", "puzzleRight"]);
+  assert.equal(new Set([0, 1, 2, 3].map((v) => say("pattern", "show", v)[0].rate)).size, 4);
+  desk.now += 9;
+  const shown = say("sum", "show", 5), first = say("sum", "take", 2, 2, 5), second = say("sum", "take", 3, 5, 5);
+  assert.deepEqual([shown.length, first.length, second.length], [5, 2, 3]);
+  assert.deepEqual([...first, ...second], shown);
+  assert.deepEqual(say("sum", "wrong", 4, 3, 5).map((p) => p.id), ["dot", "dot", "puzzleWrong"]);
+});
+
+test("a real tiger shark calls only while a bubble counts at its open side", () => {
+  const { desk, director, played } = stage(), sea = openSea(placePattern(
+    { id: "test", group: "fish", length: 90, place: (p) => p.shark(40, { skin: "tiger" }) }, RULES.beach!, 100, 0.5, { s: 3 }, SPEED,
+  ));
+  let open = 0;
+  for (let i = 0; i < 60 * 25 && !sea.things.some((t) => t.kind === "shark" && t.spent); i++) {
+    stepSwim(sea, { dx: i % 120 < 60 ? 0.12 : -0.12, dy: 0, shoot: false }, 1 / 60);
+    sea.me.hearts = 3;
+    sea.events.length = 0;
+    desk.now += 1 / 60;
+    if (i % 6) continue;
+    const before = played.length;
+    director.look(sea);
+    if (!played.slice(before).some((p) => p.id === "sharkOpen")) continue;
+    open++;
+    const tiger = sea.things.find((t) => t.kind === "shark")!;
+    assert.equal(tiger.state, RESTING);
+    assert.ok(sharkTakes(tiger));
+  }
+  assert.ok(open >= 2 && open <= 5, `called ${open} times`);
+});
+
+test("a hot fish warns and bursts with its own sounds", () => {
+  const { director, heard } = stage(), at = { x: 0, y: -4, z: 120 }, sea = swim({});
+  director.events([{ type: "warn", id: 1, kind: "fish", skin: "clown", ...at }, { type: "warn", id: 2, kind: "fish", skin: "ember", ...at }, { type: "burst", ...at }], sea);
+  assert.deepEqual([heard("hazardWarning"), heard("emberWarning"), heard("emberBurst"), heard("pop")], [1, 1, 1, 0]);
+});
+
 test("the acts of the README find their own sounds, and every sound exists", () => {
   const acts: [BossId, string, string][] = [
     ["walrus", "roar", "walrus:roar"], ["walrus", "charge", "walrus:charge"], ["walrus", "iceCrash", "walrus:crash"], ["walrus", "armorCrack", "walrus:crack"],
@@ -46,8 +143,8 @@ test("the acts of the README find their own sounds, and every sound exists", () 
     ["gummywhale", "swallow", "gummywhale:swallow"], ["gummywhale", "squirt", "gummywhale:squirt"], ["gummywhale", "heartPop", "gummywhale:heartpop"], ["gummywhale", "burpOut", "gummywhale:burp"],
   ];
   for (const [boss, act, sound] of acts) assert.equal(signalFor(boss, act).beats[0][0], sound, act);
-  for (const [boss, { sounds, acts: cues, hurt, hum }] of Object.entries(BOSS_SOUNDS)) {
-    const used = [...cues.flatMap((c) => c.beats.map((b) => b[0])), ...(hurt ?? []).map((h) => h[1]), ...(hum ?? []).map((h) => h.sound)];
+  for (const [boss, { sounds, acts: cues, hurt, hum, call }] of Object.entries(BOSS_SOUNDS)) {
+    const used = [...cues.flatMap((c) => c.beats.map((b) => b[0])), ...(hurt ?? []).map((h) => h[1]), ...(hum ?? []).map((h) => h.sound), ...(call ? [call.sound] : [])];
     for (const id of used) assert.ok(id in sounds || id in EFFECTS, `${boss}: ${id}`);
     for (const id of Object.keys(sounds)) assert.ok(used.includes(id), `${id} never plays`);
   }

@@ -61,7 +61,7 @@ let count = 0;
 const scratch = new Color();
 /** Hex colors repeat every frame, so each is converted once. */
 const known = new Map<number, Color>();
-function linear(hex: number) {
+export function linear(hex: number) {
   let c = known.get(hex);
   if (!c) known.set(hex, (c = new Color(hex)));
   return c;

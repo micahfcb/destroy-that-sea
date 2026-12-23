@@ -5,7 +5,7 @@ import { goalsFor } from "../sim/index.ts";
 import { canSwim } from "./finished.ts";
 import { prefersReducedMotion } from "../shell.js";
 import { createStore } from "../store.js";
-import { keepAwake } from "./awake.ts";
+import { keepAwake, onEveryTouch } from "./awake.ts";
 import { createInput, type Circle } from "./input.ts";
 import { createMeter, runLoop } from "./loop.ts";
 import { readParams } from "./params.ts";
@@ -13,7 +13,8 @@ import { afterLoss, afterWin, cleanProgress, freshProgress, openCity, setupFor, 
 import { createRun, type Frame, type Run } from "./run.ts";
 import { buy, wear, type Item } from "./shop.ts";
 import { createState, type Screen } from "./state.ts";
-import { lockLandscape, watchTurn } from "./turn.ts";
+import { lockLandscape, toStage, watchTurn } from "./turn.ts";
+import { lookThrough } from "../ui/lens.ts";
 
 /** The wave needs this long to cover the screen. The new screen appears under it. */
 const COVER_MS = 260;
@@ -34,6 +35,10 @@ export function createGame() {
   let show: (frame: Frame) => void = () => {};
   let button: () => Circle | null = () => null;
   let changing = false, lastSetup = "";
+  /** The city on the map now. */
+  let looking: { city: CityId; locked: boolean } = { city: "beach", locked: false };
+  /** The picture that stays on the screen while a sea is built. */
+  const still = document.createElement("canvas");
   /** What the shop shows on the swimmer before it is bought. */
   let trying: { look?: LookId; bubbleLook?: LookId; pet?: Progress["pet"]; flippers?: number; bubbles?: number } = {};
 
@@ -64,15 +69,25 @@ export function createGame() {
   };
 
   /** Plays the wave, and changes the screen while it covers everything. */
-  function change(part: Partial<ReturnType<typeof box.get>>): Promise<void> {
+  function change(part: Partial<ReturnType<typeof box.get>>, covered = () => {}): Promise<void> {
     if (changing) return Promise.resolve();
     changing = true;
     box.set({ wave: box.get().wave + 1 });
     return new Promise((ready) => window.setTimeout(() => {
       changing = false;
+      covered();
       box.set(part);
       ready();
     }, COVER_MS));
+  }
+
+  /** Keeps the moment before the swim: the city from the map, or whatever shows now. */
+  function holdStill(city: CityId) {
+    if (!scene || !canvas) return;
+    if (!run) scene.show({ type: "map", city, locked: false }, 0);
+    still.width = Math.min(1280, canvas.clientWidth);
+    still.height = Math.round((still.width * canvas.clientHeight) / Math.max(1, canvas.clientWidth));
+    still.getContext("2d")!.drawImage(canvas, 0, 0, still.width, still.height);
   }
 
   async function swimTo(setup: SwimSetup) {
@@ -80,7 +95,7 @@ export function createGame() {
     const key = `${setup.city}-${setup.seed}`, again = key === lastSetup;
     lastSetup = key;
     const { look, bubbleLook, seenHints } = box.get().progress;
-    await change({ screen: "ready", paused: false, setup, loading: 0, end: null, opened: null });
+    await change({ screen: "ready", paused: false, setup, loading: 0, end: null, opened: null }, () => holdStill(setup.city));
     run = null;
     const start = performance.now();
     try {
@@ -99,6 +114,7 @@ export function createGame() {
             screen: how,
             end: {
               city: setup.city, money: swim.money, far: swim.progress, bestChain: swim.bestChain, goals: swim.goals, breathless,
+              boss: how === "lost" && swim.boss ? { id: swim.boss.id, stage: swim.boss.stage } : null,
               by: last.type === "lost" ? last.by : "fish", skin: last.type === "lost" ? last.skin : "",
             },
           });
@@ -141,24 +157,28 @@ export function createGame() {
     const { screen, paused, progress } = box.get();
     if (run && (screen === "play" || screen === "lost" || screen === "arrival")) {
       if (!paused) run.frame(dt);
+      if (screen !== "play" && canvas) lookThrough(canvas);
       if (screen === "play" && !paused) meter.add(dt * 1000, performance.now() - start);
       return;
     }
     audio.frame(null, dt);
-    if (!scene || (screen !== "title" && screen !== "shop" && screen !== "settings")) return; // the map and the city card cover the picture
+    if (!scene || (screen !== "title" && screen !== "map" && screen !== "shop" && screen !== "settings")) return;
     if (screen === "shop") {
       scene.show({
         type: "shop", look: trying.look ?? progress.look, bubbleLook: trying.bubbleLook ?? progress.bubbleLook,
         pet: trying.pet === undefined ? progress.pet : trying.pet,
         flippers: trying.flippers ?? progress.upgrades.flippers, bubbles: trying.bubbles ?? progress.upgrades.bubbles,
       }, dt);
-    } else scene.show({ type: "title" }, dt);
+    } else if (screen === "map") scene.show({ type: "map", ...looking }, dt);
+    else scene.show({ type: "title", look: progress.look, flippers: progress.upgrades.flippers }, dt);
+    if (canvas) lookThrough(canvas);
   }
 
   const game = {
     box,
     input,
     params,
+    still,
     /** Called once with the canvas of the page. */
     start(on: HTMLCanvasElement) {
       canvas = on;
@@ -167,6 +187,7 @@ export function createGame() {
       audio.setEffects(progress.effects);
       load().catch(sorry);
       runLoop(frame);
+      onEveryTouch(window, audio.unlock);
       const away = () => { if (!params.auto) game.pause(true); };
       document.addEventListener("visibilitychange", () => { if (document.hidden) away(); else if (box.get().screen === "play" && !box.get().paused) void keepAwake(true); });
       addEventListener("blur", away);
@@ -203,6 +224,12 @@ export function createGame() {
     exists: (city: CityId) => canSwim(themesOf(city)),
     /** The three goals of a swim, before it runs. */
     goals: goalsFor,
+    /** The goals of the swim that runs, with what was reached so far. */
+    running: () => run?.swim.goals ?? null,
+    /** A movement on the glass, seen from the upright picture. */
+    toStage: (move: { x: number; y: number }) => toStage(move, turn()),
+    /** Which city the map shows. */
+    look(city: CityId, locked: boolean) { looking = { city, locked }; },
     goalsOf: (city: CityId) => goalsFor(setupFor(box.get().progress, city, 1)),
     swim(city: CityId) {
       const { progress } = box.get();
@@ -211,8 +238,11 @@ export function createGame() {
       void swimTo(setupFor(progress, city, seed));
     },
     again() {
-      const { setup, progress } = box.get();
-      if (setup) void swimTo(setupFor(progress, setup.city, setup.seed));
+      const { setup, progress, end } = box.get();
+      if (!setup) return;
+      // Whoever has reached the boss starts at the boss, in the stage that was reached, as often as it takes.
+      const next = setupFor(progress, setup.city, setup.seed);
+      void swimTo(end?.boss ? { ...next, atBoss: end.boss.stage } : next);
     },
     go(screen: Screen) {
       if (changing) return;
@@ -247,6 +277,12 @@ export function createGame() {
       audio.ui("open");
       box.set({ opened: city });
       return true;
+    },
+    /** From the arrival straight to the new city on the map. */
+    openAndSee(city: CityId) {
+      if (!game.open(city)) return;
+      looking = { city, locked: false };
+      void change({ screen: "map", before: "title", opened: city }).then(() => { run = null; });
     },
     try(item: Item | null) {
       const { upgrades } = box.get().progress;
@@ -290,7 +326,7 @@ export function createGame() {
       if (to === "lost" || to === "arrival") {
         const setup = box.get().setup ?? setupFor(box.get().progress, "beach", 1);
         const goals = goalsFor(setup).map((goal, i) => ({ ...goal, done: i < 2 }));
-        box.set({ setup, end: { city: setup.city, money: 86, far: 0.7, bestChain: 3, goals, breathless: false, by: "shark", skin: "blue" } });
+        box.set({ setup, end: { city: setup.city, money: 86, far: 0.7, bestChain: 3, goals, breathless: false, boss: null, by: "shark", skin: "blue" } });
       }
       box.set({ screen: to, paused: false });
     },

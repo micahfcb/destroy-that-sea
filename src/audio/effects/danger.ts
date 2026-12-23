@@ -26,6 +26,34 @@ export const DANGER = {
       s.tone({ at: 0.26, from: 660, to: 990, len: 0.26, wave: "hollow", vol: 0.75, attack: 0.012, decay: 1.5, release: 0.05 });
     },
   },
+  /** The side of an armored shark is open. Soft, slow and warm, so that nobody takes it for the shark warning. */
+  sharkOpen: {
+    seconds: 0.62, loud: -16,
+    draw(s) {
+      [[0, 523.3, 0.3], [0.2, 784, 0.4]].forEach(([at, hz, len]) =>
+        s.tone({ at, from: hz, len, vol: 0.7, attack: 0.05, decay: 1.8, release: 0.12 })
+          .tone({ at, from: hz * 2, len, vol: 0.2, attack: 0.05, decay: 2.5, release: 0.12 }));
+    },
+  },
+  /** A hot fish: it sizzles, and a dull double knock says "not this one". */
+  emberWarning: {
+    seconds: 0.6, loud: -11,
+    draw(s) {
+      s.noise({ from: 3400, to: 2300, len: 0.56, q: 1.2, vol: 0.6, attack: 0.05, decay: 1.2, shake: 0.9, shakeHz: 31, release: 0.08 });
+      for (const at of [0.05, 0.25]) s.tone({ at, from: 466, to: 392, len: 0.17, wave: "reed", vol: 0.7, attack: 0.006, decay: 2, release: 0.03 });
+    },
+  },
+  /** It was shot: a hot crack, a falling hiss and three sparks that fly out. No bright note, because it is no reward. */
+  emberBurst: {
+    seconds: 0.95, loud: -10.5,
+    draw(s) {
+      s.noise({ from: 2400, len: 0.03, q: 0.7, vol: 1, attack: 0.0008 })
+        .tone({ from: 520, to: 160, len: 0.24, wave: "hollow", vol: 0.9, attack: 0.001, decay: 3 })
+        .noise({ at: 0.02, from: 3800, to: 900, len: 0.6, q: 0.8, vol: 0.6, attack: 0.004, decay: 3 });
+      [0.16, 0.27, 0.38].forEach((at, i) =>
+        s.tone({ at, from: 1500 - i * 170, to: 620 - i * 60, len: 0.3, wave: "reed", vol: 0.45, attack: 0.01, decay: 2, shake: 0.6, shakeHz: 37, release: 0.05 }));
+    },
+  },
   charge: {
     seconds: 0.95, loud: -10,
     draw(s) {

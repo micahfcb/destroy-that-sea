@@ -51,7 +51,7 @@ export function createWaterline() {
       const pitch = Math.asin(way.y), angle = Math.atan((skin - y) / LENS);
       line.value = Math.tan(Math.max(-1.4, Math.min(1.4, angle - pitch))) / Math.tan((camera.fov * Math.PI) / 360);
       wide.value = camera.aspect;
-      mesh.visible = frame.show === null && Math.abs(line.value) < 1.15;
+      mesh.visible = frame.show === null && Math.abs(line.value) < 1.15 && !(frame.swim.phase === "arrival" && y > skin + 0.12);
     },
     dispose() { g.dispose(); material.dispose(); },
   };

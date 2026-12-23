@@ -2,6 +2,7 @@
 import type { BufferGeometry, Object3D } from "three";
 import type { PlainCity } from "../../contract.ts";
 import type { ToyOptions } from "../kit.ts";
+import type { ModelPart } from "../models.ts";
 import type { Frame, ScenePart } from "../parts.ts";
 import type { Rand } from "../random.ts";
 
@@ -40,6 +41,8 @@ export type Ground = {
   nightSand: number; nightRock: number;
   /** Two colors of the living dust that lights up in the dark. */
   dust: [number, number];
+  /** For dark ground: how much brighter it is in the sunny part on the lowest tier, which has no spilling light. 0.5 is half as bright again. */
+  lift?: number;
   /** 0 smooth to 1 strong ripples in the sand. */
   ripples: number;
   /** A painted ground of this city instead of the sand: a picture in public/models, 4.8 m wide, with its height in alpha. */
@@ -85,6 +88,8 @@ export type Prop = {
   look: Omit<ToyOptions, "map" | "relief">;
   /** Builds the shape in code instead of loading it: `file` is then "code" and `part` its own name. `far` asks for the light shape. */
   make?(far: boolean): BufferGeometry;
+  /** Changes the loaded shape, for example icing on a ship. The copy of a shape costs no download. */
+  dress?(part: ModelPart, far: boolean): BufferGeometry;
   /** Loads after the swim has begun. Its copies then appear far ahead only. The place must also work without it. */
   late?: boolean;
   /** The most copies in view. */
@@ -111,11 +116,15 @@ export type Mix = {
   keep: number;
   /** How strong the lava still runs under the ground of the other sea, 0 to 1. */
   lava?: number;
+  /** The two seas as this mix wants them, where they differ from the plain ones. */
+  seas?: Partial<Record<PlainCity, CityLook>>;
+  /** Kinds that only this mix has. Only the `props` of it count. `put("own")` places them. */
+  own?: CityLook;
   /**
    * What each sea has of the other, and what stands where they meet. `put` has the props of both by city. `side` is 0 in the
-   * middle of a stretch. Where they meet each sea fills one side by itself, and `side` is the one of `other`.
+   * middle of a stretch. Where they meet each sea fills one side by itself, and `side` is the one of `other`. In the middle of a stretch `other` is the sea that comes next.
    */
-  guests(spot: Spot, r: Rand, put: (city: PlainCity) => Put, here: PlainCity, side: -1 | 0 | 1): void;
+  guests(spot: Spot, r: Rand, put: (city: PlainCity | "own") => Put, here: PlainCity, side: -1 | 0 | 1, other: PlainCity): void;
 };
 
 export type CityLook = {

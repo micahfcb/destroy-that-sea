@@ -4,6 +4,7 @@
  */
 import type { PlainCity } from "../../contract.ts";
 import { fork } from "../puzzles.ts";
+import { ROW_WAY } from "../riddleLay.ts";
 import { pop } from "./candy.ts";
 import { bergAt } from "./ice.ts";
 import { CITIES } from "./index.ts";
@@ -34,7 +35,7 @@ const riddles: Pattern[] = [
     },
   },
   {
-    id: "mixSum", group: "riddle", length: 94, choice: "which gums fill the jar exactly",
+    id: "mixSum", group: "riddle", length: 4 * ROW_WAY + 6, choice: "which gums fill the jar exactly",
     place(p) {
       p.sum(4);
       p.coins(3, 8, 16, () => 0, () => -8);
@@ -76,7 +77,7 @@ const meetings: readonly { of: readonly [PlainCity, PlainCity]; patterns: readon
   {
     of: ["candy", "pirate"],
     // Both worlds leave wide ways, so together they need more.
-    harder: 0.26,
+    harder: 0.2,
     patterns: [
       {
         id: "barrelsAndSweets", group: "hazard", length: 64, weight: 3, alone: true,

@@ -76,13 +76,19 @@ def tang():
     return b, skin, paint
 
 GOLDEN = 2.39996
-def puff(name="fish-puff", top=0x46b886, high=0x1f8478, belly=0xfaf0d2, dot_=0x0c3436, fin_=0xe0963a, edge=0xc24a26):
+def puff(name="fish-puff", top=0x46b886, high=0x1f8478, belly=0xfaf0d2, dot_=0x0c3436, fin_=0xe0963a, edge=0xc24a26, *, companion=False):
     b = Beast(name)
     def body(s):
         b.trunk([(.435, .0, .05), (.385, .005, .155), (.28, .012, .25), (.08, .02, .305), (-.12, .015, .275), (-.28, .01, .175), (-.42, .01, .090), (-.54, .01, .065)], "skin", .98)
+        if companion: s.cut(ball((0, -.029, .505), (.072, .056, .081)), "skin", .009)
         s.add(ball((.17, .13, .25), (.09, .075, .10)), "skin", .05, both=True); s.add(ball((.16, -.05, .30), (.09, .08, .09)), "skin", .06, both=True); s.cut(ball((.185, .125, .285), (.05, .085, .085)), None, .03, both=True)
-    b.part("body", body, [(0, 0, .45), (0, .01, .2), (0, .01, -.2), (0, .01, -.535)], [0, .03, .08, .14, .20, .26, .33, .41, .50, .60, .70, .79, .87, .94, 1], 20, (.45, .45), (0, 1, 0), (True, True), level=(0, 0, -1), even=True, reach=.02)
-    def lips(s): s.add(ball((0, -.03, .42), (.105, .080, .08)), "skin"); s.add(ring((0, -.03, .475), (0, .1, 1), .058, .026), "lip", .02); s.cut(ball((0, -.03, .52), (.052, .030, .06)), "dark", .012); s.add(box((0, -.012, .470), (.030, .014, .012), .005), "tooth", .002); s.add(box((0, -.047, .468), (.028, .012, .012), .005), "tooth", .002)
+    b.part("body", body, [(0, 0, .45), (0, .01, .2), (0, .01, -.2), (0, .01, -.535)], [0, .03, .08, .14, .20, .26, .33, .41, .50, .60, .70, .79, .87, .94, 1], 20, (.45, .45), (0, 1, 0), (True, True), level=(0, 0, -1), even=True, reach=.02, mid=(2, 1) if companion else (2, 2))
+    def lips(s):
+        s.add(ball((0, -.03, .42), (.105, .080, .08)), "skin")
+        s.add(ring((0, -.03, .475), (0, .1, 1), .058, .026), "lip", .02)
+        s.cut(ball((0, -.03, .52), (.052, .030, .06)), "dark", .012)
+        s.add(box((0, -.012, .470), (.030, .014, .012), .005), "tooth", .002)
+        if not companion: s.add(box((0, -.047, .468), (.028, .012, .012), .005), "tooth", .002)
     b.part("lips", lips, [(0, -.03, .33), (0, -.03, .52)], [0, .25, .5, .68, .80, .88, .95, 1], 16, (.17, .15), (0, 1, 0), (False, True), even=True, rig=hold, reach=.008, zoom=1.3)
     for i in range(1, 34):
         h = 1 - (i / 34) * 2; a = i * GOLDEN; r = np.sqrt(1 - h * h); d = vec(r * np.cos(a), h, r * np.sin(a))
@@ -95,10 +101,10 @@ def puff(name="fish-puff", top=0x46b886, high=0x1f8478, belly=0xfaf0d2, dot_=0x0
     def skin(p, m): fins = m == b.s.mat("fin"); sk = m == b.s.mat("skin"); a, _, _ = cells(p, .040, 3); return np.where(fins, .0026 * FANS(p), np.where(sk, .0045 * smooth(.55, .1, a) + .0015 * fbm(p, .02, 2, 4), 0)).astype(F)
     def paint(s, p, n, m, share, o):
         c, g = np.ones((len(p), 3), F) * .5, np.full(len(p), .5, F); x, y, z = np.abs(p[:, 0]), p[:, 1], p[:, 2]; k = m == s.mat("skin"); L = lin
-        col = mix(L(top), L(high), smooth(.02, .30, y + .05 * noise(p, .1, 2))[:, None]); a, a2, t = cells(p * vec(1, 1, .9), .105, 11); spots = (a < .20 + .16 * t) & (y > .0 + .04 * noise(p, .06, 1)) & (z < .22); col = np.where(((a < .26 + .17 * t) & (y > .02) & (z < .24))[:, None], L(top) * 1.5, col); col = np.where(spots[:, None], L(dot_), col)
+        col = mix(L(top), L(high), smooth(.02, .30, y + .05 * noise(p, .1, 2))[:, None]); a, a2, t = cells(p * vec(1, 1, .9), .105, 11); spots = (a < .20 + .16 * t) & (y > .0 + .04 * noise(p, .06, 1)) & (z < .22); col = np.where(((a < .26 + .17 * t) & (y > .02) & (z < .24))[:, None], L(top) * (1.08 if companion else 1.5), col); col = np.where(spots[:, None], L(dot_), col)
         line = y + .055 - .02 * np.sin(z * 9) + .015 * noise(p, .05, 7); col = np.where((line < 0)[:, None], L(belly), col); blush = smooth(.10, .02, length(np.stack([x, y, z], 1) - vec(.215, -.045, .315))); c[k] = mix(col, L(0xd9604e), (blush * .7)[:, None])[k]
         k = m == s.mat("fin"); f = FANS(p); root = np.where(x > .2, (x - .27) / .24, np.where(z < -.5, (-z - .5) / .30, (np.abs(y) - .18) / .20)); c[k] = (np.where((root > .70 + .05 * f)[:, None], L(edge), mix(L(fin_), L(edge), (smooth(.2, .8, root) * .5)[:, None])) * (.86 + .16 * f)[:, None])[k]
-        k = m == s.mat("thorn"); far = length(p - vec(0, .02, 0)); c[k] = mix(L(belly), L(0xe8a02c), smooth(.06, .13, far)[:, None])[k]; k = m == s.mat("tooth"); c[k] = L(0xf4eedc); return rest(b, s, p, m, c, g, lip=0xd9705a, lid=high, iris=0x7a4fd0)
+        k = m == s.mat("thorn"); far = length(p - vec(0, .02, 0)); c[k] = mix(L(belly), L(0xe8a02c), smooth(.06, .13, far)[:, None])[k]; k = m == s.mat("tooth"); c[k] = L(0xf4eedc); return rest(b, s, p, m, c, g, lip=0xc96381 if companion else 0xd9705a, lid=high, iris=0x7a4fd0)
     return b, skin, paint
 
 def angler():

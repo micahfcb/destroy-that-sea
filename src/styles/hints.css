@@ -87,7 +87,8 @@
 @keyframes blink-off { 0% { opacity: 1; } 30%, 90% { opacity: .15; } }
 .hint-turn { transform-origin: 50% 50%; animation: turn-round 3s linear infinite; }
 @keyframes turn-round { to { transform: rotate(360deg); } }
-.hint-dots { stroke: #fff; }
+.hint-dots { stroke: var(--gold); stroke-width: 13; }
+.hint-cold { stroke: #8FE9FF; fill: rgba(60, 180, 255, .5); }
 .hint-symbols { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: calc(1.4 * var(--u)); }
 .hint-symbols .thing { width: calc(9.5 * var(--u)); height: calc(9.5 * var(--u)); }
 .hint-symbols b { font-size: calc(10 * var(--u)); color: var(--gold); }
@@ -95,5 +96,15 @@
 .hint-left { left: calc(-1 * var(--u)); transform: scaleX(-1); }
 .hint-mid { left: calc(7.5 * var(--u)); }
 .hint-cross { position: absolute; left: calc(7 * var(--u)); top: 0; width: calc(18 * var(--u)); stroke: var(--red); }
-.hint-arm .hint-hand, .hint-rocket .hint-hand { animation: press 1.1s ease-in-out infinite; }
+.hint-tentacle { stroke: #ffb5d3; fill: #9d326b; }
+.hint-suckers { stroke: #ffd2e0; stroke-width: 6; }
+.hint-arm .hint-hand { margin-left: calc(2.5 * var(--u)); }
+.hint-arm .tap-ring, .hint-rocket .tap-ring { top: 50%; }
+.hint-arm .tap-ring { left: 67%; }
+.hint-arm .hint-hand { animation: press 1.1s ease-in-out infinite; }
 .frozen .hints { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .hint.on .hint-way { animation: none; }
+  .hint.on .tap-ring { animation: none; opacity: .7; }
+}

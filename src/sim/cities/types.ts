@@ -68,7 +68,7 @@ export type Placer = {
   keys(z: number, after: number): void;
   /** A row of lights and three doors. z is where the doors pass. Needs about 105 m of quiet way before it. */
   lights(z: number): void;
-  /** A jar that wants a sum, and rows of gums every 21 m, up to four. z is where the jar begins to swim ahead. */
+  /** A jar that wants a sum, and rows of gums every 26 m, up to four. z is where the jar begins to swim ahead. */
   sum(z: number): void;
 };
 

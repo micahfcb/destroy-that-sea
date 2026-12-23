@@ -96,15 +96,15 @@ const opening: Pattern[] = [
 const hazards: Pattern[] = [
   {
     // Under, over, under. The icebergs are wide, so going around takes longer.
-    id: "bergSlalom", group: "hazard", length: 58,
+    id: "bergSlalom", group: "hazard", length: 66,
     place(p) {
       const count = p.d > 0.5 ? 4 : 3, first = p.r(0, 1) < 0.5;
       for (let i = 0; i < count; i++) {
         const low = (i % 2 === 0) === first;
-        bergAt(p, 10 + i * 14, -2.6, low, i > 0);
-        bergAt(p, 10 + i * 14, 2.4, low, true);
+        bergAt(p, 10 + i * 17, -2.6, low, i > 0);
+        bergAt(p, 10 + i * 17, 2.4, low, true);
       }
-      p.coins(10, 6, 10 + (count - 1) * 14, () => 0, (t) => -5.1 + (first ? 1 : -1) * 2.8 * Math.cos(t * (count - 1) * Math.PI));
+      p.coins(10, 6, 10 + (count - 1) * 17, () => 0, (t) => -5.1 + (first ? 1 : -1) * 2.8 * Math.cos(t * (count - 1) * Math.PI));
     },
   },
   {
@@ -210,7 +210,7 @@ export const ice: CityRules = {
   id: "ice",
   length: 1150,
   boss: "walrus",
-  hard: 0.07,
+  hard: 0.2,
   skins: { fish: ["clown"], shark: ["hammer", "blue"], whale: ["hump"], boat: ["fisher", "sail"] },
   hazards: { iceberg, current, crack, split, icicle },
   patterns: [...hazards, ...thinking],

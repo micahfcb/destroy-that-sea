@@ -10,8 +10,8 @@ import { picture } from "./kit.tsx";
 const SYMBOLS = ["circle", "triangle", "square", "star"];
 /** The key shows this many seconds. Then it is a matter of memory. */
 const KEY_SHOWS = 2;
-/** Metres before the swimmer at which the row of lights leaves the picture. */
-const ROW_LEAVES = 4.5;
+/** The lamps shrink after passing the swimmer and disappear five metres behind. */
+const ROW_LEAVES = -5;
 /** The answer stays this long after the end. */
 const STAYS_MS = 1500;
 
@@ -35,7 +35,8 @@ export function showPuzzle(root: HTMLElement) {
     box.classList.remove("on");
     root.classList.remove("puzzling");
   }
-  const gone = (swim: Swim) => !swim.things.some((thing) => thing.skin === "question" && thing.mood !== "gone" && thing.z - swim.me.z > ROW_LEAVES);
+  const gone = (swim: Swim) => !swim.things.some((thing) =>
+    thing.skin === "question" && thing.mood !== "gone" && thing.z - swim.me.z > ROW_LEAVES);
 
   return (swim: Swim, events: readonly SwimEvent[]) => {
     const now = swim.puzzle ?? null;
@@ -50,14 +51,17 @@ export function showPuzzle(root: HTMLElement) {
     if (!now || over) return;
     if (now.name === "keys" && on && swim.time - since > KEY_SHOWS) close();
     if (now.name === "pattern") {
-      for (const event of events) if (event.type === "puzzle" && event.what === "show") lights.push(event.value);
+      for (const event of events) if (event.type === "puzzle" && event.name === now.name && event.what === "show") lights.push(event.value);
       if (!on && lights.length && !now.over && gone(swim)) show(`${lights.map(symbol).join("")}<span class="slot"><b class="what">?</b></span>`);
     }
     if (!now.over) return;
     over = true;
     if (!on) return;
-    const right = events.some((event) => event.type === "puzzle" && event.what === "right");
-    if (now.name === "pattern") row.lastElementChild!.outerHTML = symbol(now.need);
+    if (now.name === "pattern") {
+      close();
+      return;
+    }
+    const right = events.some((event) => event.type === "puzzle" && event.name === now.name && event.what === "right");
     box.classList.add(right ? "yes" : "no");
     hide = window.setTimeout(close, STAYS_MS);
   };

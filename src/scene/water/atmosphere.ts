@@ -81,6 +81,8 @@ export function setAtmosphere(frame: Frame, look: CityLook, next: CityLook, shar
     groundColors[name].value.copy(a);
   }
   groundColors.shore.value.lerpColors(one.ground.sand, two.ground.sand, share);
+  const lift = sea.rich.value > 0.5 ? 0 : mix(look.ground.lift ?? 0, next.ground.lift ?? 0, share) * (1 - smooth(0.15, 0.6, gloom));
+  if (lift > 0) for (const c of [groundColors.sand, groundColors.rock, groundColors.shore]) c.value.multiplyScalar(1 + lift);
   groundColors.ripples.value = mix(look.ground.ripples, next.ground.ripples, share);
 
   sea.rim.value = smooth(0.15, 0.75, gloom) * 0.85;

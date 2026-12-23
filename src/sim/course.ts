@@ -20,8 +20,9 @@ const SHARK_LEAD = 74;
 const SHARK_FAR = 62;
 /** Coins only show the way. Skill brings the money, so there are fewer than a pattern asks for. */
 const COINS = 0.6;
-/** In some long lines a puff takes the place of a coin: look before you follow, or shoot it from afar. */
-const GUARD = { long: 24, from: 0.2, often: 0.9 };
+/** In some long lines a puff takes the place of a coin: look before you follow, or shoot it from afar.
+ * Not in the first `after` metres, where a new city shows its new things. */
+const GUARD = { long: 24, from: 0.2, often: 0.9, after: 150 };
 const ALONE: ReadonlySet<Group> = new Set(["shark", "song", "fork", "chain", "riddle"]);
 /** Calm water before the boss. */
 const BOSS_ROOM = 34;
@@ -106,7 +107,7 @@ function placer(pen: Pen, d: number): Placer {
     coin: (z, x, y) => { put(pen, "coin", z, x, y, { skin: "coin" }); },
     coins(asked, from, to, x, y) {
       const count = Math.max(3, Math.round(asked * COINS));
-      const guard = to - from >= GUARD.long && d > GUARD.from && random(pen.rng) < GUARD.often ? Math.floor(count / 2) : -1;
+      const guard = to - from >= GUARD.long && d > GUARD.from && pen.start > GUARD.after && random(pen.rng) < GUARD.often ? Math.floor(count / 2) : -1;
       for (let i = 0; i < count; i++) {
         const t = count > 1 ? i / (count - 1) : 0;
         const z = lerp(from, to, t), cx = clamp(x(t), -7.5, 7.5), cy = clamp(y(t), -9.6, -0.8);
@@ -238,6 +239,8 @@ function shuffled(list: readonly Group[], rng: Rng): Group[] {
 const MUST: readonly Group[] = ["song", "shark", "whale", "boat", "riddle", "chain"];
 const FORK_EVERY = 33 * 11;
 const CHOICE_EVERY = 14.5 * 11;
+/** From here on the swimmer waits for the first decision. */
+const CHOICE_FROM = 84;
 const TRIES = 30;
 /** A heart to dive for comes after these parts of the way, so that a bad start is no lost swim. Who has all hearts finds a coin. */
 const GIFTS = [0.33, 0.62];
@@ -252,14 +255,14 @@ function isComplete(plan: Plan, order: Laid["order"]): boolean {
     if (riddles.length < 2 || new Set(riddles).size < riddles.length || order.filter((o) => o.group === "song").length < 2) return false;
   }
   if (MUST.some((group) => planned.includes(group) && !order.some((o) => o.group === group && o.from > plan.length * ZONES.open))) return false;
-  let fork = 0, choice = 0;
+  let fork = 0, choice = CHOICE_FROM;
   for (const o of order) {
     if (o.group === "fork") {
       if (fork && o.from - fork > FORK_EVERY) return false;
       fork = o.from;
     }
     if (!o.choice) continue;
-    if (choice && o.from - choice > CHOICE_EVERY) return false;
+    if (o.from - choice > CHOICE_EVERY) return false;
     choice = o.from + o.length;
   }
   return true;

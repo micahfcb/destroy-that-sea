@@ -8,8 +8,14 @@
 .place { position: absolute; left: 0; right: 0; bottom: calc(var(--bottom) + 5 * var(--u)); display: grid; justify-items: center; gap: min(calc(3.4 * var(--u)), 1.6cqh); pointer-events: none; animation: arrive .7s var(--rise) .1s both; }
 .place button { pointer-events: auto; }
 .place .town-name { --name: min(calc(30 * var(--u)), 21cqh); }
-.locked .town-name img { filter: saturate(.35) brightness(.62) contrast(1.05); }
+.locked .town-name img { filter: saturate(.45) brightness(.92); }
 .place-row { display: flex; align-items: center; justify-content: center; gap: calc(6 * var(--u)); min-height: calc(17 * var(--u)); }
+/* On a short screen the water is a thin band: the name stands beside the button there and leaves the town free. */
+@container stage (min-aspect-ratio: 19/10) {
+  .place { display: flex; align-items: center; justify-content: center; gap: calc(7 * var(--u)); bottom: calc(var(--bottom) + 6 * var(--u)); }
+  .place .town-name { --name: 17cqh; }
+  .place-row { gap: calc(5 * var(--u)); }
+}
 .new { font-size: calc(7 * var(--u)); font-weight: 700; color: var(--gold); text-shadow: 0 0 .5em rgba(2, 14, 34, .9); animation: made-it 1s var(--rise) .5s both; }
 .opened .town-name { animation: made-it 1.6s var(--rise) .5s both; }
 .opened::before { content: ""; position: absolute; inset: 0; background: radial-gradient(70% 90% at 50% 45%, rgba(255, 240, 196, .9), rgba(255, 184, 74, .4) 45%, transparent); animation: open-light 2.2s ease-out both; pointer-events: none; }

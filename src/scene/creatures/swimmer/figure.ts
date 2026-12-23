@@ -22,8 +22,10 @@ const TAILS: Partial<Record<Hair, typeof CROWN>> = {
   puffs: { a: [0.127, 0.901, -0.052], b: [-0.127, 0.901, -0.052], chain: false },
   braids: { a: [0.181, 0.65, -0.07], b: [-0.181, 0.65, -0.07], chain: false },
 };
+/** Looks with lamps: the alpha of their color says what shines, for the others it says how glossy a place is. */
+const LAMPS = new Set<string>(["robot"]);
 /** Looks with a file of their own, made by art/cast/swimmer.py. */
-export const SCULPTED = new Set<string>(["wave"]);
+export const SCULPTED = new Set<string>(["wave", "coral", "mint", "sunny", "berry", "storm", "shark", "astro", "dino", "robot"]);
 const bodies = new Map<string, ModelPart>();
 const worn = new Map<string, ModelPart>();
 
@@ -40,17 +42,17 @@ export function createFigure(look: LookId, flipperLevel: number, bubbleLevel: nu
   const skeleton = createSkeleton(joints);
   let triangles = 0;
   const add = (g: BufferGeometry, look: Material) => { const mesh = new Mesh(g, look); mesh.frustumCulled = false; group.add(mesh); looks.push(look); triangles += g.index!.count / 3; };
-  if (body) add(body.near, boned(skeleton.matrices, { ...body.maps, vertexColors: false, glow: 0.12, gloss: 1, rim: RIM, fade: true }));
+  if (body) add(body.near, boned(skeleton.matrices, { ...body.maps, vertexColors: false, ...(LAMPS.has(look) ? { mask: "glow" as const, glow: 1, gloss: 0.5 } : { glow: 0.12, gloss: 1 }), rim: RIM, halo: 0.4, fade: true }));
   else {
     const m = new Model();
     if (outfit.suit) buildSuit(m, outfit, fine); else buildKid(m, outfit, fine);
     const g = m.geometry();
     own.push(g);
-    add(g, boned(skeleton.matrices, { gloss: 0.6, rim: RIM, fade: true }));
+    add(g, boned(skeleton.matrices, { gloss: 0.6, rim: RIM, halo: 0.4, fade: true }));
   }
   for (const name of [`flippers${flipperLevel}`, `bubbles${bubbleLevel}`]) {
     const thing = worn.get(name)!;
-    add(thing.near, boned(skeleton.matrices, { ...thing.maps, mask: "glow", vertexColors: false, glow: 1, gloss: 0.55, rim: RIM, fade: true }));
+    add(thing.near, boned(skeleton.matrices, { ...thing.maps, mask: "glow", vertexColors: false, glow: 1, gloss: 0.55, rim: RIM, halo: 0.4, fade: true }));
   }
   return { mesh: group, skeleton, moves: new Moves(joints.chain, joints.back), triangles, dispose() { for (const g of own) g.dispose(); for (const l of looks) l.dispose(); } };
 }

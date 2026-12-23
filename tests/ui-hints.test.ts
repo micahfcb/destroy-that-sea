@@ -78,3 +78,30 @@ test("at a boss: dodge once in each fight, shoot until the first hit and again a
   assert.deepEqual(hints.done(), ["steer", "shoot"], "neither is known for good");
   assert.equal(play(createHints(["steer", "shoot"]), boss("inhale"), 1), "now", "another try is a new swim");
 });
+
+const KNOWN = ["steer", "shoot", "pop", "dive", "chain", "fork"];
+
+test("a new thing of a sea is told once, when it comes near", () => {
+  const hints = createHints(KNOWN), stream = (z: number) => swim({ things: [thing({ kind: "rock" as Thing["kind"], skin: "current", z })] });
+  assert.equal(play(hints, stream(70), 1), null, "too far away to matter");
+  assert.equal(play(hints, stream(40), 1), "stream");
+  assert.equal(play(hints, stream(40), 2), null, "read");
+  assert.equal(hints.done().includes("stream"), true);
+  assert.equal(play(createHints(hints.done()), stream(40), 1), null, "and never told again");
+});
+
+test("a shark that takes aim says hide, but only when there is something to hide behind", () => {
+  const shark = thing({ kind: "shark", skin: "blue", mood: "warn", z: 30 }), rock = thing({ kind: "rock" as Thing["kind"], skin: "ridge", z: 20, hx: 2 });
+  assert.equal(play(createHints(KNOWN), swim({ things: [shark] }), 1), null);
+  assert.equal(play(createHints(KNOWN), swim({ things: [shark, rock] }), 1), "hide");
+});
+
+test("the trick of a boss is told until the first hit, and again after two chances without one", () => {
+  const hints = createHints(KNOWN);
+  const boss = (act: string, missed = 0) => swim({ phase: "boss", boss: { act, missed, parts: [] } } as unknown as Partial<Swim>);
+  assert.equal(play(hints, boss("chargeUp"), 1), "ice");
+  assert.equal(play(hints, boss("idle"), 1), null);
+  assert.equal(play(hints, boss("chargeUp"), 1), "ice", "it has not worked yet");
+  assert.equal(play(hints, boss("chargeUp"), 1, [{ type: "bossHurt" }] as unknown as SwimEvent[]), null, "it was understood");
+  assert.equal(play(hints, boss("chargeUp", 2), 1), "ice");
+});

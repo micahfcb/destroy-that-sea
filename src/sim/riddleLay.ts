@@ -54,8 +54,8 @@ export function layLights(lay: Lay, z: number): void {
   [-5.3, 0, 5.3].forEach((x, i) => stand(lay.put("gate", z, x, -5, { skin: "door", a: symbols[doors[i]], b, phase: i }), x, DOORS_BEHIND));
 }
 
-/** Metres between two rows of gums. */
-const ROW_WAY = 21;
+/** Metres between two rows of gums: more than 2 s, enough to look at the jar, count the dots and swim over. */
+export const ROW_WAY = 26;
 const SUM_ROWS = [3, 4, 4] as const;
 /** Gums on the right way, and the largest one. */
 const SUMS = [{ picks: 2, most: 3, least: 4 }, { picks: 3, most: 3, least: 6 }, { picks: 3, most: 4, least: 8 }];

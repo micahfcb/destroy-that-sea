@@ -1,5 +1,5 @@
-"""Sharks: a heavy wedge with a hard brow. Use: python shark.py <output folder> blue|tiger|hammer"""
-from beast import *
+"""Sharks: a heavy wedge with a hard brow. Use: python shark.py <output folder> blue [size of the picture]"""
+from pack import *
 
 COATS = {"blue": dict(back=0x1b3350, side=0x3f6a8c, belly=0x9aa8ae, fin=0x182c45, iris=0xe0912a)}
 JAW = rig(jaw=lambda p: smooth(.34, .60, p[:, 2]))
@@ -18,10 +18,10 @@ def build(name):
         for i in range(5):                                                                           # gills
             z = .34 - i * .085; r = .505 - i * .006; pts = [(np.cos(a) * r * .95, .05 + np.sin(a) * r, z - np.cos(a * 2.2) * .05) for a in np.linspace(-.52 + .05 * i, .40 - .05 * i, 7)]; s.cut(tube(pts, lambda t: .016 * np.sin(np.pi * clamp(t, .06, .94)) + .001, 14), "gill", .022, both=True)
         s.cut(ball((.075, .035, 1.475), (.016, .010, .022)), "gill", .012, both=True)
-    b.part("body", body, [(0, .075, 1.585), (0, .08, 1.2), (0, .10, .8), (0, .06, .1), (0, .06, -.9), (0, .08, -1.60)], [0, .012, .035, .065, .10, .14, .18, .22, .26, .30, .34, .38, .42, .47, .53, .60, .68, .76, .84, .90, .95, .985, 1], 26, (.75, .75), (0, 1, 0), (True, True), level=(0, 0, -1), even=True, reach=.03)
+    b.part("body", body, [(0, .075, 1.585), (0, .08, 1.2), (0, .10, .8), (0, .06, .1), (0, .06, -.9), (0, .08, -1.60)], [0, .012, .035, .065, .10, .14, .18, .22, .26, .30, .34, .38, .42, .47, .53, .60, .68, .76, .84, .90, .95, .985, 1], 26, (.75, .75), (0, 1, 0), (True, True), level=(0, 0, -1), even=True, reach=.03, mid=(2, 1))
     def jaw(s):
         s.add(ball((0, -.315, .80), (.335, .150, .515)), "skin"); s.add(ball((0, -.33, 1.13), (.16, .085, .15)), "skin", .10); s.cut(ball((0, -.175, .89), (.265, .130, .44)), "gum", .022); s.add(ball((0, -.305, .84), (.13, .05, .30)), "tongue", .04)
-    b.part("jaw", jaw, [(0, -.36, 1.30), (0, -.385, .85), (0, -.36, .30)], [0, .02, .06, .12, .2, .3, .42, .55, .7, .85, 1], 20, (.5, .32), (0, -1, 0), (True, True), level=(0, 0, -1), even=True, reach=.02, rig=JAW)
+    b.part("jaw", jaw, [(0, -.36, 1.30), (0, -.385, .85), (0, -.36, .30)], [0, .02, .06, .12, .2, .3, .42, .55, .7, .85, 1], 20, (.5, .32), (0, -1, 0), (True, True), level=(0, 0, -1), even=True, reach=.02, rig=JAW, mid=(1, 1))
     # Teeth: flat blades in the curve of the mouth, leaning back.
     for i in range(8):
         a = .10 + i * .235; big = (1.0, .92, 1.05, .85, .95, .8, .8, .6)[i]; p = vec(.292 * np.sin(a), -.150 - .012 * np.sin(a), .945 + .43 * np.cos(a)); out = vec(np.sin(a), 0, np.cos(a)); tip = p + vec(0, -.105 * big, 0) - out * .018
@@ -37,6 +37,9 @@ def build(name):
     flick = rig(trail=lambda p: -.35 * smooth(-1.35, -1.7, p[:, 2]))
     b.fin("tail", [(0, .04, -1.36), (0, .34, -1.58), (0, .70, -1.86), (0, 1.02, -2.16)], [(0, .06, -1.66), (0, .30, -1.80), (0, .62, -2.02), (0, .97, -2.24)], thick=.075, rig=flick); b.fin("tail", [(0, .10, -1.36), (0, -.14, -1.56), (0, -.42, -1.80), (0, -.64, -2.04)], [(0, .08, -1.66), (0, -.10, -1.76), (0, -.36, -1.92), (0, -.59, -2.12)], thick=.07, rig=flick)
     b.eye((.300, .165, .955), .074, (.80, .10, .60), .30)
+    # Keep more rings where the head and the swimming fins show in silhouette.
+    for loft in b.l:
+        if loft.name in ("arm", "tail", "eye", "lid"): loft.mid = (1, 2)
     return b
 
 def skin(p, m):
@@ -65,5 +68,5 @@ def painter(b, coat):
 
 if __name__ == "__main__":
     b = build(sys.argv[2]); b.s.skin = skin
-    for l in b.l: l.s.skin = skin if l.name not in ("tooth", "eye") else None
-    b.finish(sys.argv[1], painter(b, COATS[sys.argv[2]]), 1024)
+    size = int(sys.argv[3]) if len(sys.argv) > 3 else 1024
+    pack(b, sys.argv[1], painter(b, COATS[sys.argv[2]]), size, plain=("tooth", "eye"))

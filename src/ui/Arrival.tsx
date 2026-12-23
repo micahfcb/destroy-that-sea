@@ -24,7 +24,7 @@ function Next({ game, end, progress }: { game: Game; end: End; progress: Progres
   if (locked && game.exists(locked) && canOpen(progress, locked)) {
     return <><Round sign="again" label="Swim again" onClick={again} /><Go sign={cityLine(locked)} onClick={() => { game.tap(); game.openAndSee(locked); }}>{CITY[locked]} <Coins money={cityPrice(locked)} /></Go></>;
   }
-  return <>{locked && game.exists(locked) && <p className="to-go"><Coins money={cityPrice(locked) - progress.money} /> to {CITY[locked]}</p>}<Go sign="again" onClick={again}>Swim again</Go></>;
+  return <>{locked && game.exists(locked) && <p className="to-go"><b>{CITY[locked]}</b><span><Coins money={cityPrice(locked) - progress.money} /> to go</span></p>}<Go sign="again" onClick={again}>Swim again</Go></>;
 }
 
 export function Arrival({ game, end, progress }: { game: Game; end: End; progress: Progress }) {
@@ -37,7 +37,7 @@ export function Arrival({ game, end, progress }: { game: Game; end: End; progres
   return (
     <section className={`screen arrival step-${step}`} onPointerDown={() => setStep(STEPS.length)}>
       <div className="sparks" aria-hidden="true">{Array.from({ length: SPARKS }, (_, i) => <i key={i} style={{ left: `${(i * 37 + 5) % 100}%`, scale: `${0.5 + ((i * 7) % 10) / 9}`, animationDelay: `${-((i * 1.7) % 9)}s`, animationDuration: `${7 + ((i * 5) % 6)}s` }} />)}</div>
-      {step > 0 && <div className="made-it"><p>You made it to</p><TownName city={end.city} level={progress.crazyLevel - 1} /></div>}
+      {step > 0 && <div className="made-it"><p>You made it to</p><TownName city={end.city} level={Math.max(0, progress.crazyLevel - 1)} /></div>}
       {step > 1 && <Goals goals={end.goals} />}
       <footer className="harvest">
         {step > 2 && <Coins className="haul" money={<CountUp to={end.money} game={game} wait={200} />} />}

@@ -4,6 +4,7 @@
  * &show=title|shop|map (map: &city=ice&locked=1) · &w=844&h=390 size of the canvas · &speed=0 stands still · &t=20 seconds that have already passed
  * &real=1 the real rules with a scripted player (&at then jumps there, also &at=boss) · &boss=octopus
  * &calm=1 the player does nothing, so that every film moment plays to its end
+ * &look=storm another swimmer
  * &find=coin&gap=-1 swims on until a coin is that far ahead (&near metres to the side)
  * &real=1&at=boss&mouth=20&depth=3 the boss holds its mouth open that far ahead, at the height of the swimmer
  * &real=1&at=boss&stage=2&open=0.6 the fight as played, 0.6 s after the mouth opened in stage 2
@@ -90,7 +91,7 @@ if (query.has("model")) {
 }
 // ?late=1 loads as the game does: the second half of the pieces only comes while the swim runs.
 if (!query.has("late")) await Promise.all(["reef-rocks", "reef-deep"].map((file) => loadModel(file).catch(() => null)));
-await scene.prepare(setup, "", "", (part) => { info.textContent = `${Math.round(part * 100)}%`; });
+await scene.prepare(setup, query.get("look") ?? "", "", (part) => { info.textContent = `${Math.round(part * 100)}%`; });
 
 let last = performance.now(), cost = 0, taken: { gaps: number[]; costs: number[] } | null = null;
 function draw(dt: number) {

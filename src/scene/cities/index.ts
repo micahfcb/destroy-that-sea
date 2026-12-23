@@ -11,6 +11,8 @@ const looks = onDemand<CityId, CityLook>("city", { beach }, {
   volcano: () => import("./volcano.ts").then((m) => m.volcano),
   candy: () => import("./candy.ts").then((m) => m.candy),
   fireice: () => import("./fireice.ts").then((m) => m.fireice),
+  candypirate: () => import("./candypirate.ts").then((m) => m.candypirate),
+  crazy: () => import("./crazy.ts").then((m) => m.crazy),
   robovolcano: () => import("./robovolcano.ts").then((m) => m.robovolcano),
 });
 

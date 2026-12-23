@@ -29,7 +29,7 @@ export const volcano: CityLook = {
       grade: { exposure: 1.02, contrast: 0.4, color: 1.04, corners: 0.42, shade: [0x28124c, 0.34], shine: [0xfff4ea, 1], pools: 0.6, net: 0, haze: 0.0172, spill: 0.55, from: 0.62 },
     },
   },
-  ground: { sand: 0x5c4c56, rock: 0x6a5a66, nightSand: 0x4a3c5c, nightRock: 0x52446a, dust: [0xff5a2a, 0xb46aff], ripples: 0.9 },
+  ground: { sand: 0x5c4c56, rock: 0x6a5a66, nightSand: 0x4a3c5c, nightRock: 0x52446a, dust: [0xff5a2a, 0xb46aff], ripples: 0.9, lift: 1.5 },
   props: volcanoProps,
   compose: composeVolcano,
   ridge: volcanoRidge,

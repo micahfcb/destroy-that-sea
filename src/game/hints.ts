@@ -68,7 +68,8 @@ export function createHints(seen: readonly string[]) {
     const held = swim.things.filter((thing) => thing.mood === "trapped" && ahead(swim, thing, 2, 40));
     return held.some((a, i) => held.some((b, j) => j > i && Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) < CHAIN_REACH));
   }
-  const told = (id: SeaHint) => (swim: Swim) => swim.phase === "swim" && swim.things.some((thing) => NEW[thing.skin] === id && ahead(swim, thing, ...TOLD));
+  /** Not in the middle of a leap: in the air the new thing cannot be seen. */
+  const told = (id: SeaHint) => (swim: Swim) => swim.phase === "swim" && swim.me.y < 0 && swim.things.some((thing) => NEW[thing.skin] === id && ahead(swim, thing, ...TOLD));
   /** Shown until the boss was hurt for the first time, and again after two chances that passed. */
   const trick = (id: TrickHint) => ({ phase, boss }: Swim) => phase === "boss" && !!boss && TRICKS[boss.act] === id && (!hit || (boss.missed ?? 0) >= DRY);
   const matters: Record<HintId, (swim: Swim) => boolean> = {

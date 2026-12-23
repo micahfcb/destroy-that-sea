@@ -114,7 +114,11 @@ def curls(s):
         comma(yaw, np.arcsin(h) * 2 / np.pi, 0.039 + 0.007 * np.sin(i * 1.9), 0.035 + 0.004 * np.sin(i * 2.7), i * 1.3, 0.25 * h)
     return o
 
-STYLES = {"tousled": tousled, "ponytail": ponytail, "puffs": puffs, "braids": braids, "bob": bob, "curls": curls}
+def tuft(s):
+    """A few locks over the brow. The rest is under a hood."""
+    return [lock(s, *a) for a in [([(-0.030, 0.892, 0.030), (0.010, 0.898, 0.090), (0.060, 0.850, 0.128), (0.092, 0.795, 0.122)], 0.040), ([(0.000, 0.892, 0.030), (-0.030, 0.892, 0.095), (-0.072, 0.842, 0.122), (-0.100, 0.800, 0.105)], 0.034), ([(0.000, 0.895, 0.040), (0.000, 0.888, 0.105), (0.012, 0.842, 0.138), (0.034, 0.800, 0.146)], 0.032)]]
+
+STYLES = {"tuft": tuft, "tousled": tousled, "ponytail": ponytail, "puffs": puffs, "braids": braids, "bob": bob, "curls": curls}
 
 
 # ---------------------------------------------------------------- strands and swing
@@ -145,7 +149,7 @@ def strands(s, p, style, share=None, stroke=None):
 
 def coils(p):
     """Tight small curls, -1 to 1."""
-    a, b, _ = cells(p + 0.004 * np.stack([noise(p, .012, i) for i in (1, 2, 3)], 1), 0.0125, 7); return clamp((b - a) / 0.0050) * 1.6 - 0.8 + 0.2 * np.sin(a * 2600)
+    a, b, _ = cells(p + 0.004 * np.stack([noise(p, .012, i) for i in (1, 2, 3)], 1), 0.0125, 7); return clamp((b - a) / 0.45) * 1.6 - 0.8 + 0.2 * np.sin(a * 2600)
 
 def swing(style, name, p, share):
     """How much of a place the two hair bones carry. A lock stays on the head at its root and swings at its end.

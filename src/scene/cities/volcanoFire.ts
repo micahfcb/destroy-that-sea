@@ -180,8 +180,8 @@ export function volcanoFire(): ScenePart {
         vSeed = own;
         vec4 h = seaHaze(p);
         vec3 c = mix(vec3(0.05, 0.035, 0.07), vec3(0.2, 0.15, 0.2), age) + uLightTop * 0.10 + uLightKey * 0.05;
-        c = mix(c, vec3(0.34, 0.40, 0.46) + uLightTop * 0.35, steam);
-        vTint = vec4(finish(mix(h.rgb, c, h.a)), sqrt(h.a) * smoothstep(0.0, 0.1, age) * (1.0 - age) * 0.85 * smoothstep(3.0, 8.0, -v.z));
+        c = mix(c, (vec3(0.34, 0.40, 0.46) + uLightTop * 0.35) * mix(1.0, 0.6, uGloom), steam);
+        vTint = vec4(finish(mix(h.rgb, c, h.a)), sqrt(h.a) * smoothstep(0.0, 0.1, age) * (1.0 - age) * 0.85 * smoothstep(3.0, mix(8.0, 14.0, steam), -v.z));
         vFire = vec3(0.8, 0.13, 0.03) * exp(-age * 9.0) * h.a;
         gl_Position = projectionMatrix * v;
       }`,
@@ -194,7 +194,8 @@ export function volcanoFire(): ScenePart {
       varying vec3 vFire;
       void main() {
         float r = length(vAt), puff = texture2D(uTile, vAt * 0.16 + vSeed * 0.37 + vec2(0.0, -uTime * 0.012)).g;
-        float cover = smoothstep(1.0, 0.25, r + (puff - 0.5) * 1.1) * smoothstep(0.1, 1.8, vBelow);
+        // The second step clears the rim, so that a thin place of the puff never shows the edge of its square.
+        float cover = smoothstep(1.0, 0.25, r + (puff - 0.5) * 1.1) * smoothstep(1.0, 0.72, r) * smoothstep(0.1, 1.8, vBelow);
         gl_FragColor = vec4(vTint.rgb * (0.82 + 0.5 * puff) + vFire * max(1.0 - r, 0.0), vTint.a * cover);
       }`,
   });

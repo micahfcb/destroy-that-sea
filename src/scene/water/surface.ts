@@ -47,26 +47,32 @@ uniform float uIce;
 uniform sampler2D uIceMap;
 vec3 iceBelow(vec3 water, vec3 v, float far, float sun) {
   vec4 p = texture2D(uIceMap, vSea / 48.0), q = texture2D(uIceMap, vSea.yx / 16.0);
-  float there = smoothstep(0.0, 0.03, uIce - p.g), blur = far * 0.0009;
+  p.r *= p.r;
+  float there = smoothstep(0.0, 0.03, uIce - p.g), blur = far * 0.0009 + far * far * 0.00002;
   // Some cracks are wide open, others only a line.
-  float wide = 0.012 + 0.05 * smoothstep(0.35, 0.75, q.a) + 0.03 * smoothstep(0.55, 0.9, p.a);
+  float wide = 0.012 + 0.08 * smoothstep(0.42, 0.8, p.a);
   float open = 1.0 - smoothstep(wide, wide + 0.02 + blur, p.r);
   float hair = (1.0 - smoothstep(0.01, 0.07 + blur * 3.0, q.b)) * smoothstep(45.0, 10.0, far);
   float thick = smoothstep(0.05, 0.6, p.r) * (0.75 + 0.5 * p.g);
   vec3 day = uTop * 1.25 + uSunGlow * (0.4 + 2.0 * sun) + uSkyLow * 0.2;
   // At night the northern light wanders over the ice: green here, violet there.
   day *= mix(vec3(1.0), mix(vec3(0.7, 1.35, 1.0), vec3(1.5, 0.65, 1.6), smoothstep(0.35, 0.65, texture2D(uTile, vSea / 120.0 + uTime * 0.004).g)), uGloom);
+  // Snow lies on the open cracks here and there.
+  day *= 0.8 + 0.4 * q.a;
   vec3 c = mix(uTop * 0.95, uMid * 0.72, thick) * (0.72 + 0.56 * q.a) + uSunGlow * sun * 0.5 * (1.0 - 0.7 * thick);
   c += day * hair * (0.08 + 0.14 * (1.0 - thick));
   if (uRich > 0.5) {
     // The same crack at the upper side of the ice, a metre higher: what lies between is its lit wall.
     float up = texture2D(uIceMap, (vSea + v.xz / max(v.y, 0.16) * 0.9) / 48.0).r;
+    up *= up;
     float high = 1.0 - smoothstep(wide, wide + 0.03 + blur, up);
     c = mix(c, mix(uTop * 1.25, day, 0.4), max(open - high, 0.0) * 0.9);
     open *= 0.35 + 0.65 * high;
   }
   c = mix(c * mix(0.72, 1.0, uGloom), day * mix(0.85, 1.0, uGloom), open);
-  return mix(water, c, there);
+  // A plate that is missing begins behind the same bright line, so its border is as smooth as the crack.
+  // Where a mixed sea has nearly no ice, the water stays free of it.
+  return mix(mix(water, day * mix(0.85, 1.0, uGloom), open * smoothstep(0.1, 0.4, uIce)), c, there);
 }`;
 
 const below = /* glsl */ `${hazeGlsl}
@@ -151,6 +157,7 @@ void main() {
     float slant = 0.17 / max(-v.y, 0.05);
     vec2 lift = vec2(-v.x, v.z) * slant;
     vec4 p = texture2D(uIceMap, vSea / 48.0), q = texture2D(uIceMap, (vSea + lift) / 48.0);
+    p.r *= p.r; q.r *= q.r;
     // A lane of open water leads to the city, right through the swimmer.
     float bend = 1.6 * sin(vSea.y * 0.19) + 0.8 * sin(vSea.y * 0.47), soft = far * 0.001;
     float side = smoothstep(0.0, 0.03, uIce - p.g) * smoothstep(0.1, 0.12 + soft, p.r) * smoothstep(6.0, 6.3 + soft * 9.0, abs(vWorld.x) + bend);

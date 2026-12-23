@@ -42,6 +42,8 @@ export type ToyOptions = {
   gloss?: number;
   /** Edge light color in the deep. */
   rim?: number;
+  /** Soft cool light on the edges of dark parts in the deep, 0 to 1, whatever color `rim` has. So the player never loses a swimmer in dark clothes. */
+  halo?: number;
   /** Light that the thing gives itself, 0 to 1. `aGlow` on the vertices multiplies it when present. */
   glow?: number;
   transparent?: boolean;
@@ -160,7 +162,7 @@ void main() {
 const fragmentShader = /* glsl */ `
 ${hazeGlsl}${lightGlsl}
 uniform vec3 uColor, uRimColor;
-uniform float uGloss, uGlow, uOpacity, uGrain, uThrough, uReliefPower, uFrost;
+uniform float uGloss, uGlow, uOpacity, uGrain, uThrough, uReliefPower, uFrost, uHalo;
 uniform sampler2D uMap, uRelief;
 uniform vec4 uPeek;
 varying vec3 vBase, vN, vView, vGrain, vBounce;
@@ -234,6 +236,9 @@ void main() {
     self *= smoothstep(12.0, 80.0, close);
   #endif
   float outline = 1.0 - clamp(dot(n, v), 0.0, 1.0);
+  #ifdef HALO
+    float halo = outline * outline * uHalo * uGloom;
+  #endif
   outline *= outline * outline;
   #ifdef RELIEF
     n = relieved(n);
@@ -265,6 +270,10 @@ void main() {
   #ifdef GRAIN
     // Stone does not shine itself. Living dust sits on it, in two colors.
     shine = uRimColor * outline * uRim * 0.45 + mix(vec3(0.05, 0.75, 1.0), vec3(0.75, 0.2, 1.0), smoothstep(0.42, 0.6, spots.g)) * spots.a * self * 2.6;
+  #endif
+  #ifdef HALO
+    // Bright colors read well without it, and it would bleach them.
+    shine += vec3(0.32, 0.66, 0.95) * halo * mix(0.5, 1.0, vShade) * clamp(1.0 - 1.6 * max(base.r, max(base.g, base.b)), 0.0, 1.0);
   #endif
   // At an edge the chip may guess a value just below 0, and the root of that is a black dot.
   float keep = max(vHaze.a, 0.0);
@@ -299,6 +308,7 @@ export function toy(options: ToyOptions = {}): ShaderMaterial {
       uGrain: { value: options.grain ?? 0 },
       uThrough: { value: options.through ?? 0 },
       uFrost: { value: options.frost ?? 0 },
+      uHalo: { value: options.halo ?? 0 },
       uContact: { value: options.contact ?? 0 },
       uMap: { value: map ?? null },
       uRelief: { value: relief ?? null },
@@ -308,7 +318,7 @@ export function toy(options: ToyOptions = {}): ShaderMaterial {
     },
     defines: {
       MASK: map ? MASKS[options.mask ?? "gloss"] : 0,
-      ...((map || relief) && { MAPPED: 1 }), ...(relief && { RELIEF: 1 }), ...(options.through && { THROUGH: 1 }), ...(options.contact && { CONTACT: 1 }), ...(options.fade && { FADE: 1 }), ...(options.frost && { FROST: 1 }),
+      ...((map || relief) && { MAPPED: 1 }), ...(relief && { RELIEF: 1 }), ...(options.through && { THROUGH: 1 }), ...(options.contact && { CONTACT: 1 }), ...(options.fade && { FADE: 1 }), ...(options.frost && { FROST: 1 }), ...(options.halo && { HALO: 1 }),
       ...(options.sway && { SWAY: 1 }), ...(options.wakes && { WAKES: 1 }), ...(options.far && { FAR: 1 }), ...(options.grain && { GRAIN: 1 }),
       ...(options.clear && { CLEAR: 1 }), ...(options.dissolve && { DISSOLVE: 1 }),
     },

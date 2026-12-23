@@ -59,7 +59,7 @@ export function tipFor({ by, skin, breathless, boss }: Pick<End, "by" | "skin" |
   return "Look far ahead";
 }
 /** The rendered picture of who it was. A rock, a buoy and other things without a picture show the empty heart. */
-const PORTRAITS = new Set(["fish-clown", "fish-tang", "fish-puff", "fish-angler", "shark-blue", "shark-tiger", "shark-hammer", "whale-hump", "boat-fisher", "boat-sail", "boat-speed", "boss-puffer"]);
+const PORTRAITS = new Set(["fish-clown", "fish-tang", "fish-puff", "fish-angler", "shark-blue", "shark-tiger", "shark-hammer", "whale-hump", "boat-fisher", "boat-sail", "boat-speed", "boss-puffer", "boss-walrus", "boss-octopus", "boss-eel", "boss-roboshark", "boss-gummywhale"]);
 export function culprit({ by, skin, boss }: Pick<End, "by" | "skin" | "boss">): string {
   const name = boss ? `boss-${boss.id}` : `${by}-${skin}`;
   return PORTRAITS.has(name) ? name : "heart-empty";

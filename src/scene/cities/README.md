@@ -19,6 +19,7 @@
 | `ridge` | Optional: the rock that the rules put into the way. It must fill the box of the rules |
 | `skyline` | The town at the end, front at z = 0, water line at y = 0. The engine moves it. `townBuild.ts` helps |
 | `extra` | Optional: something that moves all over this sea. A normal `ScenePart` |
+| `mix` | Only for a mix of two or three seas: what each has of the other (`guests`), waters of its own (`seas`), kinds of its own (`own`). Examples: `fireice.ts`, `candypirate.ts`, `crazy.ts` |
 
 The shape of the sea floor (`../water/land.ts`) is the same for all cities.
 

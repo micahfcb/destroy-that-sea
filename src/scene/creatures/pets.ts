@@ -1,12 +1,14 @@
 /** The pet beside the swimmer. Its trick shows on its whole body: the turtle pulls, the dolphin shoots, the puffer protects. */
 import { Euler, Group, Matrix4, Quaternion, Vector3 } from "three";
-import type { PetId } from "../../contract.ts";
+import type { PetId, Tier } from "../../contract.ts";
 import { clamp, toward } from "../ease.ts";
 import type { ScenePart } from "../parts.ts";
-import { Shoal, newPose, swimming } from "./build/bend.ts";
+import { newPose } from "./build/bend.ts";
+import { loadAnimal } from "./build/sculpted.ts";
 import { pets } from "./cast/pets.ts";
 import { AIR, CYAN, GOLD } from "./effects/recipes.ts";
 import { SHAPE } from "./effects/shapes.glsl.ts";
+import { Herd } from "./life/herd.ts";
 import type { Shared } from "./shared.ts";
 
 const LONG: Record<PetId, number> = { turtle: 0.62, dolphin: 0.85, puffer: 0.5 };
@@ -15,23 +17,30 @@ const place = new Matrix4(), at = new Vector3(), size = new Vector3(), q = new Q
 export function createPets(shared: Shared): ScenePart {
   const group = new Group();
   group.name = "pets";
-  const built = new Map<PetId, Shoal>(), pose = newPose();
+  const built = new Map<PetId, Herd>(), loads = new Map<PetId, Promise<void>>(), pose = newPose();
+  let tier: Tier = "mid", disposed = false;
   let vx = 0, vy = 0, cycle = 0, saved = 0, spin = 0, ring = 0;
 
-  function herd(id: PetId): Shoal {
-    let h = built.get(id);
-    if (!h) {
-      const s = pets[id];
-      h = new Shoal(s.model!(1).geometry(), swimming(s.build, { gloss: 0.8, ...s.look }), 1);
-      built.set(id, h);
-      group.add(h.mesh);
-    }
-    return h;
+  function load(id: PetId): Promise<void> {
+    const pending = loads.get(id);
+    if (pending) return pending;
+    const species = pets[id];
+    const work = loadAnimal(species.file, species.light).then((model) => {
+      if (disposed) return;
+      const herd = new Herd(species, model);
+      herd.setTier(tier);
+      built.set(id, herd);
+      group.add(herd.group);
+    }).catch((error: unknown) => {
+      console.error("scene: a pet could not load", id, error);
+    });
+    loads.set(id, work);
+    return work;
   }
 
   return {
     group,
-    prepare(setup) { if (setup.pet) herd(setup.pet); saved = 0; },
+    prepare(setup) { saved = 0; if (setup.pet) return load(setup.pet); },
     event(event) { if (event.type === "saved") saved = 1; },
     update(frame) {
       for (const h of built.values()) h.begin();
@@ -54,13 +63,24 @@ export function createPets(shared: Shared): ScenePart {
         turn.set(clamp(vy * 0.07, -0.6, 0.6), Math.PI + (shop ? time * 0.7 : clamp(-vx * 0.06, -0.6, 0.6)), clamp(vx * 0.07, -0.6, 0.6) + spin);
         const k = LONG[pet.id] / pets[pet.id].half[2];
         place.compose(at.set(x, y, z), q.setFromEuler(turn), size.setScalar(k));
-        herd(pet.id).put(place, pose);
+        const herd = built.get(pet.id);
+        if (herd) herd.put(place, pose, 0);
+        else void load(pet.id);
         tricks(pet.id, busy, x, y, frame.z - z, dt);
       }
       for (const h of built.values()) h.end();
     },
-    setTier() {},
-    dispose() { for (const h of built.values()) h.dispose(); built.clear(); },
+    setTier(next) {
+      tier = next;
+      for (const h of built.values()) h.setTier(tier);
+    },
+    dispose() {
+      disposed = true;
+      for (const h of built.values()) h.dispose();
+      built.clear();
+      loads.clear();
+      group.clear();
+    },
   };
 
   /** Rings run toward the turtle while it pulls treasure. */

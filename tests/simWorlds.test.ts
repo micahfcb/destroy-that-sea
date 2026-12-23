@@ -201,6 +201,25 @@ test("eel: leaving the glowing lane is enough, and rocks from the crack above it
   assert.equal(slow.me.hearts, 2, "who stays in the lane is hit");
 });
 
+test("eel: every second time the sparks are a net: a window for who stays calm, and a wall for who always moves", () => {
+  const calm = duel("eel", "sparks", 1);
+  // The ring comes first or second, so wait for the net.
+  while (calm.boss!.data[9] % 2 === 0) {
+    until(calm, () => calm.boss!.act === "weave");
+    calm.me.safe = 99;
+    until(calm, () => calm.boss!.act === "sparks", 60);
+  }
+  calm.me.safe = 0;
+  const { hearts } = calm.me;
+  until(calm, () => calm.boss!.act !== "sparks", 3);
+  assert.equal(calm.me.hearts, hearts);
+  for (let seed = 1; seed <= 6; seed++) {
+    const sea = newSea({ themes: ["volcano"], city: "volcano", bosses: ["eel"], seed, atBoss: 1 });
+    while (sea.phase !== "lost" && sea.phase !== "arrival" && sea.time < 400) stepSwim(sea, pilot(sea, "circler"), STEP);
+    assert.equal(sea.phase, "lost", `seed ${seed}`);
+  }
+});
+
 test("robot: the door that goes on with the row of lights is right, and the row can be known", () => {
   for (let seed = 1; seed <= 12; seed++) {
     const level = 1 + (seed % 3);

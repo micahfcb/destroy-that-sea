@@ -84,8 +84,8 @@ const opening: Pattern[] = [
     place(p) {
       p.keys(8, 68);
       p.coins(6, 20, 40, (t) => 3 * Math.sin(t * 6), () => -5);
-      p.hazard("mast", 34, 1.5, -5);
-      p.hazard("mast", 46, -2, -5, { quiet: true });
+      p.hazard("mast", 34, 2.8, -5);
+      p.hazard("mast", 46, -3, -5, { quiet: true });
     },
   },
 ];
@@ -205,7 +205,7 @@ export const pirate: CityRules = {
   id: "pirate",
   length: 1250,
   boss: "octopus",
-  hard: 0.04,
+  hard: 0.12,
   skins: { fish: ["clown"], shark: ["tiger", "hammer"], whale: ["hump"], boat: ["sail"] },
   hazards: { wreck, mast, barrel, cannonball, net },
   patterns: [...hazards, ...thinking],

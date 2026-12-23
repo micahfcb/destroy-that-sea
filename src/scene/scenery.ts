@@ -26,13 +26,15 @@ const REACH: Record<Tier, number> = { low: 30, mid: 46, high: 64 };
 const PAST = 3.5, WIDER = 1.02;
 /** Triangles the scenery may use. Where more would stand, full shapes give way to light ones nearer, and small things go sooner. */
 const TRIANGLES: Record<Tier, number> = { low: 38_000, mid: 66_000, high: 94_000 };
+/** A row that needs both shapes takes two draws. If full shapes alone cost no more than this many triangles, it takes one. */
+const JOIN: Record<Tier, number> = { low: 700, mid: 0, high: 0 };
 /** Metres ahead where the haze still hides what comes new. */
 const HIDDEN = 62;
 /** The way of the swimmer with room for the body: nothing of the scenery may reach in. */
 const WAY = 8.8, WAY_LOW = -10.4;
 const RANK: Record<Tier, number> = { low: 0, mid: 1, high: 2 };
 
-type Row = { look: CityLook; prop: Prop; copies: Copies; wide: number; /** Half its size along its own x and z. */ halfX: number; halfZ: number; tall: number; /** Triangles of the full and of the light shape. */ near: number; far: number };
+type Row = { look: CityLook; prop: Prop; copies: Copies; wide: number; /** Half its size along its own x and z. */ halfX: number; halfZ: number; tall: number; /** Triangles of the full and of the light shape. */ near: number; far: number; /** Copies with the full shape now, and the triangles that full shapes for all would add. */ full: number; extra: number };
 /** One copy: which row, its rank, matrix, color, and where its halo floats. */
 type Copy = { row: number; rank: number; matrix: Matrix4; color: Color; x: number; y: number; z: number; size: number; /** Half its width in metres. */ wide: number; tall: number; /** It stands on the ground. */ low: boolean };
 
@@ -41,6 +43,8 @@ type Slot = { chunk: number; count: number; copies: Copy[] };
 const turn = new Quaternion(), angles = new Euler(), at = new Vector3(), scale = new Vector3();
 const halo = new Color();
 
+/** One loaded or built shape. A dressed one is a shape of its own. */
+const keyOf = ({ file, part, dress }: Prop) => `${file} ${part}${dress ? " dressed" : ""}`;
 const faces = (g: ModelPart["near"]) => (g.index ?? g.attributes.position).count / 3;
 
 export function createScenery() {
@@ -53,7 +57,7 @@ export function createScenery() {
 
   const parts = new Map<string, ModelPart>();
   async function load(prop: Prop) {
-    const key = `${prop.file} ${prop.part}`;
+    const key = keyOf(prop);
     if (parts.has(key)) return;
     if (prop.make) {
       const near = prop.make(false), far = prop.make(true);
@@ -62,7 +66,9 @@ export function createScenery() {
       return;
     }
     const model = await loadModel(prop.file);
-    if (model.names.includes(prop.part)) parts.set(key, model.part(prop.part));
+    if (!model.names.includes(prop.part)) return;
+    const part = model.part(prop.part);
+    parts.set(key, prop.dress ? { ...part, near: prop.dress(part, false), far: prop.dress(part, true) } : part);
   }
 
   function clear() {
@@ -79,7 +85,7 @@ export function createScenery() {
   /** Makes the draw calls of all props whose model is there and that have none yet. */
   function build() {
     for (const look of looks) for (const prop of Object.values(look.props)) {
-      const part = parts.get(`${prop.file} ${prop.part}`);
+      const part = parts.get(keyOf(prop));
       if (!part || rows.some((w) => w.look === look && w.prop === prop)) continue;
       const { map } = part.maps, key = `${prop.file} ${map?.uuid} ${JSON.stringify(prop.look)}`;
       if (!materials.has(key)) {
@@ -89,7 +95,7 @@ export function createScenery() {
       }
       const copies = createCopies(part, materials.get(key)!, prop.room, materials.get(`${key} far`)!);
       group.add(copies.group);
-      rows.push({ look, prop, copies, wide: Math.max(part.size.max.x, -part.size.min.x, part.size.max.z), halfX: Math.max(part.size.max.x, -part.size.min.x), halfZ: Math.max(part.size.max.z, -part.size.min.z), tall: part.size.max.y, near: faces(part.near), far: faces(part.far) });
+      rows.push({ look, prop, copies, wide: Math.max(part.size.max.x, -part.size.min.x, part.size.max.z), halfX: Math.max(part.size.max.x, -part.size.min.x), halfZ: Math.max(part.size.max.z, -part.size.min.z), tall: part.size.max.y, near: faces(part.near), far: faces(part.far), full: 0, extra: 0 });
     }
   }
 
@@ -105,7 +111,7 @@ export function createScenery() {
     }
     if (late || waiting) return;
     waiting = true;
-    const wanted = looks.flatMap((l) => Object.values(l.props)).filter((p) => p.late && !parts.has(`${p.file} ${p.part}`));
+    const wanted = looks.flatMap((l) => Object.values(l.props)).filter((p) => p.late && !parts.has(keyOf(p)));
     if (!wanted.length) return;
     late = "loading";
     // Without them the swim goes on, and the next one tries again.
@@ -169,7 +175,7 @@ export function createScenery() {
       const { here, other, side } = placeAt(swim, z + LONG / 2), seeded = (more: number) => random(seed * 7919 + chunk * 131 + more);
       lookOf(here).compose(spot, seeded(0), putter(slot, lookOf(here), (x) => !side || x * side < 0));
       if (side) lookOf(other).compose(spot, seeded(1), putter(slot, lookOf(other), (x) => x * side > 0));
-      plan.guests(spot, seeded(2), (city) => putter(slot, lookOf(city), () => true), here, side);
+      plan.guests(spot, seeded(2), (city) => putter(slot, city === "own" ? plan.own! : lookOf(city), () => true), here, side, other);
       return;
     }
     const theme = lookOf(swim.theme).id, next = lookOf(swim.nextTheme).id, share = swim.themeMix;
@@ -217,12 +223,18 @@ export function createScenery() {
     share = Math.abs(z - packedAt) > STEP * 3 ? 1 : Math.min(1, share + 0.06);
     while (share > 0.2 && weigh(share) > TRIANGLES[tier]) share -= 0.05;
     packedAt = z;
-    for (const { copies } of rows) copies.begin();
+    for (const row of rows) { row.copies.begin(); row.full = row.extra = 0; }
     shade.begin();
+    const isLight = (c: Copy, ahead: number) => ahead > c.wide * FULL[tier] * share + STEP;
     for (let i = 0; i < count; i++) {
-      const { copy: c, ahead } = seen[i];
+      const { copy: c, ahead } = seen[i], row = rows[c.row];
       if (ahead > reachOf(c) * share) continue;
-      rows[c.row].copies.put(c.matrix, c.color, ahead > c.wide * FULL[tier] * share + STEP);
+      if (isLight(c, ahead)) row.extra += row.near - row.far; else row.full++;
+    }
+    for (let i = 0; i < count; i++) {
+      const { copy: c, ahead } = seen[i], row = rows[c.row];
+      if (ahead > reachOf(c) * share) continue;
+      row.copies.put(c.matrix, c.color, isLight(c, ahead) && !(row.full && row.extra <= JOIN[tier]));
       // Only what stands on the ground, is large enough to be missed, and near enough to be seen.
       if (c.low && c.wide > (tier === "low" ? 1 : 0.5) && ahead < (tier === "low" ? 26 : 40)) shade.add(c.x, c.z, Math.min(c.wide * 1.15, 4.4), Math.min(c.tall, 6));
     }

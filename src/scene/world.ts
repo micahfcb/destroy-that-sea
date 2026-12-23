@@ -46,7 +46,9 @@ export function createWorld(warm: (what: Object3D) => Promise<void>) {
       if (!sea.iceMap.value && setup.themes.some((t) => lookOf(t).ceiling)) { sea.iceMap.value = paintIce(SHARP[tier]); await pause(); }
       // The title always shows the beach, so its scenery stays ready.
       const looks = [...new Set([...setup.themes, "beach" as const].map(lookOf))];
-      await Promise.all([scenery.use(looks), floor.dress(tier, looks)]);
+      // Only a designed mix has kinds of its own.
+      const own = setup.themes.length > 1 ? lookOf(setup.city).mix?.own : undefined;
+      await Promise.all([scenery.use(own ? [...looks, own] : looks), floor.dress(tier, looks)]);
       for (const [one, part] of extras) part.group.visible = looks.includes(one);
       for (const one of looks) {
         if (one.extra && !extras.has(one)) { const part = one.extra(); part.setTier(tier); extras.set(one, part); open.add(part.group); }

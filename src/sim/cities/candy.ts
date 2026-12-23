@@ -15,6 +15,7 @@ import { hunt } from "../animals/fish.ts";
 import { lerp, smooth } from "../maths.ts";
 import { push } from "../motion.ts";
 import { fork } from "../puzzles.ts";
+import { ROW_WAY } from "../riddleLay.ts";
 import { BODY } from "../rules.ts";
 import { wreck } from "./pirate.ts";
 import type { Beat, CityRules, HazardRules, Pattern, Placer } from "./types.ts";
@@ -67,7 +68,7 @@ function sweets(p: Placer): void {
   p.sum(4);
   p.coins(3, 8, 16, () => 0, () => -8);
 }
-const SWEETS_WAY = 94;
+const SWEETS_WAY = 4 * ROW_WAY + 6;
 
 const opening: Pattern[] = [
   {
@@ -145,7 +146,7 @@ const thinking: Pattern[] = [
     id: "sumAndSticks", group: "riddle", length: SWEETS_WAY, choice: "which gums fill the jar exactly",
     place(p) {
       sweets(p);
-      for (let row = 0; row < 3; row++) pop(p, 36 + row * 21, row % 2 ? 2.4 : -2.4, -5, row > 0);
+      for (let row = 0; row < 3; row++) pop(p, 19 + (row + 1) * ROW_WAY - 6, row % 2 ? 2.4 : -2.4, -5, row > 0);
     },
   },
   {

@@ -73,7 +73,8 @@ const opening: Pattern[] = [
   {
     id: "firstVents", group: "hazard", length: 62, choice: "which vent sleeps when I get there",
     place(p) {
-      vents(p, 24, 1);
+      // One vent alone shows its beat. Then three take turns.
+      p.hazard("geyser", 22, 0, -5, { hx: 1.8 });
       vents(p, 54, 1, true);
       p.coins(4, 4, 14, () => 0, () => -5);
     },
@@ -166,7 +167,9 @@ const thinking: Pattern[] = [
     // The turn of the vents, long enough to learn it. The last row has the chests.
     id: "ventSong", group: "riddle", length: 92, choice: "learn the turn: where will the next hole be",
     place(p) {
-      for (let row = 0; row < 3; row++) vents(p, 22 + row * 24, 1, row > 0);
+      // A wrong guess costs a heart here, so there are only two rows at first, with more time between them.
+      const rows = p.d > 0.6 ? 3 : 2;
+      for (let row = 0; row < rows; row++) vents(p, 22 + (row * 48) / (rows - 1), 1, row > 0);
       p.chest(82, -5);
       p.chest(82, 0);
       p.chest(82, 5);
@@ -187,7 +190,7 @@ export const volcano: CityRules = {
   id: "volcano",
   length: 1340,
   boss: "eel",
-  hard: -0.12,
+  hard: 0,
   skins: { fish: ["clown", "clown", "ember"], shark: ["blue", "hammer"], whale: ["hump"], boat: ["fisher", "speed"] },
   hazards: { geyser, heatStream, rock, crust, smoke },
   patterns: [...hazards, ...thinking],

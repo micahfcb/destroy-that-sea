@@ -24,8 +24,8 @@
 .ready-line i { display: block; height: 100%; background: linear-gradient(90deg, #7FE3E8, #EFFFFE); transform-origin: 0 0; transition: transform .4s; }
 
 /* Three goals: side by side where a place is shown, one below the other beside a menu. */
-.goals { display: flex; justify-content: center; gap: calc(8 * var(--u)); }
-.goals li { display: grid; justify-items: center; gap: calc(1.6 * var(--u)); width: calc(38 * var(--u)); text-align: center; line-height: 1.12; animation: arrive .9s var(--rise) calc(.55s + var(--i) * .2s) both; }
+.goals { display: flex; justify-content: center; gap: calc(2 * var(--u)); }
+.goals li { display: grid; justify-items: center; gap: calc(1.6 * var(--u)); width: calc(46 * var(--u)); text-align: center; white-space: nowrap; line-height: 1.12; animation: arrive .9s var(--rise) calc(.55s + var(--i) * .2s) both; }
 .goals li > span:last-child { font-size: max(20px, calc(5.2 * var(--u))); font-weight: 700; text-shadow: 0 0 .5em rgba(2, 14, 34, .95), 0 0 .16em rgba(2, 14, 34, .6); }
 .goals .medal { width: calc(19 * var(--u)); height: calc(19 * var(--u)); }
 .goals .medal-thing { opacity: 1; }
@@ -81,6 +81,8 @@
 .made-it p { font-size: calc(7 * var(--u)); text-shadow: 0 0 .5em rgba(2, 14, 34, .9); animation: arrive .9s var(--rise) both; }
 .made-it .town-name { --name: calc(31 * var(--u)); margin-top: calc(-4.4 * var(--u)); animation: made-it 1.3s var(--rise) .2s both; }
 @keyframes made-it { from { opacity: 0; transform: scale(1.35); filter: brightness(3); } }
+/* On a short screen the goals reach up into the town, so the town goes dark behind them. */
+@container stage (min-aspect-ratio: 19/10) { .arrival { background: linear-gradient(rgba(2, 14, 34, .5), rgba(2, 14, 34, .12) 34%, rgba(2, 14, 34, .62) 52%, rgba(2, 11, 28, .9)); } }
 .arrival .goals { position: absolute; left: 0; right: 0; bottom: calc(var(--bottom) + 24 * var(--u)); }
 .arrival .goals li { animation-delay: calc(var(--i) * .42s); }
 .arrival .goals li.done .medal::after { animation: star-in .8s var(--settle) calc(.35s + var(--i) * .42s) both; }
@@ -88,7 +90,9 @@
 .harvest { position: absolute; left: var(--left); right: var(--right); bottom: var(--bottom); height: calc(18 * var(--u)); display: flex; align-items: center; gap: calc(3.4 * var(--u)); }
 .harvest > * { animation: arrive .7s var(--rise) both; }
 .haul { font-size: calc(11 * var(--u)); color: var(--gold); text-shadow: 0 0 .5em rgba(2, 14, 34, .8); }
-.to-go { display: flex; align-items: center; gap: .4em; font-size: calc(5.6 * var(--u)); font-weight: 700; white-space: nowrap; }
+.to-go { display: grid; justify-items: end; line-height: 1.2; margin-right: calc(1.5 * var(--u)); font-size: max(20px, calc(5.2 * var(--u))); font-weight: 700; white-space: nowrap; text-shadow: 0 0 .5em rgba(2, 14, 34, .9); }
+.to-go b { color: var(--gold); }
+.to-go span { display: flex; align-items: center; gap: .35em; }
 .sparks { position: absolute; inset: 0; }
 .sparks i { position: absolute; bottom: -4%; width: calc(1.6 * var(--u)); height: calc(1.6 * var(--u)); border-radius: 50%; background: radial-gradient(#FFF6D8, rgba(255, 211, 104, .7) 40%, transparent 70%); animation: float-up 8s linear infinite; }
 @keyframes float-up { 0% { transform: none; opacity: 0; } 15% { opacity: .9; } 50% { transform: translate(3cqw, -55cqh); } 100% { transform: translate(-1cqw, -108cqh); opacity: 0; } }

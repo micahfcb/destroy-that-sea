@@ -129,11 +129,13 @@ function speed(): Model {
   return m;
 }
 
-const species = (model: () => Model, half: Species["half"], hub: readonly [number, number]): Species => ({
-  build: { nose: 4.5, long: 9, waves: 0, hub }, half, model, look: { gloss: 0.75, rim: 0x9fe8ff }, room: 4,
+// Made by art/cast/boats.py. Their maps say what shines: windows, lamps and the cold light under the speedboat. The shapes above stand in until the file is here.
+const species = (name: string, model: () => Model, half: Species["half"], hub: readonly [number, number]): Species => ({
+  build: { nose: 4.5, long: 9, waves: 0, hub }, half, model, file: [`boat-${name}`], late: true, light: [1, 1],
+  look: { mask: "glow", glow: 1.8, gloss: 0.6, rim: 0x4f9fb8 }, room: 4,
 });
 export const boats: Record<string, Species> = {
-  fisher: species(fisher, [1.7, 1.5, 4.5], [0, -0.85]),
-  sail: species(sail, [1.4, 1.5, 4.5], [0, 0]),
-  speed: species(speed, [1.6, 1.5, 4.5], [0, -0.72]),
+  fisher: species("fisher", fisher, [1.7, 1.5, 4.5], [0, -0.85]),
+  sail: species("sail", sail, [1.4, 1.5, 4.5], [0, 0]),
+  speed: species("speed", speed, [1.6, 1.5, 4.5], [0, -0.72]),
 };

@@ -138,14 +138,14 @@ export function createLife(): Life {
   function lights(t: Thing, m: Memory, species: Species, frame: Frame, k: number): void {
     const dark = sea.gloom.value, { eye } = species.build;
     if (t.kind === "shark" && eye) {
-      const threat = t.mood === "warn" || t.mood === "attack" || t.mood === "angry", power = (0.06 + 0.2 * dark) * (threat ? 1.25 : 1) * Math.min(1, m.pose.glow);
+      const threat = t.mood === "warn" || t.mood === "attack" || t.mood === "angry", power = (0.03 + 0.09 * dark) * (threat ? 1.25 : 1) * Math.min(1, m.pose.glow);
       for (const side of SIDES) {
         spot.set(eye[0] * side, eye[1], eye[2] + 0.1).applyMatrix4(place);
         glows.add(spot.x, spot.y, spot.z, (threat ? 0.46 : 0.4) * k, EYES, power);
       }
     }
-    // Anger is a red light that beats, so it shows on red animals and for small pictures too.
-    if (t.mood === "angry") glows.add(at.x, at.y, at.z, 1.5 * t.hz, 0xff3418, 0.5 + 0.2 * Math.sin(frame.time * 14));
+    // Anger is a warm light that beats, so it shows on red animals and for small pictures too.
+    if (t.mood === "angry") glows.add(at.x, at.y, at.z, 1.5 * t.hz, 0xff7a30, 0.36 + 0.14 * Math.sin(frame.time * 14));
     if (species.halo) glows.add(at.x, at.y, at.z, species.halo.size * k, species.halo.color, 0.42 + 0.12 * Math.sin(frame.time * 5 + t.id));
     if (t.kind === "fish" && species.lamp) {
       spot.set(...species.lamp).applyMatrix4(place);

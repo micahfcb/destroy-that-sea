@@ -30,11 +30,12 @@ class Beast:
         t = np.linspace(0, 1, 14); wide = lambda u: np.interp(u, t, half); mean = float(half.mean()); f = thick / 2 / mean
         row = len(self.s.rows); self.s.add(tube(mid, wide, 26, f, across), mat); start = mid[0] - way[0] * root
         self.l.append(Loft(name, self.s.only(row, len(self.s.rows)), [mid[0], *mid[1:-1:3], mid[-1]], [0, *np.linspace(.12, .86, rings - 4), .94, .985, 1], sides, (lambda u: wide(u) * 1.5, lambda u: wide(u) * f * 2.0), across, (False, True), both=both, rig=rig, zoom=zoom, reach=max(thick * .3, .006), even=not both))
-    def eye(self, at, r, look, cover=0.36, lid="lid", side=12, under=0):
-        """A ball that turns and a lid that closes. Only the left one, the right one is its mirror."""
+    def eye(self, at, r, look, cover=0.36, lid="lid", side=12, under=0, roll=0):
+        """A ball that turns and a lid that closes. Only the left one, the right one is its mirror.
+        roll: turns the upper lid around the look. Above 0 its outer end hangs lower, which looks kind, below 0 it looks angry."""
         at, look = vec(*at), norm(vec(*look)); self.eye_at, self.eye_look, self.eye_r = at, look, r
         self.part("eye", lambda s: s.add(ball(at, r), "eye"), [at - look * r * .3, at + look * r * .98], [0, .3, .55, .75, .9, 1], side, (r * 1.5, r * 1.5), (0, 1, 0), (False, True), both=True, rig=rig(part=1), zoom=2.2, reach=r * .1)
-        up = norm(vec(0, 1, 0) - look * look[1]); n = norm(up - look * cover); R = r * 1.10
+        up = norm(vec(0, 1, 0) - look * look[1]); n = norm(up - look * cover); n = n * np.cos(roll) - np.cross(look, n) * np.sin(roll) + look * dot(look, n) * (1 - np.cos(roll)); R = r * 1.10
         def make(s):
             with s.group(): s.add(ball(at, R), lid); s.cut(ball(at, r * .98), "dark"); s.cut(plane(at + n * r * .02, n), "dark", r * .05)
         self.part("lid", make, [at + n * R * .8, at + n * r * .03], [0, .25, .5, .7, .85, .95, 1], side + 2, (R * 1.4, R * 1.4), look, (True, True), both=True, rig=rig(part=2), hollow=True, zoom=1.0, reach=r * .1, level=-n)

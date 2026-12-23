@@ -30,6 +30,7 @@ const leaves = (z: number, kind: Kind): number => {
 /** The picture of a thing. Shells differ by tone. A short ridge is a lone rock, which the scenery draws. */
 function looksLike(t: Thing): string {
   if (t.kind === "shell") return `tone${t.a & 3}`;
+  if (t.kind === "chest" && t.b === 1) return "big";
   if (t.kind === "hazard" && t.skin === "ridge" && t.hz < LOW_ROCK) return "";
   return t.skin;
 }
@@ -160,7 +161,10 @@ export function createLife(): Life {
     if (t.kind === "coin") { if (dark > 0.2) glows.add(x, y, z, 0.62, GOLD, 0.3 * dark); }
     // A steady warm light: this one does not pulse, and the light of an angler does.
     // It shines out of the open chest from behind, so that wood and iron keep their colors.
-    else if (t.kind === "chest") glows.add(x, y + 0.45, z - 0.7, 1.3 + Math.max(0, -m.pose.jaw) * 0.6, GOLD, 0.1 + 0.3 * dark - 0.12 * (m.pose.jaw + 0.2));
+    else if (t.kind === "chest") {
+      const big = t.b === 1, open = Math.max(0, -m.pose.jaw);
+      glows.add(x, y + (big ? 0.70 : 0.45), z - 0.7, (big ? 2.5 : 1.3) + open * 0.6, GOLD, 0.1 + (big ? 0.42 : 0.3) * dark - 0.12 * (m.pose.jaw + 0.2));
+    }
     else if (t.kind === "heart") glows.add(x, y, z, 1.3, 0xff5a80, (0.25 + 0.35 * dark) * calm);
     else if (t.kind === "shell") glows.add(x, y, z + 0.3, 1 + m.pose.glow * 0.9, TONES[t.a & 3], 0.06 + 0.24 * m.pose.glow);
     else if (t.kind === "clam") glows.add(x, y + 0.5, z + 0.6, 2 + 1.4 * m.pose.glow, t.a >= t.b ? GOLD : 0x8a7aff, t.a < 0 ? 0 : 0.1 + 0.1 * m.pose.glow);

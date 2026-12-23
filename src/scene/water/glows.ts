@@ -7,7 +7,7 @@ import { seaUniforms } from "./sea.ts";
 
 const MOST = 640;
 const place = new InstancedBufferAttribute(new Float32Array(MOST * 4), 4).setUsage(DynamicDrawUsage);
-const tint = new InstancedBufferAttribute(new Float32Array(MOST * 3), 3).setUsage(DynamicDrawUsage);
+const tint = new InstancedBufferAttribute(new Float32Array(MOST * 4), 4).setUsage(DynamicDrawUsage);
 
 const geometry = new InstancedBufferGeometry();
 geometry.setAttribute("position", new Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
@@ -20,7 +20,7 @@ const material = new ShaderMaterial({
   uniforms: seaUniforms,
   vertexShader: /* glsl */ `${hazeGlsl}
     attribute vec4 aPlace;
-    attribute vec3 aTint;
+    attribute vec4 aTint;
     varying vec2 vAt;
     varying vec3 vTint;
     void main() {
@@ -30,11 +30,11 @@ const material = new ShaderMaterial({
       vec4 h = seaHaze(seen);
       float size = abs(aPlace.w);
       // Light travels farther than shape: a far glow stays while its body has gone.
-      vTint = aTint * sqrt(h.a);
+      vTint = aTint.rgb * sqrt(h.a);
       vec4 p = viewMatrix * vec4(aPlace.xyz, 1.0);
       // A light that comes very close would cover the screen.
       vTint *= smoothstep(0.6, 3.0, -p.z);
-      p.xy += position.xy * size;
+      p.xy += position.xy * vec2(size, aTint.w);
       p.z += min(size * 0.5, 0.6);
       gl_Position = projectionMatrix * p;
     }`,
@@ -69,12 +69,12 @@ export function linear(hex: number) {
 
 export const glows = {
   mesh,
-  /** World place, radius in metres, color, and strength (1 is a clear glow, 0.3 a hint). Silently full at 640. */
-  add(x: number, y: number, z: number, size: number, color: number | Color, strength = 1) {
+  /** World place, radius, color, strength (1 is clear, 0.3 a hint), and optional vertical radius in metres. */
+  add(x: number, y: number, z: number, size: number, color: number | Color, strength = 1, height = Math.abs(size)) {
     if (count >= MOST || strength <= 0.004) return;
     const c = scratch.copy(typeof color === "number" ? linear(color) : color);
     place.setXYZW(count, x, y, z, size);
-    tint.setXYZ(count, c.r * strength, c.g * strength, c.b * strength);
+    tint.setXYZW(count, c.r * strength, c.g * strength, c.b * strength, height);
     count++;
   },
   /** The same for the lights of a city on the horizon, which stay visible from much farther away. */
@@ -87,6 +87,6 @@ export const glows = {
     mesh.visible = count > 0;
     if (!count) return;
     place.clearUpdateRanges(); place.addUpdateRange(0, count * 4); place.needsUpdate = true;
-    tint.clearUpdateRanges(); tint.addUpdateRange(0, count * 3); tint.needsUpdate = true;
+    tint.clearUpdateRanges(); tint.addUpdateRange(0, count * 4); tint.needsUpdate = true;
   },
 };

@@ -72,7 +72,7 @@ export const whales: Record<string, Species> = {
     half: [1.9, 1.75, 6.4],
     model: hump,
     file: ["whale-hump"], late: true, light: [1, 1],
-    look: { mask: "glow", glow: 1.8, gloss: 0.6, rim: 0x3f86a8 },
+    look: { mask: "glow", glow: 1.8, gloss: 0.48, rim: 0x3f86a8 },
     room: 4,
   },
 };

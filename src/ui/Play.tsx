@@ -3,11 +3,12 @@
  * straight into the page, so a swim never waits for React.
  */
 import { useEffect, useRef } from "react";
-import type { BossId, Goal, Progress, SwimSetup } from "../contract.ts";
+import type { Goal, Progress, SwimSetup } from "../contract.ts";
 import type { Game } from "../game/game.ts";
 import { isOpen } from "../game/hints.ts";
 import { bindInput } from "../game/input.ts";
 import type { Frame } from "../game/run.ts";
+import { bossTurnStages } from "../sim/boss.ts";
 import { Medal } from "./Goal.tsx";
 import { HINTS, HintPicture } from "./Hint.tsx";
 import { PuzzleView, showPuzzle } from "./Puzzle.tsx";
@@ -28,11 +29,12 @@ function replay(element: HTMLElement, name: string) {
   element.classList.add(name);
 }
 
-function connect(root: HTMLElement, name: string) {
+function connect(root: HTMLElement) {
   const find = (part: string) => root.querySelector<HTMLElement>(`[data-hud="${part}"]`)!;
   const hearts = [...find("hearts").children] as HTMLElement[];
   const way = find("way"), foe = find("foe"), money = find("money"), button = find("button"), air = find("air");
   const banner = find("banner"), chain = find("chain"), hit = find("hit");
+  const foeName = find("foe-name");
   const goalRow = find("wanted"), medals = [...find("medals").children] as HTMLElement[];
   const hints = [...find("hints").children] as HTMLElement[];
   const last = { hearts: 3, money: -1, way: -1, air: -1, boss: -1, hint: "", shooting: false, fight: "", spent: false, goals: 0, tired: false, now: false, call: false };
@@ -81,6 +83,14 @@ function connect(root: HTMLElement, name: string) {
     const fight = boss && phase !== "arrival" && phase !== "lost" ? boss.id : "";
     if (fight !== last.fight) {
       root.classList.toggle("fight", !!fight);
+      if (fight) {
+        foeName.textContent = banner.textContent = BOSS[fight];
+        // A hint may still be fading out as the boss changes.
+        if (!hint && !last.hint) {
+          replay(foeName, "announce");
+          replay(banner, "on");
+        }
+      } else banner.classList.remove("on");
       last.fight = fight;
     }
     const goals = swim.goals.reduce((sum, goal) => sum + Number(goal.done), 0);
@@ -93,7 +103,7 @@ function connect(root: HTMLElement, name: string) {
       });
     }
     if (boss) {
-      const left = Math.max(0, Math.round(boss.left * 200) / 200);
+      const left = Math.max(0, boss.left);
       if (left !== last.boss) foe.style.setProperty("--part", String((last.boss = left)));
     }
     // The moment in a fight when a bubble counts: the button glows. As long as it is not understood, "Shoot!" says so in words too.
@@ -108,13 +118,16 @@ function connect(root: HTMLElement, name: string) {
     button.classList.toggle("refill", last.tired && !shooting);
     if ((hint ?? "") !== last.hint) {
       last.hint = hint ?? "";
+      if (hint) {
+        banner.classList.remove("on");
+        foeName.classList.remove("announce");
+      }
       hints.forEach((picture, i) => picture.classList.toggle("on", HINTS[i] === hint));
     }
     puzzle(swim, events);
     for (const event of events) {
       if (event.type === "hit") replay(hit, "on");
       else if (event.type === "empty") replay(button, "empty");
-      else if (event.type === "bossIntro") { banner.dataset.words = banner.textContent = name; replay(banner, "on"); }
       else if (event.type === "bossHurt" || event.type === "bossStage") replay(foe, "hurt");
       else if (event.type === "pop" && event.chain > 1) {
         chain.innerHTML = `<b>${event.chain}</b><span>${CHEERS[Math.min(event.chain, CHEERS.length) - 1]}</span>`;
@@ -127,14 +140,12 @@ function connect(root: HTMLElement, name: string) {
   };
 }
 
-const STAGES = [1 / 3, 2 / 3];
-
 export function Play({ game, setup, goals, progress, frozen }: { game: Game; setup: SwimSetup; goals: readonly Goal[]; progress: Progress; frozen: boolean }) {
   const root = useRef<HTMLElement>(null), area = useRef<HTMLDivElement>(null), button = useRef<HTMLDivElement>(null);
-  const name = setup.bosses.map((boss) => BOSS[boss]).join(" and ");
+  const turns = bossTurnStages(setup.bosses.length > 1, setup.level);
 
   useEffect(() => {
-    const show = connect(root.current!, name);
+    const show = connect(root.current!);
     game.connect({
       show,
       button() {
@@ -143,7 +154,7 @@ export function Play({ game, setup, goals, progress, frozen }: { game: Game; set
       },
     });
     return () => game.connect(null);
-  }, [game, name]);
+  }, [game]);
   useEffect(() => (frozen ? undefined : bindInput(area.current!, game.input)), [game, frozen]);
 
   return (
@@ -156,7 +167,7 @@ export function Play({ game, setup, goals, progress, frozen }: { game: Game; set
       <div className="wanted" data-hud="wanted"><i className="glass-light" /><div className="medals" data-hud="medals">{goals.map((goal) => <Medal key={goal.id} goal={goal} done={false} />)}</div></div>
       <div className="middle">
         <div className="way" data-hud="way"><i className="way-done" /><span className="way-foe" /><span className="way-you"><b /></span><Sign name={cityLine(setup.city)} className="way-city" /></div>
-        <div className="foe" data-hud="foe"><b>{name}</b><div className="foe-bar"><i />{STAGES.map((at) => <u key={at} style={{ left: `${at * 100}%` }} />)}</div></div>
+        <div className="foe" data-hud="foe"><b data-hud="foe-name" /><div className="foe-bar"><i />{turns.slice(1).map((_, i) => <u key={i} style={{ left: `${(i + 1) / turns.length * 100}%` }} />)}</div></div>
       </div>
       <strong className="banner" data-hud="banner" />
       <div className="corner"><Coins money={<span data-hud="money">0</span>} /><Round sign="pause" label="Pause" live={false} onClick={() => { game.tap("back"); game.pause(true); }} /></div>

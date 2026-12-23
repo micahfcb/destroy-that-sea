@@ -6,7 +6,7 @@ import type { PlainCity } from "../contract.ts";
 import { hasCity } from "../sim/index.ts";
 
 const FINISHED: readonly PlainCity[] = ["beach", "ice", "pirate", "volcano", "robot", "candy"];
-const MIXES = false;
+const MIXES = true;
 
 export const canSwim = (themes: readonly PlainCity[]): boolean =>
   hasCity(themes) && (MIXES || themes.length === 1) && themes.every((theme) => FINISHED.includes(theme));

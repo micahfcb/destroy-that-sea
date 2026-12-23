@@ -22,16 +22,19 @@ const NEARLY = 0.4;
 /** Two bosses need fewer hits each, so that the fight does not get long. */
 const SHARED = 0.65;
 
+/** Turn order also sets the divisions on the shared boss bar. */
+export function bossTurnStages(mixed: boolean, level: number): readonly number[] {
+  // In higher crazy seas the easy stages are known by now.
+  const first = level >= 2 ? 1 : 0;
+  return mixed ? [first, first, 2, 2] : [0, 1, 2];
+}
+
 export function createFight(sea: Sea): Fight {
   const { bosses, level, atBoss } = sea.setup;
   const rules = bosses.map((id) => BOSSES[id]).filter((r): r is BossRules => !!r);
   if (!rules.length) throw new Error(`No rules for boss ${bosses.join(", ")}`);
   const [one, two] = rules;
-  // In higher crazy seas the easy stages are known by now.
-  const first = level >= 2 ? 1 : 0;
-  const turns = two
-    ? [{ rules: one, stage: first }, { rules: two, stage: first }, { rules: one, stage: 2 }, { rules: two, stage: 2 }]
-    : [0, 1, 2].map((stage) => ({ rules: one, stage }));
+  const turns = bossTurnStages(!!two, level).map((stage, i) => ({ rules: two && i % 2 === 1 ? two : one, stage }));
   // Another try goes on in the stage that was reached. Of two bosses, the half that was won stays won.
   const turn = atBoss === undefined ? 0 : turns.findIndex((t) => t.stage >= clamp(Math.floor(atBoss) || 0, 0, 2));
   // Tricks that were seen are not shown again. In the first half the second boss may not have come yet.
@@ -138,8 +141,9 @@ function startStage(sea: Sea, fight: Fight, boss: Boss): void {
 }
 
 function leftOf(fight: Fight): number {
-  const part = fight.mode === "stage" ? Math.max(0, fight.need) / fight.hits : fight.mode === "demo" ? 1 : 0;
-  return (fight.turns.length - fight.turn - 1 + part) / fight.turns.length;
+  // The turn has already advanced while the previous boss is still diving away.
+  const part = fight.mode === "stage" ? Math.max(0, fight.need) / fight.hits : fight.mode === "demo" || fight.mode === "swap" ? 1 : 0;
+  return Math.max(0, fight.turns.length - fight.turn - 1 + part) / fight.turns.length;
 }
 
 function stageBeaten(sea: Sea, fight: Fight, boss: Boss): void {

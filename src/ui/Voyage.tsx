@@ -69,7 +69,7 @@ export function Voyage({ game, progress, opened }: { game: Game; progress: Progr
         if (Math.abs(move.x) > SWIPE * event.currentTarget.offsetWidth && Math.abs(move.x) > Math.abs(move.y)) go(move.x < 0 ? 1 : -1);
       }}>
       <header className="bar">
-        <Round sign="back" label="Back" onClick={() => { game.tap("back"); game.go("title"); }} />
+        <Round sign="home" label="Home" onClick={() => { game.tap("back"); game.go("title"); }} />
         <span className="space" />
         <Coins money={<CountUp from={progress.money} to={progress.money} game={game} />} />
         <Round sign="shop" label="Shop" onClick={() => { game.tap(); game.go("shop"); }} />

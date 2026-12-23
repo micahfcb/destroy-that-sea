@@ -94,6 +94,21 @@ def sail_skin(s):
     def skin(p, m): k = m == s.mat("cloth"); f = np.arctan2(p[:, 1] - 1.6, .7 - p[:, 2]); return base(p, m) + np.where(k, .010 * smooth(.93, 1, np.abs(((p[:, 1] * .95 + .1 * p[:, 2]) % 1) * 2 - 1)) + .007 * np.sin(f * 24) * smooth(3.4, 1.7, p[:, 1]), 0).astype(F)
     return skin
 
+def sail_paint(b):
+    base = boat_paint(b, 0x2b628f, 0xd9a13a, 0xe6e2d4, 0x8a5630, dict(keel=(0x2b628f, .16), lead=(0xc98a34, .18), gold=(0xd9a13a, .08), house=(0xe6e0cc, .05), pane=(0xff8a34, .50), cloth=(0xf2ead8, .10), lamp=(0xffb866, 1.0)), wood=False)
+    def paint(s, p, n, m, share, o):
+        c, a = base(s, p, n, m, share, o)
+        blade, ballast = m == s.mat("keel"), m == s.mat("lead")
+        grain = fbm(p, .24, 3, 3)
+        slime = smooth(-.4, .25, grain + .35 * smooth(-.75, -1.9, p[:, 1]))
+        c[blade] = mix(c[blade], lin(0x35655d), (slime[blade] * .52)[:, None])
+        worn = smooth(.15, .72, n[:, 2] + .24 * grain)
+        oxide = mix(lin(0x687052), lin(0xbba273), worn[:, None])
+        c[ballast] = (oxide * (1 + .24 * grain)[:, None])[ballast]
+        a[ballast] = .10 + .08 * worn[ballast]
+        return c, a
+    return paint
+
 # ---------------------------------------------------------------- speed: a sharp V that cuts the water, with cold light under the stern
 def speed():
     b = Beast("boat-speed"); rows = [(4.62, 1.02, .05), (4.20, .90, .42), (3.40, .72, .80), (2.10, .56, 1.12), (.40, .48, 1.26), (-1.60, .46, 1.27), (-4.60, .46, 1.24)]
@@ -149,7 +164,7 @@ def boat_paint(b, under, stripe, side, trim, extra, wood=True, weeds=1.0):
         return c, a
     return paint
 
-MAKE = {"sail": (sail, sail_skin, lambda b: boat_paint(b, 0x2b628f, 0xd9a13a, 0xe6e2d4, 0x8a5630, dict(keel=(0x2b628f, .16), lead=(0xc98a34, .18), gold=(0xd9a13a, .08), house=(0xe6e0cc, .05), pane=(0xff8a34, .50), cloth=(0xf2ead8, .10), lamp=(0xffb866, 1.0)), wood=False)),
+MAKE = {"sail": (sail, sail_skin, sail_paint),
     "speed": (speed, lambda s: wood_skin(s, False), speed_paint), "fisher": (fisher, wood_skin, lambda b: boat_paint(b, 0xb8412c, 0xe9dfc6, 0x1c6d70, 0x6b4a30, dict(house=(0xd9d0b8, .05), roof=(0xa3362a, .05), pane=(0xff8a34, .50), lamp=(0xffb866, 1.0), crate0=(0xb98a3c, .05), crate1=(0x2f6f9a, .05))))}
 if __name__ == "__main__":
     make, skin, paint = MAKE[sys.argv[2]]; b = make(); b.s.skin = skin(b.s); pack(b, sys.argv[1], paint(b), int(sys.argv[3]) if len(sys.argv) > 3 else 1024, 76, shade=.22, plain=("lamp", "neon", "lens"))

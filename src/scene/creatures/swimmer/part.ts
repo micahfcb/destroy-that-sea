@@ -1,6 +1,6 @@
 /** Lets the swimmer live: reads speed, stroke and events, and turns them into one smooth drive for the figure. */
 import { Group } from "three";
-import type { LookId, SwimEvent, Tier } from "../../../contract.ts";
+import type { LookId, SwimEvent } from "../../../contract.ts";
 import { clamp, smooth, toward } from "../../ease.ts";
 import type { Frame, ScenePart } from "../../parts.ts";
 import { FIRST_LOOK } from "../looks.ts";
@@ -11,7 +11,6 @@ import type { Drive } from "./poses.ts";
 
 /** Seconds of the tumble after a hit, and seconds in which the arm stays forward after a bubble. */
 const TUMBLE = 0.75, AIMS = 0.5;
-const FINE: Record<Tier, number> = { low: 1.35, mid: 1.05, high: 0.95 };
 const KEPT = 3;
 const LIMBS = [BONE.handL, BONE.handR, BONE.tipL, BONE.tipR] as const;
 
@@ -20,13 +19,11 @@ export function createSwimmer(shared: Shared): ScenePart {
   group.name = "swimmer";
   const figures = new Map<string, Figure>(), loading = new Set<string>();
   const d: Drive = { dt: 0, time: 0, stroke: 0, vx: 0, vy: 0, dive: 0, aim: 0, recoil: 0, tumble: -1, cheer: 0, stand: 0, leap: 0, limp: 0, reduced: false };
-  let tier: Tier = "mid", aims = 0, turn = 0, wanted = "", playing: LookId = FIRST_LOOK, size = 1;
-  /** Fixed while someone swims, because a new figure takes longer than a frame. */
-  let fine = FINE.mid;
+  let aims = 0, turn = 0, wanted = "", playing: LookId = FIRST_LOOK, size = 1;
 
   /** The figure for a look and its upgrades. The last few stay, so the shop can go back and forth. While one still loads, the last one stays in the picture. */
   function figure(look: LookId, flippers: number, bubbles: number): Figure | null {
-    const key = `${look || FIRST_LOOK}:${flippers}:${bubbles}:${fine}`, f = figures.get(key);
+    const key = `${look || FIRST_LOOK}:${flippers}:${bubbles}`, f = figures.get(key);
     if (f) {
       if (key !== wanted) { wanted = key; figures.delete(key); figures.set(key, f); for (const other of figures.values()) other.mesh.visible = other === f; }
       return f;
@@ -38,7 +35,7 @@ export function createSwimmer(shared: Shared): ScenePart {
     return figures.get(wanted) ?? null;
   }
   function build(key: string, look: LookId, flippers: number, bubbles: number): void {
-    const f = createFigure(look || FIRST_LOOK, flippers, bubbles, fine);
+    const f = createFigure(look || FIRST_LOOK, flippers, bubbles);
     f.mesh.visible = false;
     figures.set(key, f);
     group.add(f.mesh);
@@ -74,8 +71,7 @@ export function createSwimmer(shared: Shared): ScenePart {
     async prepare(setup, look) {
       playing = look || FIRST_LOOK;
       await loadFigure(playing, setup.upgrades.flippers, setup.upgrades.bubbles);
-      fine = FINE[tier];
-      const { flippers, bubbles } = setup.upgrades, key = `${playing}:${flippers}:${bubbles}:${fine}`;
+      const { flippers, bubbles } = setup.upgrades, key = `${playing}:${flippers}:${bubbles}`;
       if (!figures.has(key)) build(key, playing, flippers, bubbles);
       figure(playing, flippers, bubbles);
       Object.assign(d, { tumble: -1, aim: 0, recoil: 0, cheer: 0, limp: 0, leap: 0, dive: 0 });
@@ -106,7 +102,7 @@ export function createSwimmer(shared: Shared): ScenePart {
       shared.pull[0] = crawls * smooth(0.05, 0.2, left) * (1 - smooth(0.5, 0.62, left));
       shared.pull[1] = crawls * smooth(0.05, 0.2, right) * (1 - smooth(0.5, 0.62, right)) * clamp(1 - d.aim);
     },
-    setTier(next) { tier = next; },
+    setTier() {},
     dispose() { for (const f of figures.values()) f.dispose(); figures.clear(); },
   };
 }

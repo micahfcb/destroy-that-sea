@@ -33,36 +33,35 @@ export function ripple(fx: Crumbs, x: number, y: number, z: number, from: number
   c.quick = 2.6; c.light = 0.3; c.wait = wait; c.near = 0.5; c.fade = 0.8;
 }
 /** Coins burst out, hang for a moment and fly to the counter. */
-export function coins(fx: Crumbs, x: number, y: number, z: number, count: number, speed: number, wait = 0): void {
+export function coins(fx: Crumbs, x: number, y: number, z: number, count: number, speed: number, wait = 0, size = 0.2): void {
   for (let i = 0; i < count; i++) {
     const a = (i / count) * TURN + fx.random(0, 0.8), v = speed * fx.random(0.6, 1);
-    const c = fx.add(SHAPE.coin, x, y, z, fx.random(0.75, 1) + i * 0.035, 0.2, 0.3, GOLD);
+    const c = fx.add(SHAPE.coin, x, y, z, fx.random(0.75, 1) + i * 0.035, size, size * 1.5, GOLD);
     c.vx = Math.cos(a) * v; c.vy = Math.sin(a) * v + 1.2; c.vz = fx.random(-1, 2);
     c.drag = 2.8; c.quick = 5; c.counter = 1; c.wait = wait; c.fade = 0.08; c.near = 0.8;
   }
 }
 
 /**
- * The bubble holds its breath for a blink, then it bursts: light first, then the torn skin, a ring of pressure and air that
- * rises. Each further one in a chain is bigger.
+ * Keep the flash and torn skin close to the bubble. In a chain, the sparks and coins carry the reward outward.
  */
 export function pop(fx: Crumbs, x: number, y: number, z: number, big: number, chain: number, money: number): void {
-  const color = chainColor(chain), force = 1 + 0.2 * Math.min(chain - 1, 6), r = big * force, HOLD = 0.055;
-  const breath = fx.add(SHAPE.dot, x, y, z, HOLD + 0.03, r * 1.5, r * 0.8, WHITE, 0.5);
+  const color = chainColor(chain), force = 1 + 0.12 * Math.min(chain - 1, 6), r = Math.min(big * force, 0.75), HOLD = 0.055;
+  const breath = fx.add(SHAPE.dot, x, y, z, HOLD + 0.03, r, r * 0.5, WHITE, 0.28);
   breath.light = 1; breath.fade = 0.3;
-  const glow = fx.add(SHAPE.dot, x, y, z, 0.5, r * 1.2, r * 3.2, color, 0.5);
+  const glow = fx.add(SHAPE.dot, x, y, z, 0.35, r * 0.7, r * 1.6, color, 0.25);
   glow.light = 1; glow.quick = 4; glow.fade = 1; glow.wait = HOLD;
-  const rays = fx.add(SHAPE.burst, x, y, z, 0.3, r * 0.8, r * 2.3, color, 0.9);
+  const rays = fx.add(SHAPE.burst, x, y, z, 0.25, r * 0.65, r * 1.7, color, 0.45);
   rays.wait = HOLD; rays.quick = 5; rays.fade = 0.8; rays.near = 0.4; rays.light = 0.85; rays.spin = 0.8;
-  ripple(fx, x, y, z, r * 0.8, r * 2.6, 0.45, color, 0.9, HOLD);
-  if (chain > 2) ripple(fx, x, y, z, r * 0.6, r * 3.6, 0.7, WHITE, 0.6, HOLD + 0.08);
+  ripple(fx, x, y, z, r * 0.8, r * 2.1, 0.36, color, 0.5, HOLD);
+  if (chain > 2) ripple(fx, x, y, z, r * 0.6, r * 2.8, 0.45, WHITE, 0.25, HOLD + 0.08);
   for (let i = 0; i < 7; i++) {
-    const a = (i / 7) * TURN + 0.3, c = fx.add(SHAPE.film, x, y, z, fx.random(0.35, 0.6), r, r * 1.5, color, 0.9);
+    const a = (i / 7) * TURN + 0.3, c = fx.add(SHAPE.film, x, y, z, fx.random(0.25, 0.45), r * 0.55, r * 0.95, color, 0.45);
     c.seed = i / 7; c.wait = HOLD; c.vx = Math.cos(a) * 3.4; c.vy = Math.sin(a) * 3.4; c.spin = fx.random(-2.4, 2.4); c.near = 0.5; c.quick = 3; c.light = 0.25;
   }
-  fizz(fx, x, y, z, 20 + chain * 4, 8 * force, 0.15 * force, r * 0.6);
-  sparks(fx, x, y, z, 8 + chain * 3, 9 * force, 0.2 * force, color, 0.8);
-  coins(fx, x, y, z, Math.min(3 + Math.round(money / 3), 10), 4.5 * force, HOLD);
+  fizz(fx, x, y, z, 12 + chain * 2, 8 * force, 0.08 * force, r * 0.6);
+  sparks(fx, x, y, z, 8 + chain * 2, 9 * force, 0.12 * force, color, 0.6);
+  coins(fx, x, y, z, Math.min(2 + Math.round(money / 4), 5), 4.5 * force, HOLD, 0.085);
 }
 export function trap(fx: Crumbs, x: number, y: number, z: number, big: number): void {
   ripple(fx, x, y, z, big * 1.9, big * 1.05, 0.28, CYAN, 0.9);

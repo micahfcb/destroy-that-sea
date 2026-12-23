@@ -76,7 +76,10 @@ export function createMarks() {
         if (tz > 4 || t.mood === "gone") continue;
         if (t.kind === "boat") {
           const dim = 0.35 + 0.65 * gloom, bottom = Math.min(t.y - t.hy, -0.3);
-          for (const side of [-1, 1]) for (let k = 0; k < 4; k++) glows.add(tx + side * (t.hx * 0.9 + k * 0.45), -0.12, tz - t.hz * 0.6 - k * t.hz * 0.75, 0.9 + k * 0.45, 0xcfeaff, (0.55 - k * 0.11) * dim);
+          // The underside of a wave clips tall glows. Keep the wake shallow and its patches overlapping.
+          for (const side of [-1, 1]) for (let k = 0; k < 4; k++) {
+            glows.add(tx + side * (t.hx * 0.9 + k * 0.33), -0.56, tz - t.hz * (0.6 + k * 0.42), 1.45 + k * 0.38, 0xcfeaff, (0.36 - k * 0.075) * dim, 0.24);
+          }
           glows.add(tx, bottom - 0.2, tz, t.hx * 2.1, 0x9fd4ff, 0.34 * dim);
         }
         if (t.kind === "chest") {

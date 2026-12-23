@@ -41,11 +41,12 @@ def build(_name):
     ball_ = lambda name, at, r, mat="steel": m.part(name, ball(at, r), mat, [vec(*at) - vec(0, r, 0), vec(*at) + vec(0, r, 0)], [0, .12, .3, .5, .7, .88, 1], 14, (r * 1.2, r * 1.2), caps=(True, True), hide=.05)
     for side in (1, -1):
         X = lambda x, y, z: (x * side, y, z); along = lambda x0, x1: [X(x0, Y, 0), X(x1, Y, 0)]; flat_x = dict(level=(side, 0, 0))
-        ball_("upper", X(.184, Y, 0), .076); ball_("lower", X(.410, Y, 0), .050)
+        # The elbow ball and the forearm rotate around the same centre.
+        ball_("upper", X(.184, Y, 0), .076); ball_("lower", X(.420, Y, 0), .055)
         block("upper", [(limb(X(.255, Y, 0), X(.345, Y, 0), .062, .054), "shell", 0), (ring(X(.248, Y, 0), (1, 0, 0), .056, .014), "blue", .003), (plane(X(.392, Y, 0), X(-1, 0, 0)), "dark", .004, 1)], along(.215, .400), even(6), 16, (.09, .09), (0, 1, 0), **flat_x)
         block("lower", [(limb(X(.480, Y, 0), X(.590, Y, 0), .052, .066), "shell", 0), (ring(X(.622, Y, 0), (1, 0, 0), .058, .015), "red", .003), (plane(X(.640, Y, 0), X(-1, 0, 0)), "dark", .004, 1), (B(X(.540, Y + .056, 0), (.036, .010, .018), .008), "blue", .003)], along(.425, .645), even(8), 16, (.10, .10), (0, 1, 0), **flat_x)
         down = lambda x0, y0, x1, y1: [X(x0, y0, 0), X(x1, y1, .004)]
-        ball_("thigh", X(.088, -.095, 0), .088); ball_("shin", X(.095, -.358, .004), .060)
+        ball_("thigh", X(.088, -.095, 0), .088); ball_("shin", X(.095, -.360, .010), .062)
         block("thigh", [(limb(X(.090, -.185, 0), X(.094, -.275, .003), .080, .070), "shell", 0), (ring(X(.090, -.160, 0), (0, 1, 0), .074, .014), "blue", .003), (plane(X(.094, -.325, 0), (0, 1, 0)), "dark", .004, 1)], down(.089, -.110, .094, -.335), even(7), 18, (.12, .12), **flat)
         block("shin", [(limb(X(.096, -.445, .002), X(.100, -.600, 0), .064, .070), "shell", 0), (ring(X(.100, -.635, 0), (0, 1, 0), .062, .015), "red", .003), (plane(X(.100, -.655, 0), (0, 1, 0)), "dark", .004, 1), (B(X(.095, -.358, .050), (.036, .042, .018), .016), "blue", .004)], down(.095, -.372, .100, -.662), even(8), 18, (.12, .12), **flat)
         m.part("ankle", limb(X(.100, -.62, 0), X(.100, -.72, 0), .036, .036), "steel", [X(.100, -.63, 0), X(.100, -.72, 0)], 3, 10, (.06, .06), caps=(False, False), hide=9)

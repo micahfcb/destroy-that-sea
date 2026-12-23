@@ -39,7 +39,7 @@ def build(name):
     b.eye((.300, .165, .955), .074, (.80, .10, .60), .30)
     # Keep more rings where the head and the swimming fins show in silhouette.
     for loft in b.l:
-        if loft.name in ("arm", "tail", "eye", "lid"): loft.mid = (1, 2)
+        if loft.name in ("tail", "eye", "lid"): loft.mid = (1, 2)
     return b
 
 def skin(p, m):

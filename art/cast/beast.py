@@ -44,12 +44,12 @@ class Beast:
         def low(s):
             with s.group(): s.add(ball(at, R), lid); s.cut(ball(at, r * .98), "dark"); s.cut(plane(at + n * r * .02, n), "dark", r * .05)
         self.part("low", low, [at + n * R * .8, at + n * r * .03], [0, .35, .7, .92, 1], side, (R * 1.4, R * 1.4), look, (True, True), both=True, rig=rig(trail=-.02), hollow=True, zoom=.8, reach=r * .1, level=-n)
-    def finish(self, folder, paint, size=512, quality=80, shade=0.10, keep=False):
+    def finish(self, folder, paint, size=512, quality=80, shade=0.10, keep=False, press=False):
         w = wrap(self.l, self.s, size); c, r = bake.maps(w, self.s, paint, size, shade=shade, dark=.5); net = parts(w, self.name); net[0]["images"] = (bake.picture(c, quality), bake.picture(bake.half(r), 82, False))
         if keep: return net
-        print("  kB", bake.glb(f"{folder}/{self.name}.glb", net) // 1024)
+        print("  kB", bake.glb(f"{folder}/{self.name}.glb", net, press=press) // 1024)
 
-def atlas(folder, name, models, size, quality=82, shade=.10):
+def atlas(folder, name, models, size, quality=82, shade=.10, press=False):
     """Several small models with one picture. models: (beast, paint, x, y, side) with the place of each in the picture."""
     color, relief = np.zeros((size, size, 4), F), np.zeros((size, size, 4), F); relief[:] = (.5, .5, 1, 1); net = []
     for b, paint, x, y, side in models:
@@ -57,7 +57,7 @@ def atlas(folder, name, models, size, quality=82, shade=.10):
         w.uv = (w.uv * side + vec(x, y)) / size; new = parts(w, b.name)
         for d in new: d["like"] = models[0][0].name
         net += new
-    net[0].pop("like"); net[0]["images"] = (bake.picture(color, quality), bake.picture(bake.half(relief), 84, False)); print("  kB", bake.glb(f"{folder}/{name}.glb", net) // 1024)
+    net[0].pop("like"); net[0]["images"] = (bake.picture(color, quality), bake.picture(bake.half(relief), 84, False)); print("  kB", bake.glb(f"{folder}/{name}.glb", net, press=press) // 1024)
 
 def eye_paint(b, p, white, iris, dark=(0.004, 0.004, 0.007), size=0.62, pupil=0.32, slit=1.0, ring=0.05):
     """Crisp eye: white, a deep iris with a bright lower half, a pupil and two lights."""

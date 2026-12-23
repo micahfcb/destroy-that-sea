@@ -48,9 +48,9 @@ LID = rig(jaw=1); X, Z = .74, .50
 plank = lambda q: np.where(q[:, 1] > .04, np.arctan2(q[:, 2], q[:, 1] - .03) / .42, q[:, 1] / .165 + .1)
 grain = lambda q, k: np.sin(noise(np.stack([q[:, 0] * .35 + q[:, 2] * .35, q[:, 1] * 1.4 + k * 3.7, q[:, 2] * 1.4 - q[:, 0] * .2], 1).astype(F), .055, 7) * 9 + noise(q, .012, 2))
 HEAP = lambda q: cells(q * vec(1, 1.7, 1), .125, 5)
-def chest():
+def chest(great=False):
     """Old oak with iron bands and gold corners. The lid turns around its back edge. A heap of coins and three gems inside."""
-    b = Beast("chest")
+    b = Beast("chest-big" if great else "chest")
     def box_(s):
         s.add(box((0, -.31, 0), (X, .33, Z), .02), "wood"); s.add(box((0, -.62, 0), (X + .03, .035, Z + .03), .014), "iron", .003)
         for x in (-.26, .26): s.add(box((x, -.31, 0), (.052, .33, Z + .026), .010), "iron", .003)
@@ -81,8 +81,20 @@ def chest():
     b.part("end", lid, [(X - .015, .21, 0), (X + .1, .21, 0)], [0, .02, .16, .20, 1], 0, (1, 1), (0, 1, 0), level=(1, 0, 0), reach=.03, hide=9, rig=LID, spokes=arch, both=True, dome=.06)
     def lock(s): s.add(box((0, .045, Z + .055), (.125, .145, .040), .030), "gold"); s.add(ring((0, .055, Z + .092), (0, 0, 1), .062, .014), "gold", .004); s.cut(ball((0, .068, Z + .11), (.024, .024, .05)), "dark", .003); s.cut(limb((0, .06, Z + .11), (0, .015, Z + .11), .010, .016), "dark", .003)
     b.part("lock", lock, [(0, .05, Z), (0, .05, Z + .09)], [0, .5, .85, .95, 1], 16, (.2, .23), (0, 1, 0), (False, True), reach=.03, zoom=1.6, rig=LID)
+    if great:
+        # A bright crest on the curved face stays visible when the small lock falls below the camera.
+        at = (0, .285, .468)
+        def crest(s):
+            s.add(box(at, (.138, .138, .055), .036, turned(0, 0, np.pi / 4)), "gold")
+            for side in (-1, 1):
+                s.add(limb((.12 * side, .285, .467), (.40 * side, .292, .430), .061, .035), "gold", .027)
+        b.part("crest", crest, [(0, .285, .454), (0, .285, .55)],
+               [0, .1, .27, .5, .72, 1], 28, (.52, .25), (0, 1, 0), dome=.16, hide=9, rig=rig(jaw=1, light=.24))
+        b.part("stone", lambda s: s.add(box((0, .285, .520), (.078, .078, .035), .018, turned(0, 0, np.pi / 4)), "sunstone"),
+               [(0, .285, .520), (0, .285, .56)], [0, .3, .67, 1], 16, (.14, .14), (0, 1, 0), dome=.09, hide=9, rig=rig(jaw=1, light=.75))
     def skin(p, m):
         o = np.zeros(len(p), F); k = m == b.s.mat("wood"); q = p[k]; a = plank(q); gap = np.abs(a - np.round(a)); o[k] = -.016 * smooth(.42, .49, gap) + .0035 * grain(q, np.round(a)) + .003 * fbm(q, .08, 2, 3)
+        if great: o[k] *= .45
         k = m == b.s.mat("heap"); d, _, t = HEAP(p[k]); o[k] = .022 * smooth(.62, .50, d) * (.6 + .5 * t) - .006 * smooth(.36, .30, d) * smooth(.2, .26, d); return o
     def paint(s, p, n, m, share, o):
         c, g = np.zeros((len(p), 3), F), np.full(len(p), .2, F); is_ = lambda x: m == s.mat(x); k = is_("wood"); q = p[k]; a = np.round(plank(q)); tone = np.sin(a * 12.9 + 4) * .5
@@ -90,10 +102,20 @@ def chest():
         k = is_("gold"); c[k] = gold(p[k], n[k], 1.2); g[k] = .9; k = is_("heap"); d, _, t = HEAP(p[k]); c[k] = gold(p[k], n[k]) * (.40 + .65 * smooth(.62, .5, d) * (.7 + .5 * t))[:, None]; g[k] = .8
         k = is_("iron"); c[k] = lin(0x3a4046) * (1 + .5 * fbm(p[k], .04, 3, 2))[:, None]; c[k] = mix(c[k], lin(0x7a3f1c), (smooth(.1, .5, fbm(p[k], .07, 3, 6)) * .6)[:, None]); g[k] = .6; k = is_("lining"); c[k] = lin(0x7e1a30) * (.8 + .4 * (.5 + .5 * np.sin(p[k][:, 0] * 40) * np.sin(p[k][:, 2] * 40)))[:, None]; k = is_("dark"); c[k] = lin(0x120806)
         for x, col in (("ruby", 0xd01836), ("jade", 0x1fae72), ("sky", 0x2f86e0)): k = is_(x); facet = np.sign(np.sin(np.arctan2(n[k][:, 0], n[k][:, 2]) * 4) * np.sin(n[k][:, 1] * 6)); c[k] = lin(col) * (.75 + .45 * facet)[:, None]; g[k] = 1
+        if great:
+            k = is_("wood"); q = p[k]; a = np.round(plank(q))
+            c[k] = mix(lin(0x282c54), lin(0x55518e), clamp(.5 + .16 * grain(q, a) + .14 * np.sin(12.9 * a))[:, None])
+            k = is_("iron"); c[k] = gold(p[k], n[k], 1.2) * .70; g[k] = .82
+            k = is_("sunstone"); c[k] = mix(lin(0xda701a), lin(0xffea9d), smooth(.4, .98, n[k][:, 2])[:, None]); g[k] = 1
         return c, g
     b.s.skin = skin
     for l in b.l:
         if l.name in ("box", "lid", "heap"): l.s.skin = skin
     return b, paint
 
-if __name__ == "__main__": atlas(sys.argv[1], "treasure", [(*chest(), 0, 0, 512), (*coin(), 512, 0, 256), (*heart(), 768, 0, 256), (*pearl(), 512, 256, 128)], 1024, shade=.12)
+if __name__ == "__main__":
+    if sys.argv[2:] == ["big"]:
+        model, paint = chest(great=True)
+        model.finish(sys.argv[1], paint, size=512, shade=.12, press=True)
+    else:
+        atlas(sys.argv[1], "treasure", [(*chest(), 0, 0, 512), (*coin(), 512, 0, 256), (*heart(), 768, 0, 256), (*pearl(), 512, 256, 128)], 1024, shade=.12)

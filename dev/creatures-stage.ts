@@ -3,7 +3,6 @@
  *   things  "kind:skin:x:y:ahead:mood:more" separated by ";", more is "a=1,b=2,t=0.5,yaw=1.5,hx=2,vx=1"
  *   boss    an act of the puffer boss, "puffUp" or "all" to run through a whole fight · at  seconds into the act
  *   events  "pop:x:y:ahead:chain" or any event of the contract, fired once each `every` seconds
- *   sculpt  tries the file of this look, before the game uses it
  *   gloom   0 to 1 · zoom, lookx, looky  closer look · tier · look, bubble, pet, flip, bub · x, y  place of the swimmer
  *   real    the true rules with a scripted player from this share of the way on
  *   film    this many pictures of one swim in a sheet, `gap` seconds apart, `cols` in a row
@@ -18,7 +17,6 @@ import { Object3D } from "three";
 import { createSwim, pilot, skipTo, stepSwim } from "../src/sim/index.ts";
 import { createBosses } from "../src/scene/bosses/index.ts";
 import { createCreatures } from "../src/scene/creatures/index.ts";
-import { SCULPTED } from "../src/scene/creatures/swimmer/figure.ts";
 import { createEngine } from "../src/scene/engine.ts";
 import type { ScenePart } from "../src/scene/parts.ts";
 import { actOf, bossAt } from "./creatures-boss.ts";
@@ -46,8 +44,9 @@ export async function stage(canvas: HTMLCanvasElement, q: URLSearchParams): Prom
 
   const things = (q.get("things") ?? "").split(";").filter(Boolean).map((text, i): Thing => {
     const [kind, skin, x, y, ahead, mood = "calm", more] = text.split(":"), o = pairs(more) as Record<string, number>;
-    const [hx, hy, hz] = kind === "hazard" ? HAZARD[skin] : SIZE[kind as Kind]!;
-    return { id: i + 1, kind: kind as Kind, skin, x: +x, y: +y, z: from + +ahead, vx: 0, vy: 0, vz: 0, hx, hy, hz, yaw: 0, pitch: 0, mood: mood as Mood, moodT: o.t ?? 0, need: 3, a: 0, b: 3, ...o };
+    const [hx, hy, hz] = kind === "hazard" ? HAZARD[skin] : kind === "chest" && o.b === 1 ? [1.4, 1.15, 1.05] : SIZE[kind as Kind]!;
+    const { back, ...moreNumbers } = o;
+    return { id: i + 1, kind: kind as Kind, skin, x: +x, y: +y, z: from + +ahead, vx: 0, vy: 0, vz: 0, hx, hy, hz, yaw: 0, pitch: 0, mood: mood as Mood, moodT: o.t ?? 0, need: 3, a: 0, b: 3, ...moreNumbers, back: !!back };
   });
   const events = (q.get("events") ?? "").split(";").filter(Boolean).map((text) => {
     const [type, x, y, ahead, more] = text.split(":"), [name, what] = type.split(".");
@@ -65,7 +64,6 @@ export async function stage(canvas: HTMLCanvasElement, q: URLSearchParams): Prom
       camera.setViewOffset(innerWidth, innerHeight, innerWidth * (0.5 - 0.5 / zoom + num("lookx", 0) / 2), innerHeight * (0.5 - 0.5 / zoom - num("looky", 0) / 2), innerWidth / zoom, innerHeight / zoom);
     },
   };
-  if (q.has("sculpt")) SCULPTED.add(q.get("look")!);
   const parts = [lens, ...createCreatures(), ...createBosses()];
   const scene = createEngine(canvas, parts);
   if (q.has("tier")) for (const part of parts) part.setTier(q.get("tier") as "low");

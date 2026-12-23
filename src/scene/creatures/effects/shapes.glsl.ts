@@ -4,7 +4,7 @@
  */
 export const SHAPE = {
   dot: 0, bubble: 1, ring: 2, spark: 3, coin: 4, burst: 6, streak: 7, star: 8, heart: 9,
-  mark: 10, foam: 11, link: 12, film: 13, aim: 14, note: 15,
+  mark: 10, foam: 11, link: 12, film: 13, aim: 14, note: 15, rewind: 16,
 } as const;
 export type Shape = (typeof SHAPE)[keyof typeof SHAPE];
 
@@ -111,6 +111,11 @@ vec4 paint(int shape, vec2 p, vec3 c, float t, float seed) {
   float stem = max(abs(p.x - 0.03) - 0.07, abs(p.y - 0.12) - 0.62);
   float flag = max(length(p - vec2(-0.02, 0.2)) - 0.62, 0.48 - length(p - vec2(-0.12, 0.04)));
   flag = max(max(flag, -p.x), 0.1 - p.y);
+  if (shape == 16) {
+    vec2 q = vec2(p.x - (p.x > 0.0 ? 0.44 : -0.44), abs(p.y));
+    float d = max(abs(q.x) - 0.35, q.y - (q.x + 0.35) * 0.85);
+    return vec4(c, cut(0.0, d));
+  }
   float d = min(min(head, stem), flag);
   return vec4(c, cut(0.0, d));
 }`;

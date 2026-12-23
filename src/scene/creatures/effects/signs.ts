@@ -173,8 +173,15 @@ function fires(s: Sprites, f: Frame): void {
 function score(s: Sprites, t: Thing, f: Frame): void {
   if (t.a >= t.b) return;
   const x = xOf(t, f), y = yOf(t, f) + 2.3, z = zOf(t, f) + 0.6;
+  if (t.back && t.a >= 0) {
+    const mark = s.start(SHAPE.rewind, x, y + Math.max(0.9, -z * .016), z, Math.max(0.86, -z * .017));
+    mark.light = 0.65;
+    ink(s, CYAN, smooth(76, 65, -z) * smooth(0, 5, -z));
+    s.put();
+  }
   for (let i = 0; i < t.b; i++) {
-    const at = x + (i - (t.b - 1) / 2) * 0.95, on = i < t.a, brush = s.start(on ? SHAPE.star : SHAPE.ring, at, y + 0.12 * sin(i * 1.7 + f.time * 2), z, on ? 0.5 + 0.05 * sin(f.time * 6) : 0.34);
+    const at = x + (i - (t.b - 1) / 2) * 0.95, on = (t.back ? t.b - 1 - i : i) < t.a;
+    const brush = s.start(on ? SHAPE.star : SHAPE.ring, at, y + 0.12 * sin(i * 1.7 + f.time * 2), z, on ? 0.5 + 0.05 * sin(f.time * 6) : 0.34);
     brush.t = 1; brush.near = 0.5;
     if (t.a < 0) ink(s, WHITE, 0.25); else ink(s, on ? GOLD : WHITE, on ? 1 : 0.7);
     s.put();

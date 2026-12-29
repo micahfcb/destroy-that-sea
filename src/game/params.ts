@@ -37,3 +37,8 @@ export function readParams(search: string): Params {
     up: up === null ? null : (Math.max(0, Math.min(3, Math.round(up))) as 0 | 1 | 2 | 3),
   };
 }
+
+/** Keep the original drag available for direct comparisons. */
+export function readSteering(search: string) {
+  return new URLSearchParams(search).get("steer") === "drag" ? "drag" : "stick";
+}

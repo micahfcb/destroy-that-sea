@@ -5,7 +5,7 @@
  * anywhere without a jump. `thumb.ts` says how far a movement reaches. `createInput` has no DOM, so tests can play every order of fingers.
  */
 import { STEP, type SwimInput } from "../contract.ts";
-import { createThumb, type Thumb } from "./thumb.ts";
+import { createStick, createThumb, type Thumb } from "./thumb.ts";
 import { toStage, type Turn } from "./turn.ts";
 
 /** A thumb still counts this far from the middle of the bubble button, in button radii. */
@@ -17,7 +17,9 @@ const KEY_RAMP = 0.12;
 const KEY_NUDGE = 0.3;
 
 export type Circle = { x: number; y: number; r: number };
-type Finger = { id: number; job: "steer" | "shoot"; x: number; y: number; thumb: Thumb };
+type Stick = ReturnType<typeof createStick>;
+type Finger = { id: number; job: "steer" | "shoot"; x: number; y: number; drag?: Thumb; stick?: Stick };
+type DrawStick = (position: { x: number; y: number; turn: Turn; offset: Stick } | null) => void;
 type Way = "left" | "right" | "up" | "down";
 
 export type InputOptions = {
@@ -26,6 +28,7 @@ export type InputOptions = {
   /** The short side of the screen in CSS pixels. */
   shortSide(): number;
   turn(): Turn;
+  steer?: "drag" | "stick";
 };
 
 export function createInput(options: InputOptions) {
@@ -42,6 +45,12 @@ export function createInput(options: InputOptions) {
     return !!button && Math.hypot(x - button.x, y - button.y) <= button.r * BUTTON_REACH;
   };
   const steering = () => fingers.find((finger) => finger.job === "steer");
+  let draw: DrawStick | undefined;
+  const paint = () => {
+    if (!draw) return;
+    const finger = steering();
+    draw(finger?.stick ? { x: finger.x, y: finger.y, turn: options.turn(), offset: finger.stick } : null);
+  };
   const ramp = (now: number, goal: number) => {
     const most = (KEY_SPEED / KEY_RAMP) * STEP;
     // Letting go stops at once: a slide after the key would feel like ice.
@@ -57,23 +66,34 @@ export function createInput(options: InputOptions) {
       fingers = fingers.filter((finger) => finger.id !== id);
       const job = onButton(x, y) ? "shoot" : "steer";
       if (job === "shoot") tapped = true;
-      fingers.push({ id, job, x, y, thumb: createThumb(mouse, time) });
+      const finger: Finger = { id, job, x, y };
+      if (job === "steer") {
+        if (mouse || options.steer === "drag") finger.drag = createThumb(mouse, time);
+        else finger.stick = createStick(options.shortSide());
+      }
+      fingers.push(finger);
+      paint();
     },
     move(id: number, x: number, y: number, time: number) {
       const finger = fingers.find((one) => one.id === id);
       if (!finger) return;
-      const way = toStage({ x: x - finger.x, y: y - finger.y }, options.turn());
-      const move = finger.thumb.move(way.x, way.y, time, options.shortSide());
-      // The oldest steering finger leads. A resting palm keeps its place and speed, so that it can take over without a jump.
+      // Only the oldest steering finger moves its stick. A second finger takes over where it rests.
       if (finger === steering()) {
-        dx += move.dx;
-        dy += move.dy;
+        const way = toStage({ x: x - finger.x, y: y - finger.y }, options.turn());
+        finger.stick?.move(way.x, way.y);
+        if (finger.drag) {
+          const move = finger.drag.move(way.x, way.y, time, options.shortSide());
+          dx += move.dx;
+          dy += move.dy;
+        }
       }
       finger.x = x;
       finger.y = y;
+      if (finger.stick) paint();
     },
     up(id: number) {
       fingers = fingers.filter((finger) => finger.id !== id);
+      paint();
     },
     key(code: string, down: boolean): boolean {
       const way = KEYS[code];
@@ -91,17 +111,24 @@ export function createInput(options: InputOptions) {
     /** Forgets every finger and key: app switch, pause, a new swim. */
     clear() {
       fingers = [];
+      paint();
       keys.clear();
       keyShoot = tapped = false;
       dx = dy = keyX = keyY = 0;
     },
+    watchStick(show: DrawStick) {
+      draw = show;
+      paint();
+      return () => { draw = undefined; };
+    },
     shooting: () => keyShoot || tapped || fingers.some((finger) => finger.job === "shoot"),
-    /** Call once for each fixed step. A finger movement is handed out once and never lost. */
+    /** Call once for each fixed step. A drag moves once. A held stick keeps swimming. */
     take(): SwimInput {
       keyX = ramp(keyX, KEY_SPEED * (Number(keys.has("right")) - Number(keys.has("left"))));
       keyY = ramp(keyY, KEY_SPEED * (Number(keys.has("up")) - Number(keys.has("down"))));
       const shoot = this.shooting();
-      const input = { dx: dx + keyX * STEP, dy: dy + keyY * STEP, shoot };
+      const stick = steering()?.stick;
+      const input = { dx: dx + (keyX + (stick?.vx ?? 0)) * STEP, dy: dy + (keyY + (stick?.vy ?? 0)) * STEP, shoot };
       dx = dy = 0;
       tapped = false;
       return input;

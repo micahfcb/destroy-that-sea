@@ -2,7 +2,7 @@
  * The eyes of a scripted player. It gets pictures from a moment ago, only of what is near enough to see,
  * and it misses some things until they are close. Nothing else of the rules reaches the player.
  */
-import type { Boss, BossId, BossPart, Swim } from "../../contract.ts";
+import { STEP, type Boss, type BossId, type BossPart, type Swim } from "../../contract.ts";
 import { HAZARDS } from "../cities/index.ts";
 import { random, type Rng } from "../maths.ts";
 import type { Critter, Sea } from "../state.ts";
@@ -12,16 +12,17 @@ import { blank, isPuzzle, isTreasure } from "../things.ts";
 export type Seen = Critter & { danger: boolean; noticed: boolean; saved: boolean };
 export type Picture = {
   time: number;
+  demo: boolean;
   meZ: number;
   things: Seen[];
   count: number;
   /** open, mx, my, mz: a part that takes bubbles now, and its place. r: the hard body. */
-  boss: { on: boolean; id: BossId; stage: number; actT: number; actLong: number; parts: BossPart[]; data: number[]; x: number; y: number; z: number; vx: number; vy: number; vz: number; r: number; open: boolean; mx: number; my: number; mz: number; act: string };
+  boss: { on: boolean; id: BossId; stage: number; actAt: number; hurtT: number; actT: number; actLong: number; parts: BossPart[]; data: number[]; x: number; y: number; z: number; vx: number; vy: number; vz: number; r: number; tell: boolean; open: boolean; openings: { part: string; at: number }[]; mx: number; my: number; mz: number; act: string };
 };
 
 export const newPicture = (): Picture => ({
-  time: -1, meZ: 0, things: [], count: 0,
-  boss: { on: false, id: "puffer", stage: 0, actT: 0, actLong: 0, parts: [], data: [], x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, r: 0, open: false, mx: 0, my: 0, mz: 0, act: "" },
+  time: -1, demo: false, meZ: 0, things: [], count: 0,
+  boss: { on: false, id: "puffer", stage: 0, actAt: 0, hurtT: 99, actT: 0, actLong: 0, parts: [], data: [], x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, r: 0, tell: false, open: false, openings: [], mx: 0, my: 0, mz: 0, act: "" },
 });
 
 function next(p: Picture): Seen {
@@ -54,10 +55,13 @@ export type Eyes = {
   /** Knows that some lights bite. */
   knows: boolean;
   seed: number;
+  openings?: Map<string, number>;
+  boss?: BossId;
 };
 
 export function look(swim: Swim, p: Picture, eyes: Eyes): void {
   p.time = swim.time;
+  p.demo = swim.phase === "bossIntro";
   p.meZ = swim.me.z;
   p.count = 0;
   const far = eyes.far - 8 * swim.gloom;
@@ -85,31 +89,46 @@ export function look(swim: Swim, p: Picture, eyes: Eyes): void {
     s.id = b.id; s.kind = "whale"; s.skin = b.skin ?? "";
     s.saved = false;
     s.x = b.x; s.y = b.y; s.z = b.z; s.vx = b.vx; s.vy = b.vy; s.vz = b.vz;
-    s.hx = s.hy = s.hz = b.r; s.yaw = 0; s.mood = "attack";
+    s.hx = s.hy = s.hz = b.r; s.yaw = 0; s.mood = "attack"; s.age = b.age;
     s.danger = true;
-    s.noticed = !overlooked(b.id, eyes.seed, eyes.misses);
+    s.noticed = b.z - swim.me.z < 9 || !overlooked(b.id, eyes.seed, eyes.misses);
     misjudge(s, eyes.seed, eyes.blur);
   }
-  lookAtBoss(swim.boss, p);
+  lookAtBoss(swim.boss, p, eyes);
 }
 
-function lookAtBoss(boss: Boss | null, p: Picture): void {
+function lookAtBoss(boss: Boss | null, p: Picture, eyes: Eyes): void {
   const s = p.boss;
   s.on = !!boss;
-  if (!boss) return;
+  if (!boss) {
+    eyes.openings?.clear();
+    return;
+  }
   s.x = boss.x; s.y = boss.y; s.z = boss.z;
   s.vx = boss.vx ?? 0; s.vy = boss.vy ?? 0; s.vz = boss.vz ?? 0;
-  s.act = boss.act; s.id = boss.id; s.stage = boss.stage; s.actT = boss.actT; s.actLong = boss.actLong;
+  if (eyes.boss !== boss.id) eyes.openings?.clear();
+  eyes.boss = boss.id;
+  s.act = boss.act; s.id = boss.id; s.actAt = Math.round((p.time - boss.actT) / STEP); s.hurtT = boss.hurtT; s.stage = boss.stage; s.actT = boss.actT; s.actLong = boss.actLong;
   boss.data.forEach((v, i) => { s.data[i] = v; });
   s.parts.length = Math.min(s.parts.length, boss.parts.length);
   boss.parts.forEach((part, i) => { s.parts[i] = Object.assign(s.parts[i] ?? {}, part); });
+  s.tell = boss.tell;
   s.open = false;
+  s.openings.length = 0;
   s.r = 0;
+  const starts = eyes.openings ??= new Map();
   for (const part of boss.parts) {
-    if (part.state === "shut") s.r = Math.max(s.r, part.r);
-    if (!s.open && part.state === "open") {
-      s.open = true;
-      s.mx = boss.x + part.x; s.my = boss.y + part.y; s.mz = boss.z + part.z;
+    const key = `${boss.id}/${part.name}`;
+    if (part.state !== "open") {
+      starts.delete(key);
+      if (part.state === "shut") s.r = Math.max(s.r, part.r);
+      continue;
     }
+    const at = starts.get(key) ?? p.time;
+    starts.set(key, at);
+    s.openings.push({ part: part.name, at });
+    if (s.open) continue;
+    s.open = true;
+    s.mx = boss.x + part.x; s.my = boss.y + part.y; s.mz = boss.z + part.z;
   }
 }

@@ -11,7 +11,7 @@ The tune, the chords and the moods belong to the whole game (`../music/`). A cit
 | `lead` | Sings the tune. It must hold a note for about 1 s | roots `[67, 74]` |
 | `chords` | Short, three notes at once | roots `[60, 67]` |
 | `bass` | Needs overtones: tablets play nothing under 200 Hz | roots `[45, 52]` |
-| `sparkle` | Quick high notes. Also the lonely lights in the deep | roots `[79]` |
+| `sparkle` | Quick high notes. Also the softer offbeats in the deep | roots `[79]` |
 | `high`, `low` | Two small drums that say where we are | a drum has roots `[60]` |
 | `groove` | One bar of 16 places. 1 to 9 is strength, a dot is silent. Bass: `r` root, `f` fifth, `o` octave | |
 | `sway` | How late every second eighth comes, the tune included | 0, or 0.33 for a sea song |

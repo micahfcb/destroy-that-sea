@@ -118,12 +118,13 @@ test("a blue shark charges where the swimmer was. Only who hid behind the rock a
     // A rock on its line, where the two will meet.
     const rock = place((p) => p.hazard("ridge", 0, 0, -5, { hx: 1.3, hz: 1.3 }))[0];
     rock.z = trap.me.z + 15;
-    rock.x = baited.x + baited.vx * 0.7;
+    const contact = (baited.z - rock.z) / -baited.vz;
+    rock.x = baited.x + baited.vx * contact;
     rock.at = 0;
     trap.course = [rock];
     trap.next = 0;
     if (leaves) trap.wantX = trap.me.x - 2;
-    run(trap, 0.9);
+    run(trap, contact + 0.15);
     assert.equal(trap.events.some((e) => e.type === "clever" && e.trick === "bait"), leaves);
     assert.equal(baited.mood === "trapped" || baited.mood === "gone", leaves);
   }

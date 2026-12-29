@@ -2,18 +2,21 @@
  * Scripted players for tests, balance numbers and hands-free pictures. They use the same finger and button as a
  * person: a limited finger speed, a reaction time, an aim error, and only what can be seen (see sight.ts).
  */
-import { FLOOR, HALF_WIDTH, STEP, SURFACE, type CityId, type Swim, type SwimInput } from "../../contract.ts";
+import { FLOOR, HALF_WIDTH, STEP, SURFACE, type Swim, type SwimInput } from "../../contract.ts";
+import { actResponse, BEGINNER, focus, newBeginner, openingResponse, rememberTrick, reportCue, SECOND_LOOK, thingResponse, wrongSide, type DecisionTrace } from "./beginner.ts";
 import { touches } from "../bodies.ts";
 import { HAZARDS } from "../cities/index.ts";
-import { clamp, lerp, random, type Rng } from "../maths.ts";
+import { clamp, random, type Rng } from "../maths.ts";
 import { BODY } from "../rules.ts";
-import { drift, isLazy, TAP_DOWN, TAP_EVERY, type Lazy } from "./lazy.ts";
-import { FOES, PLAIN, type Wish } from "./foes.ts";
+import { drift, isLazy, type Lazy } from "./lazy.ts";
+import { FOES, PLAIN, readWarning, type Wish } from "./foes.ts";
 import { listen, newPlan, planCost, think, type Plan } from "./plan.ts";
 import { look, newPicture, type Eyes, type Picture, type Seen } from "./sight.ts";
 
+export { BEGINNER, type DecisionTrace } from "./beginner.ts";
+
 /**
- * beginner is a young child in the first swims: late, not sure about heights, taps all the time, and sees half of what comes.
+ * Beginner reacts late, misses some cues, and has trouble judging height.
  * The lazy ones are in lazy.ts and may not win. shooter and planner have the same hands as average:
  * the shooter shoots what is in front, the planner thinks first (plan.ts), and careful only dodges until the boss comes. strong has better hands and thinks too.
  */
@@ -45,10 +48,6 @@ type Traits = {
   learns: number;
   /** Spread of the height it goes to, when that is worse than `miss`: height is hard to see. */
   height?: number;
-  /** Taps all the time, whatever is there. */
-  taps?: boolean;
-  /** How often it gets out of the way of a boss in time. Always when missing. */
-  dodges?: number;
 };
 
 const AVERAGE: Traits = {
@@ -56,8 +55,8 @@ const AVERAGE: Traits = {
 };
 const TRAITS: Record<Player, Traits> = {
   beginner: {
-    delay: 0.8, think: 0.4, finger: 7, miss: 0.6, height: 1.5, plan: 1.8, room: 0.3, misses: 0.35, blur: 0.5, minds: 2, far: 40, hunt: 1, line: 3, keep: 0,
-    thinks: false, learns: 0.5, taps: true, dodges: 0.75,
+    ...BEGINNER, think: 0.4, miss: 0.6, height: 1.5, plan: 2.35, room: 0.3, misses: 0.2, blur: 0.5, minds: 2, far: 46, hunt: 1, line: 3, keep: 0,
+    thinks: false, learns: 0.5,
   },
   weak: { delay: 0.38, think: 0.3, finger: 8.5, miss: 0.6, plan: 1.6, room: 0.25, misses: 0.12, blur: 0.5, minds: 3, far: 42, hunt: 1, line: 2.4, keep: 0, thinks: false, learns: 0.55 },
   average: AVERAGE,
@@ -66,28 +65,9 @@ const TRAITS: Record<Player, Traits> = {
   planner: { ...AVERAGE, thinks: true },
   careful: { ...AVERAGE, hunt: 0 },
 };
-/** Each city that a beginner has won brings it this much nearer to `weak`. It goes on tapping all the time. */
-const PRACTICE = 0.1;
-const LEARNED: readonly CityId[] = ["beach", "ice", "pirate", "volcano", "robot", "candy", "fireice", "candypirate", "robovolcano", "crazy"];
-const practised = new Map<CityId, Traits>();
-
-function traitsOf(skill: Player, city: CityId): Traits {
-  if (skill !== "beginner") return TRAITS[skill];
-  let t = practised.get(city);
-  if (!t) {
-    const { beginner, weak } = TRAITS, k = Math.min(1, LEARNED.indexOf(city) * PRACTICE);
-    t = { ...beginner, height: lerp(beginner.height!, weak.miss, k), dodges: lerp(beginner.dodges!, 1, k), minds: Math.round(lerp(beginner.minds, weak.minds, k)) };
-    for (const key of ["delay", "think", "finger", "miss", "plan", "room", "misses", "blur", "far", "learns"] as const) t[key] = lerp(beginner[key], weak[key], k);
-    practised.set(city, t);
-  }
-  return t;
-}
-
 const LOOK_EVERY = 3;
-const SECOND_LOOK = 2.2;
-const PICTURES = 20;
+const PICTURES = 24;
 const TAP_STEPS = 4;
-
 type Mind = {
   skill: Skill; rng: Rng; eyes: Eyes;
   pictures: Picture[]; at: number; steps: number;
@@ -97,7 +77,7 @@ type Mind = {
   handX: number; handY: number;
   plan: Plan;
   /** The boss act it decided about last, and whether it remembers the trick this time. */
-  act: string; remembers: boolean; dodges: boolean; wish: Wish | null;
+  act: string; remembers: boolean; beginner?: ReturnType<typeof newBeginner>; wish: Wish | null;
   shoot: boolean; tap: number;
   out: SwimInput;
 };
@@ -109,7 +89,8 @@ function mindOf(swim: Swim, skill: Skill, t: Traits): Mind {
     const seed = (swim.setup.seed * 7919 + skill.length * 104729) | 0;
     m = {
       skill, rng: { s: seed }, eyes: { far: t.far, misses: t.misses, blur: t.blur, knows: t.thinks, seed }, pictures: Array.from({ length: PICTURES }, newPicture),
-      at: 0, steps: 0, wait: 0, goalX: swim.me.x, goalY: -2.5, handX: swim.me.x, handY: -2.5, shoot: false, tap: 0, plan: newPlan(), act: "", remembers: false, dodges: true, wish: null,
+      at: 0, steps: 0, wait: 0, goalX: swim.me.x, goalY: -2.5, handX: swim.me.x, handY: -2.5, shoot: false, tap: 0, plan: newPlan(), act: "", remembers: false,
+      beginner: skill === "beginner" ? newBeginner(seed, swim.setup) : undefined, wish: null,
       out: { dx: 0, dy: 0, shoot: false },
     };
     minds.set(swim, m);
@@ -119,22 +100,26 @@ function mindOf(swim: Swim, skill: Skill, t: Traits): Mind {
 
 const nothing: SwimInput = { dx: 0, dy: 0, shoot: false };
 
-export function pilot(swim: Swim, skill: Skill): SwimInput {
+export function pilot(swim: Swim, skill: Skill, trace?: (decision: DecisionTrace) => void): SwimInput {
   if (skill === "none") return nothing;
   if (isLazy(skill)) return drift(swim, skill);
-  const t = traitsOf(skill, swim.setup.city);
+  const t = TRAITS[skill];
   const m = mindOf(swim, skill, t);
   if (m.steps++ % LOOK_EVERY === 0) {
     m.at = (m.at + 1) % PICTURES;
     look(swim, m.pictures[m.at], m.eyes);
-    if (t.thinks) listen(m.pictures[m.at], m.plan);
+    const picture = m.pictures[m.at];
+    if (t.thinks) listen(picture, m.plan);
   }
   m.wait -= STEP;
   if (m.wait <= 0) {
     m.wait = t.think * (0.7 + 0.6 * random(m.rng));
     const back = Math.round(t.delay / (STEP * LOOK_EVERY));
     const seen = m.pictures[(m.at - back + PICTURES) % PICTURES];
-    if (seen.time >= 0) decide(swim, m, t, seen);
+    if (seen.time >= 0) {
+      if (m.beginner) beginnerDecision(swim, m, t, seen, m.beginner, trace);
+      else decide(swim, m, t, seen);
+    }
   }
   const { me } = swim;
   const dx = m.goalX - m.handX, dy = m.goalY - m.handY;
@@ -146,8 +131,65 @@ export function pilot(swim: Swim, skill: Skill): SwimInput {
   m.handX += m.out.dx + (me.x - m.handX) * 0.04;
   m.handY += m.out.dy + (me.y - m.handY) * 0.04;
   m.tap -= 1;
-  m.out.shoot = t.taps ? swim.time % TAP_EVERY < TAP_DOWN : m.shoot || m.tap > 0;
+  m.out.shoot = m.shoot || m.tap > 0;
   return m.out;
+}
+
+function beginnerDecision(swim: Swim, m: Mind, t: Traits, seen: Picture, novice: ReturnType<typeof newBeginner>,
+  trace?: (decision: DecisionTrace) => void): void {
+  if (swim.time - seen.time < BEGINNER.delay - 1e-8) return;
+  if (!seen.boss.on) keepInMind(seen, swim.setup.city === "beach" ? t.minds : 4);
+  const b = seen.boss, remembers = rememberTrick(novice, swim, seen);
+  const act = b.on ? actResponse(novice, seen) : undefined;
+  m.wish = remembers ? FOES[b.id]?.(swim.me, seen, swim.time) ?? null : null;
+  const part = b.on ? b.openings.find(({ part }) => part === m.wish?.part) ?? b.openings[0] : undefined;
+  const opening = part && openingResponse(novice, seen, part.part, part.at);
+  const otherOpenings = b.on ? b.openings.filter((other) => other !== part).map(({ part, at }) => openingResponse(novice, seen, part, at)) : [];
+  // Rocket timing is specific to each visible rocket, not the whole volley.
+  const target = m.wish?.target ?? focus(swim, seen);
+  const item = target ? thingResponse(novice, seen, target) : undefined;
+  const attack = m.wish?.target ? item : opening;
+  const miss = (cue: typeof item) => cue !== undefined && cue.state.outcome !== "right";
+  const open = b.open, noticed = target?.noticed;
+  if (miss(attack)) b.open = false;
+  if (miss(item) && target) target.noticed = false;
+  const warning = b.on && !miss(act) ? readWarning(swim.me, seen, swim.time) : null;
+  if (miss(attack) || (!attack && miss(act))) m.wish = warning;
+  else m.wish ??= warning;
+
+  const fromX = m.goalX, fromY = m.goalY;
+  // Missing one cue leaves room to react to another cue that is still visible.
+  const wrongMove = item?.state.outcome === "wrong" ? item : opening?.state.outcome === "wrong" ? opening : undefined;
+  const takeAim = !wrongMove || (warning?.strong && wrongMove === opening && !wrongMove.newRoll);
+  const prey = takeAim ? decide(swim, m, t, seen) : null;
+  if (!takeAim && wrongMove.newRoll) {
+    const x = wrongMove === opening ? 2 * swim.me.x - b.mx : target!.danger ? target!.x : 2 * swim.me.x - target!.x;
+    m.goalX = wrongSide(swim.me.x, x, b.on ? 1.5 : 1.15);
+  }
+  if (target && noticed !== undefined) target.noticed = noticed;
+  b.open = open;
+
+  const wrongPress = !attack && act?.state.outcome === "wrong" && act.newRoll;
+  const shot = !b.on && m.shoot && prey && prey.id !== target?.id ? thingResponse(novice, seen, prey, "target") : undefined;
+  const wrongShot = shot?.state.outcome === "wrong" && shot.newRoll;
+  if (wrongShot && prey) m.goalX = wrongSide(swim.me.x, 2 * swim.me.x - prey.x, 1.5);
+  const move = m.goalX !== fromX || m.goalY !== fromY;
+  const press = !wrongMove && !miss(shot) && m.shoot;
+  for (const cue of [act, opening, item, shot, ...otherOpenings]) {
+    if (!cue) continue;
+    const wrongInput = cue === wrongMove || cue === shot && wrongShot ? move : cue === act && wrongPress;
+    reportCue(trace, cue, swim, seen, wrongInput && cue !== act, cue === act ? wrongPress : false);
+  }
+  const idle = !item && !opening && (!b.on || !b.tell && !m.wish?.strong);
+  if (idle && swim.time >= novice.idleAt) {
+    novice.idleAt = swim.time + 0.85;
+    m.tap = TAP_STEPS;
+  }
+  if (press || wrongPress) m.tap = TAP_STEPS;
+  if (b.on && !seen.demo && (press && (b.open || m.wish?.strong) || m.wish?.strong && (b.act === "chargeUp" || b.act === "charge"))) {
+    novice.tried = { boss: b.id, at: seen.time };
+  }
+  m.shoot = false;
 }
 
 const isPrey = (s: Seen): boolean => (s.kind === "fish" && s.skin !== "ember") || s.kind === "shark";
@@ -208,11 +250,15 @@ function gain(swim: Swim, s: Seen, x: number, y: number, old: number, middle: nu
   return off < 1.4 ? worth / (0.7 + middle) : 0;
 }
 
-function decide(swim: Swim, m: Mind, t: Traits, seen: Picture): void {
+function decide(swim: Swim, m: Mind, t: Traits, seen: Picture): Seen | null {
   const { me } = swim;
-  keepInMind(seen, t.minds);
-  if (t.thinks) think(swim, seen, m.plan);
-  remember(swim, m, t, seen);
+  // After the beach, familiar hazards take less attention and depth is easier to read.
+  const practised = m.skill === "beginner" && swim.setup.city !== "beach" && !seen.boss.on;
+  if (!m.beginner) {
+    keepInMind(seen, t.minds);
+    if (t.thinks) think(swim, seen, m.plan);
+    remember(swim, m, t, seen);
+  }
   const priceOf = (x: number, y: number): number =>
     costOf(swim, seen, t, m.wish, x, y) + bossCost(swim, seen, t, m, x, y) + (t.thinks ? planCost(m.plan, x, y) : 0);
   let best = priceOf(m.goalX, m.goalY) - 0.6;
@@ -243,12 +289,14 @@ function decide(swim: Swim, m: Mind, t: Traits, seen: Picture): void {
   if (seen.boss.open) consider(seen.boss.mx + seen.boss.vx * 0.5, seen.boss.my + seen.boss.vy * 0.5);
   if (gx !== m.goalX || gy !== m.goalY) {
     m.goalX = clamp(gx + noise(m.rng) * t.miss, -HALF_WIDTH, HALF_WIDTH);
-    m.goalY = clamp(gy + noise(m.rng) * (t.height ?? t.miss), FLOOR, SURFACE);
+    const heightError = practised ? 0.95 : t.height ?? t.miss;
+    m.goalY = clamp(gy + noise(m.rng) * heightError, FLOOR, SURFACE);
   }
   const planned = t.thinks && !seen.boss.on ? m.plan.shoot : "free";
   m.shoot = planned === "free" ? wantsToShoot(swim, m, seen, t, target) : planned === "yes";
   if (planned === "tap") m.tap = TAP_STEPS;
   if (m.skill === "careful" && !seen.boss.on) m.shoot = false;
+  return target;
 }
 
 /** What the boss has taught, if it comes to mind in this act. */
@@ -259,10 +307,9 @@ function remember(swim: Swim, m: Mind, t: Traits, seen: Picture): void {
   const act = b.on ? `${b.act}${look}` : "";
   if (act !== m.act) {
     m.act = act;
-    m.dodges = t.dodges === undefined || random(m.rng) < t.dodges;
     m.remembers = (again && m.remembers) || random(m.rng) < (PLAIN.has(b.act) ? Math.sqrt(t.learns) : t.learns);
   }
-  m.wish = b.on && m.remembers ? FOES[b.id]?.(swim.me, seen) ?? null : null;
+  m.wish = b.on && m.remembers ? FOES[b.id]?.(swim.me, seen, swim.time) ?? null : null;
 }
 
 /** Nobody can follow ten things at once. Only the nearest dangers count. */
@@ -284,7 +331,7 @@ function keepInMind(seen: Picture, most: number): void {
 const NEARBY = [[0, 0], [2, 0], [-2, 0], [0, 2], [0, -2], [1.4, 1.4], [-1.4, 1.4], [1.4, -1.4], [-1.4, -1.4]];
 
 /** The boss: get out of its way when it comes, get in line with an open part. */
-function bossCost(swim: Swim, seen: Picture, t: Traits, { wish, dodges }: Mind, x: number, y: number): number {
+function bossCost(swim: Swim, seen: Picture, t: Traits, { wish }: Mind, x: number, y: number): number {
   const b = seen.boss;
   if (!b.on) return 0;
   if (wish?.strong) {
@@ -293,7 +340,7 @@ function bossCost(swim: Swim, seen: Picture, t: Traits, { wish, dodges }: Mind, 
     return cost + bodyCost(swim, seen, t, x, y);
   }
   if (b.open) return Math.min(6, 1.6 * Math.hypot(b.mx + b.vx * 0.4 - x, b.my + b.vy * 0.4 - y));
-  return dodges ? bodyCost(swim, seen, t, x, y) : 0;
+  return bodyCost(swim, seen, t, x, y);
 }
 
 function bodyCost(swim: Swim, seen: Picture, t: Traits, x: number, y: number): number {

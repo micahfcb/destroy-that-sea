@@ -1,5 +1,5 @@
 /** Draws every thing of the swim: finds its species, poses it, places it, and lights its eyes and lamps. */
-import { BufferGeometry, Euler, Group, Matrix4, Quaternion, Vector3 } from "three";
+import { BufferGeometry, Euler, Group, Matrix4, Mesh, Quaternion, ShaderMaterial, Vector3 } from "three";
 import { SIGHT, type Kind, type PlainCity, type SwimEvent, type SwimSetup, type Thing } from "../../../contract.ts";
 import { smooth } from "../../ease.ts";
 import { glows, sea } from "../../kit.ts";
@@ -8,6 +8,7 @@ import { isLoaded, mapsReady } from "../../models.ts";
 import { Shoal, swimming } from "../build/bend.ts";
 import { blankMaps, loadAnimal, type Sculpted } from "../build/sculpted.ts";
 import { CAST, lives } from "../cast/index.ts";
+import { SIGN_DISAPPEARS, SIGN_SOLID, SIGN_Z } from "../cast/reef.ts";
 import type { Species, Spot } from "../cast/species.ts";
 import { act, extra } from "./animals.ts";
 import { Herd } from "./herd.ts";
@@ -33,6 +34,16 @@ function looksLike(t: Thing): string {
   if (t.kind === "chest" && t.b === 1) return "big";
   if (t.kind === "hazard" && t.skin === "ridge" && t.hz < LOW_ROCK) return "";
   return t.skin;
+}
+
+/** Fade the part of an animal or prop that has already passed the swimmer, even if its nose is still ahead. */
+function clearBehind(material: ShaderMaterial): ShaderMaterial {
+  material.fragmentShader = material.fragmentShader.replace("void main() {", /* glsl */ `
+void main() {
+  float passed = cameraPosition.z - vView.z;
+  if (passed > 0.0 && smoothstep(0.0, 0.85, passed) > fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(0.0671, 0.00584))))) discard;
+`);
+  return material;
 }
 
 export type Life = ScenePart & { /** It ran into something hard and sees stars. */ isDizzy(id: number): boolean };
@@ -85,13 +96,20 @@ export function createLife(): Life {
   function keepWarm({ build, look }: Species) {
     const mask = look?.mask ?? "gloss";
     if (warm.has(mask)) return;
-    const shoal = new Shoal(new BufferGeometry(), swimming(build, { clear: true, vertexColors: false, ...look, ...blankMaps() }), 1);
+    const material = clearBehind(swimming(build, { clear: true, vertexColors: false, ...look, ...blankMaps() }));
+    const shoal = new Shoal(new BufferGeometry(), material, 1);
     shoal.end();
     warm.set(mask, shoal);
     group.add(shoal.mesh);
   }
   function join(key: string, species: Species, shape?: Sculpted) {
     const old = herds.get(key), herd = new Herd(species, shape);
+    const materials = new Set<ShaderMaterial>();
+    herd.group.traverse((mesh) => {
+      // Only toy materials have the world position varying used by the fade.
+      if (mesh instanceof Mesh && mesh.material instanceof ShaderMaterial && mesh.material.uniforms.uHasGlow) materials.add(mesh.material);
+    });
+    for (const material of materials) clearBehind(material);
     if (old) { group.remove(old.group); old.dispose(); }
     herd.setTier(tier);
     herds.set(key, herd);
@@ -174,6 +192,13 @@ export function createLife(): Life {
     turn.set(t.pitch + stand.pitch, t.yaw + stand.yaw, stand.roll);
     size.set((t.hx / h[0]) * stand.sx * k, (t.hy / h[1]) * stand.sy * k, (t.hz / h[2]) * stand.sz * k);
     place.compose(at.set(x, y, z), q.setFromEuler(turn), size);
+    // The ridge wall is scenery. Only its sign and the sign's lamp fade on approach.
+    let signLight = 1;
+    if (t.skin === "ridge") {
+      const post = -spot.set(0, 0, SIGN_Z).applyMatrix4(place).z;
+      if (post <= SIGN_DISAPPEARS) return;
+      signLight = smooth(SIGN_DISAPPEARS, SIGN_SOLID, post);
+    }
     // A ball turns, but it is always squashed from above.
     if (t.skin === "beachball") place.makeScale(size.x, size.y, size.z).multiply(half.makeRotationFromEuler(turn)).setPosition(at);
     herd.put(place, m.pose, ahead - t.hz);
@@ -191,7 +216,7 @@ export function createLife(): Life {
     else if (t.kind === "clam") glows.add(x, y + 0.5, z + 0.6, 2 + 1.4 * m.pose.glow, t.a >= t.b ? GOLD : 0x8a7aff, t.a < 0 ? 0 : 0.1 + 0.1 * m.pose.glow);
     else if (herd.species.lamp) {
       spot.set(...herd.species.lamp).applyMatrix4(place);
-      glows.add(spot.x, spot.y, spot.z, 1.1, t.kind === "boat" ? 0xfff0c0 : RED, (0.2 + 0.5 * dark) * calm);
+      glows.add(spot.x, spot.y, spot.z, 1.1, t.kind === "boat" ? 0xfff0c0 : RED, (0.2 + 0.5 * dark) * calm * signLight);
     }
     if (t.kind === "clam" && t.a >= t.b && !m.dizzy) pearl(t, m, frame, x, y, z, ahead);
   }

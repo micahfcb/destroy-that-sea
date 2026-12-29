@@ -10,8 +10,8 @@ export const Pause = ({ game, goals, progress }: { game: Game; goals: readonly G
       <Go sign="play" className="large" autoFocus onClick={() => { game.pause(false); game.tap(); }}>Swim on</Go>
       <div className="row">
         <Round sign="map" label="Map" onClick={() => { game.tap("back"); game.quit(); }} />
-        <Round sign="music" label="Music" off={!progress.music} onClick={() => { game.set({ music: !progress.music }); game.tap(); }} />
-        <Round sign="sound" label="Sound" off={!progress.effects} onClick={() => { game.set({ effects: !progress.effects }); game.tap(); }} />
+        <Round sign="music" label="Music" off={!progress.music} aria-pressed={progress.music} onClick={() => { game.set({ music: !progress.music }); game.tap(); }} />
+        <Round sign="sound" label="Sound" off={!progress.effects} aria-pressed={progress.effects} onClick={() => { game.set({ effects: !progress.effects }); game.tap(); }} />
       </div>
     </div>
     <Goals goals={goals} />

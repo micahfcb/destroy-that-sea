@@ -21,7 +21,8 @@ const SIGN = 0.3, ON = 0.55, OFF = 0.95;
 
 function power(h: Beat, later = 0): number {
   const beat = (((h.age + later + h.b) % LASER_BEAT) + LASER_BEAT) % LASER_BEAT / LASER_BEAT;
-  return 0.4 * smooth(SIGN, SIGN + 0.05, beat) * (1 - smooth(OFF, 1, beat)) + 0.6 * smooth(ON - 0.02, ON + 0.02, beat) * (1 - smooth(OFF - 0.02, OFF + 0.02, beat));
+  const on = ON + 0.10 * h.amp, off = OFF - 0.09 * h.amp;
+  return 0.4 * smooth(SIGN, SIGN + 0.05, beat) * (1 - smooth(OFF, 1, beat)) + 0.6 * smooth(on - 0.02, on + 0.02, beat) * (1 - smooth(off - 0.02, off + 0.02, beat));
 }
 
 const laser: HazardRules = {

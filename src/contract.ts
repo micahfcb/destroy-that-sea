@@ -184,6 +184,7 @@ export type SwimEvent =
   | { type: "heart"; x: number; y: number; z: number }
   | { type: "warn"; id: number; kind: Kind; skin: string; x: number; y: number; z: number }
   | { type: "hit"; by: Kind | "boss"; skin: string; x: number; y: number; z: number }
+  | { type: "practiceEnd" }
   | { type: "saved"; by: PetId } // the puffer pet took the hit
   | { type: "near"; id: number; kind: Kind } // a close miss
   /** The shell puzzle: a shell sings its tone, the player pops a right or a wrong one, the clam opens or closes for good. */
@@ -210,6 +211,8 @@ export type Swim = {
   phase: Phase;
   phaseT: number;
   time: number;
+  /** The opening lessons are still in progress. Bumps cannot take a heart here. */
+  practice?: boolean;
   /** Metres from the beach to the boss. The city lies behind the boss. */
   length: number;
   /** 0 at the beach, 1 at the city. For the progress bar. */
@@ -285,13 +288,16 @@ export type Show =
   | { type: "map"; city: CityId; locked: boolean }
   | { type: "shop"; look: LookId; bubbleLook: LookId; pet: PetId | null; flippers: number; bubbles: number };
 
+/** An extra pointer that the game can request after repeated boss losses. */
+export type BossLesson = "ice" | "arm" | "lane" | "crack" | "rocket";
+
 export type GameScene = {
   /** Waits only if the boss's picture still needs assets before the fight. */
   readyBoss(): Promise<void> | null;
   /** Builds and warms up everything one swim needs, in small steps. Resolves when a swim can start without a stutter. */
   prepare(setup: SwimSetup, look: LookId, bubbleLook: LookId, onProgress?: (part: number) => void): Promise<void>;
   /** Draws one frame. `ahead` is the share of a fixed step that has passed, 0 to 1, for smooth movement. */
-  draw(swim: Swim, events: readonly SwimEvent[], dt: number, ahead: number): void;
+  draw(swim: Swim, events: readonly SwimEvent[], dt: number, ahead: number, bossLesson?: BossLesson): void;
   show(what: Show, dt: number): void;
   resize(): void;
   /** Metres of swim path for one CSS pixel at the swimmer, so that a finger drag feels the same on every screen. */

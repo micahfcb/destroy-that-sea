@@ -19,11 +19,12 @@ import type { Beat, CityRules, HazardRules, Pattern, Placer } from "./types.ts";
 
 const VENT_BEAT = 3;
 /** Shares of the beat: when it begins to bubble, erupts, and stops. */
-const SIGN = 0.45, UP = 0.67, DOWN = 0.94;
+const SIGN = 0.45, UP = 0.685, DOWN = 0.93;
 
 function heat(h: Beat, later = 0): number {
   const beat = (((h.age + later + h.b) % VENT_BEAT) + VENT_BEAT) % VENT_BEAT / VENT_BEAT;
-  return 0.4 * smooth(SIGN, SIGN + 0.06, beat) * (1 - smooth(DOWN, 1, beat)) + 0.6 * smooth(UP - 0.03, UP + 0.03, beat) * (1 - smooth(DOWN - 0.03, DOWN + 0.03, beat));
+  const up = UP + 0.10 * h.amp, down = DOWN - 0.06 * h.amp;
+  return 0.4 * smooth(SIGN, SIGN + 0.06, beat) * (1 - smooth(DOWN, 1, beat)) + 0.6 * smooth(up - 0.03, up + 0.03, beat) * (1 - smooth(down - 0.03, down + 0.03, beat));
 }
 
 const geyser: HazardRules = {
@@ -170,6 +171,7 @@ const thinking: Pattern[] = [
       // A wrong guess costs a heart here, so there are only two rows at first, with more time between them.
       const rows = p.d > 0.6 ? 3 : 2;
       for (let row = 0; row < rows; row++) vents(p, 22 + (row * 48) / (rows - 1), 1, row > 0);
+      p.heart(34, 0, -4.7);
       p.chest(82, -5);
       p.chest(82, 0);
       p.chest(82, 5);

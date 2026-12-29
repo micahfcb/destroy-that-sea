@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import type { Progress } from "../contract.ts";
 import type { Game } from "../game/game.ts";
-import { canOpen, cityPrice, nextCity, ROUTE } from "../game/progress.ts";
+import { canOpen, cityPrice, nextCity, nextFare, ROUTE } from "../game/progress.ts";
 import type { End } from "../game/state.ts";
 import { Goals } from "./Goal.tsx";
 import { Coins, CountUp, Go, Round, Thing } from "./kit.tsx";
@@ -40,9 +40,10 @@ function Next({ game, end, progress }: { game: Game; end: End; progress: Progres
     return <><Round sign="again" label="Swim again" onClick={again} /><Go sign={cityLine(after)} onClick={() => { game.tap(); game.swim(after); }}>{CITY[after]}</Go></>;
   }
   if (locked && game.exists(locked) && canOpen(progress, locked)) {
-    return <><Round sign="again" label="Swim again" onClick={again} /><Go sign={cityLine(locked)} onClick={() => { game.tap(); game.openAndSee(locked); }}>{CITY[locked]} <Coins money={cityPrice(locked)} /></Go></>;
+    return <><Round sign="again" label="Swim again" onClick={again} /><Go onClick={() => { game.tap(); game.openAndSee(locked); }}>Open <Coins money={cityPrice(locked)} /></Go></>;
   }
-  return <>{locked && game.exists(locked) && <p className="to-go"><b>{CITY[locked]}</b><span><Coins money={cityPrice(locked) - progress.money} /> to go</span></p>}<Go sign="again" onClick={again}>Swim again</Go></>;
+  const gap = nextFare(progress) - progress.money;
+  return <>{gap > 0 && <p className="to-go"><b>Next city</b><span><Coins money={gap} /> to go</span></p>}<Go sign="again" onClick={again}>Swim again</Go></>;
 }
 
 export function Arrival({ game, end, progress }: { game: Game; end: End; progress: Progress }) {

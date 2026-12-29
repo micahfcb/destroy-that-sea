@@ -47,7 +47,7 @@ test("every instrument is in tune", () => {
       assert.ok(Math.abs(cents) <= 10, `${name} at ${root} is ${cents} cents off`);
     }
   };
-  for (const name of ["pad", "siren", "pulse", "horns"] as const) check(name, SHARED[name].roots);
+  for (const name of ["pad", "mallet", "pulse", "horns"] as const) check(name, SHARED[name].roots);
   for (const [city, music] of Object.entries(CITIES)) {
     drawSet(city as SoundSet);
     for (const player of ["lead", "chords", "bass", "sparkle"] as const) check(cityPlayer(city as PlainCity, player), music[player].roots);

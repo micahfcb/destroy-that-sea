@@ -4,7 +4,7 @@ A 3D browser game. You are a swimmer who crosses a dangerous sea to reach the ne
 
 Play it from the link in the "About" box of this repository. It is made for tablets and phones held sideways. On an iPhone or iPad, open it in Safari and tap **Share → Add to Home Screen** to play full screen.
 
-**Controls:** drag anywhere to swim, hold the big bubble to shoot. On a keyboard: arrows or WASD, and Space.
+**Controls:** push the stick in the bottom left corner to swim (it appears under the thumb), hold the big bubble to shoot. The settings swap the sides. On a keyboard: arrows or WASD, and Space.
 
 It is a static site with no server, ads, purchases, accounts or data collection. All art, sound, music and lettering are made for this game. The fonts are Laila and Andika (SIL Open Font License, see `public/licenses/`).
 

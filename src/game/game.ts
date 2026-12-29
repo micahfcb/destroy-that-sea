@@ -2,15 +2,16 @@
 import type { CityId, GameAudio, GameScene, LookId, Progress, SwimSetup } from "../contract.ts";
 import { createAudio } from "../audio/index.ts";
 import { bossCheckpoint } from "../sim/boss.ts";
+import type { CountedGoal } from "../sim/goals.ts";
 import { goalsFor } from "../sim/index.ts";
 import { canSwim } from "./finished.ts";
 import { prefersReducedMotion } from "../shell.js";
-import { createStore } from "../store.js";
 import { keepAwake, onEveryTouch } from "./awake.ts";
 import { createInput, type Circle } from "./input.ts";
 import { createMeter, runLoop } from "./loop.ts";
-import { readParams } from "./params.ts";
-import { afterLoss, afterWin, cleanProgress, freshProgress, openCity, setupFor, shoreTreasure, themesOf } from "./progress.ts";
+import { readParams, readSteering } from "./params.ts";
+import { afterLoss, afterWin, freshProgress, openCity, setupFor, swimReward, themesOf } from "./progress.ts";
+import { createSwimSave, resumeBoss, retryAtBoss } from "./resting.ts";
 import { createRun, type Frame, type Run } from "./run.ts";
 import { buy, wear, type Item } from "./shop.ts";
 import { createState, type Screen } from "./state.ts";
@@ -24,9 +25,10 @@ const READ_MS = 1500, READ_AGAIN_MS = 500;
 
 export function createGame() {
   const params = readParams(location.search);
-  const store = createStore(freshProgress(), { validate: cleanProgress });
+  const saved = createSwimSave({ testAddress: !!params.city || new URLSearchParams(location.search).has("city") });
+  let offer = saved.offer;
   const box = createState({
-    screen: "title", before: "title", paused: false, progress: store.load(), setup: null, loading: 0, end: null, opened: null, wave: 0,
+    screen: "title", before: "title", paused: false, progress: saved.progress, setup: null, retryGoals: null, loading: 0, end: null, opened: null, wave: 0,
   });
   const audio: GameAudio = createAudio();
   const meter = createMeter();
@@ -52,7 +54,7 @@ export function createGame() {
     scene?.resize();
     if (box.get().paused) run?.redraw();
   });
-  const input = createInput({ button: () => button(), shortSide: () => Math.min(screen.width, screen.height), turn });
+  const input = createInput({ button: () => button(), shortSide: () => Math.min(screen.width, screen.height), turn, steer: readSteering(location.search) });
 
   /** The Back button and the back swipe of a tablet pause or step back. They leave the page only from the title. */
   let guarded = false;
@@ -71,7 +73,11 @@ export function createGame() {
 
   const save = (progress: Progress) => {
     box.set({ progress });
-    store.save(progress);
+    saved.write(progress);
+  };
+
+  const rest = (swim = run?.swim) => {
+    if (swim && box.get().screen === "play" && !changing) saved.checkpoint(box.get().progress, swim, bankedInRun);
   };
 
   /** Plays the wave, and changes the screen while it covers everything. */
@@ -98,12 +104,16 @@ export function createGame() {
     still.getContext("2d")!.drawImage(canvas, 0, 0, still.width, still.height);
   }
 
-  async function swimTo(setup: SwimSetup) {
+  async function swimTo(setup: SwimSetup, retryGoals: readonly CountedGoal[] | null = null) {
     if (changing) return;
     const key = `${setup.city}-${setup.seed}`, again = key === lastSetup;
     lastSetup = key;
     const { look, bubbleLook, seenHints } = box.get().progress;
-    await change({ screen: "ready", paused: false, setup, loading: 0, end: null, opened: null }, () => holdStill(setup.city));
+    await change({ screen: "ready", paused: false, setup, retryGoals, loading: 0, end: null, opened: null }, () => {
+      if (setup.atBoss === undefined || setup.city !== offer?.city) saved.clear(box.get().progress);
+      offer = undefined;
+      holdStill(setup.city);
+    });
     if (box.get().screen !== "ready" || (graphics && !(await graphics))) return;
     run = null;
     bankedInRun = 0;
@@ -114,38 +124,43 @@ export function createGame() {
       const picture = params.at === "boss" && setup.atBoss === undefined ? { ...setup, atBoss: 0 } : setup;
       await ready.prepare(picture, look, bubbleLook, (loading) => box.set({ loading }));
       if (box.get().screen !== "ready" || (graphics && !(await graphics))) return;
-      run = createRun(setup, {
+      const readyRun = createRun(setup, {
         scene: ready, audio, input, params, seen: seenHints,
         show: (frame) => show(frame),
         learned: (seen) => save({ ...box.get().progress, seenHints: seen }),
+        checkpoint: rest,
         ended(how, swim, last, breathless) {
           input.clear();
           void keepAwake(false);
           const { progress } = box.get();
-          const earned = swim.money - bankedInRun;
-          const before = bankedInRun ? { ...progress, money: progress.money - bankedInRun } : progress;
-          const treasure = how === "arrival" ? shoreTreasure(before, setup.city, swim.money) : 0;
-          save(how === "arrival" ? afterWin(progress, setup.city, earned + treasure, swim.goals, swim.songScore, swim.puzzleScore) : afterLoss(progress, earned, setup.city, swim.goals, swim.songScore, swim.puzzleScore));
+          const { earned, money, treasure } = swimReward(progress, setup.city, how === "arrival", swim.money, bankedInRun);
+          const next = how === "arrival" ? afterWin(progress, setup.city, earned + treasure, swim.goals, swim.songScore, swim.puzzleScore)
+            : afterLoss(progress, earned, setup.city, swim.goals, swim.songScore, swim.puzzleScore);
+          saved.settle(next);
           box.set({
-            screen: how,
+            screen: how, progress: next,
             end: {
-              city: setup.city, money: swim.money, treasure, far: swim.progress, bestChain: swim.bestChain, goals: swim.goals, breathless,
+              city: setup.city, money, treasure, far: swim.progress, bestChain: swim.bestChain, goals: swim.goals, breathless,
               boss: how === "lost" ? bossCheckpoint(swim) : null,
               by: last.type === "lost" ? last.by : "fish", skin: last.type === "lost" ? last.skin : "",
             },
           });
         },
       });
+      retryGoals?.forEach((goal, i) => { if (goal.done) Object.assign(readyRun.swim.goals[i], { have: goal.have, done: true }); });
+      run = readyRun;
     } catch (error) {
       return sorry(error);
     }
     box.set({ loading: 1 });
-    const left = (again ? READ_AGAIN_MS : READ_MS) - (performance.now() - start);
+    // A boss retry shows the route stars before the wave returns.
+    const left = (again && !retryGoals ? READ_AGAIN_MS : READ_MS) - (performance.now() - start);
     if (left > 0) await new Promise((done) => setTimeout(done, left));
     if (box.get().screen !== "ready" || (graphics && !(await graphics))) return;
     meter.reset();
     input.clear();
     await change({ screen: "play" });
+    if (setup.atBoss !== undefined) rest();
     if (!graphics && box.get().screen === "play" && !box.get().paused) void keepAwake(true);
   }
 
@@ -168,7 +183,9 @@ export function createGame() {
       run?.wakeUp();
       if (run && run.swim.money > bankedInRun) {
         const { progress } = box.get();
-        save({ ...progress, money: progress.money + run.swim.money - bankedInRun });
+        const next = { ...progress, money: progress.money + run.swim.money - bankedInRun };
+        saved.bank(next);
+        box.set({ progress: next });
         bankedInRun = run.swim.money;
       }
     }
@@ -268,9 +285,13 @@ export function createGame() {
       runLoop(frame);
       onEveryTouch(window, audio.unlock);
       const away = () => { if (!params.auto) game.pause(true); };
-      document.addEventListener("visibilitychange", () => { if (document.hidden) away(); else if (box.get().screen === "play" && !box.get().paused) void keepAwake(true); });
+      const leave = () => { rest(); away(); };
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden) leave();
+        else if (box.get().screen === "play" && !box.get().paused) void keepAwake(true);
+      });
       addEventListener("blur", away);
-      addEventListener("pagehide", away);
+      addEventListener("pagehide", leave);
       addEventListener("popstate", wentBack);
       matchMedia("(prefers-reduced-motion: reduce)").addEventListener("change", (event) => scene?.setReduced(event.matches));
       if (params.city) {
@@ -295,13 +316,23 @@ export function createGame() {
     /** The first Play goes straight into the water. */
     play() {
       const { won, money } = box.get().progress;
-      if (!won.length && !money) game.swim("beach");
+      if (!game.resumeCity() && !won.length && !money) game.swim("beach");
       else void change({ screen: "map", before: "title", opened: null });
+    },
+    resumeCity() {
+      return offer && box.get().progress.open.includes(offer.city) ? offer.city : null;
+    },
+    resume(city: CityId) {
+      const retry = resumeBoss(box.get().progress, offer, city);
+      if (retry) void swimTo(retry.setup, retry.goals);
     },
     /** Rules for this city exist, so it can be swum. */
     exists: (city: CityId) => canSwim(themesOf(city)),
     /** The three goals of a swim, before it runs. */
-    goals: goalsFor,
+    goals(setup: SwimSetup) {
+      const state = box.get();
+      return (state.setup === setup && state.retryGoals) || goalsFor(setup);
+    },
     /** The goals of the swim that runs, with what was reached so far. */
     running: () => run?.swim.goals ?? null,
     /** A movement on the glass, seen from the upright picture. */
@@ -319,8 +350,9 @@ export function createGame() {
       const { setup, progress, end } = box.get();
       if (!setup) return;
       // Whoever has reached the boss can retry the same turn as often as it takes.
-      const next = setupFor(progress, setup.city, setup.seed);
-      void swimTo(end?.boss ? { ...next, atBoss: end.boss.turn } : next);
+      if (!end?.boss) { void swimTo(setupFor(progress, setup.city, setup.seed)); return; }
+      const retry = retryAtBoss(progress, setup, end.boss.turn, end.goals);
+      void swimTo(retry.setup, retry.goals);
     },
     go(screen: Screen) {
       if (changing) return;
@@ -345,7 +377,11 @@ export function createGame() {
       audio.pause(false);
       const { progress } = box.get();
       // Coins from a swim that was left are kept too.
-      if (run) save({ ...progress, money: progress.money + run.swim.money - bankedInRun });
+      if (run && !changing) {
+        const next = { ...progress, money: progress.money + run.swim.money - bankedInRun };
+        saved.settle(next);
+        box.set({ progress: next });
+      }
       game.go("map");
     },
     open(city: CityId): boolean {
@@ -391,8 +427,10 @@ export function createGame() {
     startOver() {
       const { music, effects, side } = box.get().progress;
       lastSetup = "";
-      save({ ...freshProgress(), music, effects, side });
-      box.set({ before: "title" });
+      offer = undefined;
+      const progress = { ...freshProgress(), music, effects, side };
+      saved.settle(progress);
+      box.set({ progress, before: "title" });
       game.go("title");
     },
     /** For the checkers, see window.__sea in main.tsx. */

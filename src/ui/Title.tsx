@@ -23,6 +23,7 @@ export function Title({ game }: { game: Game }) {
         <Go sign="play" className="large" onClick={() => { game.tap(); game.play(); }}>Play</Go>
       </div>
       <Round sign="gear" label="Settings" className="at-top-right" onClick={() => { game.tap(); game.go("settings"); }} />
+      <p className="turn-note">Turn your device</p>
     </section>
   );
 }

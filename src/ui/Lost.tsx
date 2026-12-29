@@ -1,23 +1,22 @@
 /** After a lost swim: who won this time, one tip that helps, what is kept, and the way back in. */
 import type { Game } from "../game/game.ts";
 import type { End } from "../game/state.ts";
+import { stretchesFor } from "../sim/course.ts";
+import { seaOf } from "../sim/cities/mixes.ts";
 import { Coins, CountUp, Go, Lit, Round, Thing } from "./kit.tsx";
+import { ObstacleArt } from "./ObstacleArt.tsx";
 import { cityLine, Sign } from "./Sign.tsx";
-import { culprit, hitObstacle, lostWords, tipFor } from "./words.ts";
-
-function Ridge() {
-  return <>
-    <Thing name="ridge" className="who" />
-    <svg className="who ridge-tip" viewBox="0 0 160 160">
-      <path d="M54 140C-5 119 7 51 44 36m-22-5 23 3-8 21" fill="none" stroke="#ffd369" strokeWidth="8" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  </>;
-}
+import { answerTo, culprit, hitObstacle, lostWords, tipFor } from "./words.ts";
 
 export function Lost({ game, end }: { game: Game; end: End }) {
+  const setup = game.box.get().setup;
+  const length = end.skin === "ridge" && setup?.city === end.city ? seaOf(setup.themes).length : 0;
+  const theme = length && setup ? stretchesFor(setup.themes, length).find(({ to }) => end.far * length < to)?.theme : undefined;
+  const portrait = end.boss && !game.box.get().progress.open.includes(end.city) ? "heart-empty" : culprit(end);
+  const answer = answerTo(end);
   return (
     <section className={`screen veil lost ${end.boss ? "at-boss" : ""}`}>
-      <div className="culprit" aria-hidden="true">{hitObstacle(end) ? <Ridge /> : <Thing name={culprit(end)} className="who" />}<Thing name="bubble" className="around" /></div>
+      <div className="culprit" aria-hidden="true">{hitObstacle(end) ? <ObstacleArt key={end.skin} className="who" skin={end.skin} theme={theme} /> : <Thing name={portrait} className={`who ${answer ?? ""}`} />}{answer && <span className={`answer ${answer}`}><Thing name="look-wave" /><Thing name={answer} /></span>}<Thing name="bubble" className="around" /></div>
       <div className="lost-side">
         <Lit>{lostWords(end)}</Lit>
         <p className="tip">{tipFor(end)}</p>

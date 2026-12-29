@@ -2,9 +2,16 @@
 .shop::before { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent 20%, rgba(2, 14, 34, .74) 38%, rgba(2, 11, 28, .90) 58%); }
 .shop .bar { right: auto; }
 .shop .bar .coins { font-size: calc(7 * var(--u)); text-shadow: 0 0 .5em rgba(2, 14, 34, .8); }
+.shop-purse { display: flex; align-items: stretch; gap: calc(2 * var(--u)); margin-left: calc(1 * var(--u)); }
+.shop-spend, .shop-fare > div { display: grid; align-content: center; justify-items: start; line-height: 1; }
+.shop-purse :is(.shop-spend, .shop-fare > div) > span:not(.coins) { color: var(--mist); font-size: var(--t-small); white-space: nowrap; }
+.shop-fare { display: flex; align-items: center; gap: calc(.6 * var(--u)); padding: calc(1 * var(--u)) calc(1.8 * var(--u)); border-radius: calc(3 * var(--u)); background: rgba(2, 14, 34, .76); }
+.shop-fare > .sign { color: var(--mist); width: calc(7 * var(--u)); }
+.shop .bar .shop-fare .coins { font-size: calc(6 * var(--u)); }
+.shop-save { flex: none; text-align: right; }
 .cave { position: absolute; left: 38cqw; right: 0; top: 0; bottom: 0; display: flex; flex-direction: column; padding: var(--top) var(--right) var(--bottom) 0; }
 .tabs { display: flex; justify-content: flex-end; gap: calc(2.4 * var(--u)); }
-.tab { flex: 1; max-width: calc(26 * var(--u)); min-width: 64px; height: max(64px, calc(19 * var(--u))); border-radius: calc(4 * var(--u)); display: grid; justify-items: center; align-content: center; gap: calc(.4 * var(--u)); font-size: var(--t-small); font-weight: 700; color: var(--mist); transition: transform .3s var(--settle), color .3s; }
+.tab { flex: 1; max-width: calc(26 * var(--u)); min-width: var(--tap); height: max(var(--tap), calc(19 * var(--u))); border-radius: calc(4 * var(--u)); display: grid; justify-items: center; align-content: center; gap: calc(.4 * var(--u)); font-size: var(--t-small); font-weight: 700; color: var(--mist); transition: transform .3s var(--settle), color .3s; }
 .tab .thing { width: calc(9.6 * var(--u)); height: calc(9.6 * var(--u)); object-fit: contain; opacity: .8; }
 .tab .glass-light { border: calc(5 * var(--u)) solid; border-image: url("/ui/pane.webp") 25% fill / calc(5 * var(--u)); opacity: .55; }
 .tab.on { color: var(--foam); }
@@ -23,6 +30,8 @@ html[data-turn] .ledge { touch-action: none; }
 .good-thing .thing { position: relative; z-index: 1; width: 100%; height: 100%; object-fit: contain; object-position: 50% 100%; transition: transform .5s var(--settle); }
 .good.chosen .good-thing::after { opacity: 1; }
 .good.chosen .thing { transform: translateY(-5%) scale(1.08); }
+.tab:active, .good:active { filter: brightness(1.28); }
+.good:focus-visible { outline-offset: -3px; }
 .good > b { flex: none; }
 .good > :last-child { flex: none; }
 .good .coins { height: calc(6.4 * var(--u)); }
@@ -33,7 +42,7 @@ html[data-turn] .ledge { touch-action: none; }
 .have { height: calc(6.4 * var(--u)); color: var(--gold); }
 .have .sign { width: calc(6.4 * var(--u)); stroke-width: 2.6; }
 
-.till { min-height: calc(19 * var(--u)); display: flex; align-items: center; justify-content: flex-end; gap: calc(5 * var(--u)); padding-top: calc(2 * var(--u)); }
+.till { min-height: calc(var(--main-tap) + 2 * var(--u)); display: flex; align-items: center; justify-content: flex-end; gap: calc(5 * var(--u)); padding-top: calc(2 * var(--u)); }
 .till-word { margin-right: auto; padding-left: calc(3 * var(--u)); line-height: 1.15; text-wrap: balance; }
 .compare { display: grid; gap: calc(1.6 * var(--u)); }
 .compare > span { display: grid; grid-template-columns: 3.4em calc(38 * var(--u)); align-items: center; gap: .5em; }

@@ -3,6 +3,7 @@
  * src/scene/creatures/looks.ts (a test compares them), but nothing here depends on the picture.
  */
 import type { PetId, Progress } from "../contract.ts";
+import { nextFare } from "./progress.ts";
 
 export type ItemKind = "flippers" | "bubbles" | "pet" | "look" | "bubbleLook";
 export type Item = {
@@ -45,6 +46,16 @@ export function priceOf(p: Progress, item: Item): number | null {
   return owned(p, item) ? null : item.price;
 }
 
+export function nextUpgradePrice(p: Progress): number {
+  const prices = ITEMS.filter((item) => item.levels).flatMap((item) => priceOf(p, item) ?? []);
+  return prices.length ? Math.min(...prices) : 0;
+}
+
+export function shopPurse(p: Progress) {
+  const fare = nextFare(p), saved = Math.min(p.money, fare);
+  return { fare, saved, spendable: p.money - saved };
+}
+
 /** For an upgrade: every level is bought. */
 export function owned(p: Progress, item: Item): boolean {
   if (item.levels) return levelOf(p, item) >= item.levels.length;
@@ -53,13 +64,13 @@ export function owned(p: Progress, item: Item): boolean {
 
 export function canBuy(p: Progress, item: Item): boolean {
   const price = priceOf(p, item);
-  return price !== null && p.money >= price;
+  return price !== null && shopPurse(p).spendable >= price;
 }
 
 /** Buys and puts it on. Returns p unchanged without enough money. */
 export function buy(p: Progress, item: Item): Progress {
   const price = priceOf(p, item);
-  if (price === null || p.money < price) return p;
+  if (price === null || shopPurse(p).spendable < price) return p;
   const paid = { ...p, money: p.money - price };
   if (item.kind === "flippers" || item.kind === "bubbles") {
     return { ...paid, upgrades: { ...p.upgrades, [item.kind]: p.upgrades[item.kind] + 1 } };

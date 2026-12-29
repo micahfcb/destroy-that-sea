@@ -43,6 +43,8 @@ export class Tunes {
     this.mixer = mixer;
   }
 
+  get pitch(): number { return rate(this.key); }
+
   coin(): void {
     const now = this.mixer.now;
     this.row = now - this.lastCoin < ROW ? this.row + 1 : 0;
@@ -68,7 +70,10 @@ export class Tunes {
     if (this.mixer.now - this.lastPop > CHAIN_OVER) this.endChain();
   }
   private endChain(): void {
-    if (this.chain > 1) this.mixer.play("chainEnd", "warning", BIG, Math.min(1, 0.6 + this.chain * 0.1), rate(this.key));
+    if (this.chain > 1) {
+      this.mixer.play("chainEnd", "sea", BIG, Math.min(1, 0.6 + this.chain * 0.1), this.pitch);
+      this.mixer.duck(0.62, 0.34);
+    }
     this.chain = 0;
   }
 

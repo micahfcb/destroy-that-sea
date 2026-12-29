@@ -33,12 +33,12 @@ export function createShots() {
       shot.to.set(x * 0.9 - 0.3, mix(0.9, y, smooth(0.3, 0.9, all)), -1.6);
       shot.wide = 1.06;
     } else if (phase === "bossIntro" && boss?.act === "arrive") {
-      // From far behind with a long lens, which pulls the boss close: it looks as large as it is, and the swimmer small.
+      // The shoulder keeps the swimmer for scale beside the face. Only the entrance uses this angle.
       const slow = smooth(0, boss.actLong, t);
       shot.share = hold(t, 0, 0.6, boss.actLong - 0.8, boss.actLong);
-      shot.from.set(x + mix(3.4, 1.4, slow), y - 1.1, mix(12.5, 10, slow));
-      shot.to.set(mix(x, boss.x, 0.7), mix(y, boss.y, 0.6) + 1.3, -12);
-      shot.wide = mix(0.62, 0.46, slow);
+      shot.from.set(x + 4.5, y - 1.1, mix(12.5, 10, slow));
+      shot.to.set(mix(x, boss.x, 0.48), mix(y, boss.y, 0.45) + 0.95, -12);
+      shot.wide = mix(0.62, 0.5, slow);
       shot.light = mix(0.6, 1, smooth(0.5, 1.7, t));
     } else if (blow < 1.7 && (phase === "bossOut" || boss?.act === "dizzy")) {
       // The held moment after a blow that counted.

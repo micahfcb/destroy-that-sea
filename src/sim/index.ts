@@ -9,7 +9,7 @@ import { follow, steer, swimOn } from "./motion.ts";
 import { stepPet } from "./pets.ts";
 import { jump, lightAndPlace, setPhase, startAtBoss, startBoss, startPlace, stepPhase } from "./phases.ts";
 import { HEARTS, kitFor } from "./rules.ts";
-import type { Sea } from "./state.ts";
+import { emit, type Sea } from "./state.ts";
 import { appear, stepThings } from "./things.ts";
 
 export { pilot, type Skill } from "./pilot/index.ts";
@@ -27,9 +27,10 @@ export function createSwim(given: SwimSetup): Swim {
   const city = seaOf(setup.themes);
   const kit = kitFor(setup, city.speed);
   const stretches = stretchesFor(setup.themes, city.length);
-  const { placements } = layCourse({
+  const { placements, openingEnd } = layCourse({
     city, stretches, length: city.length, speed: kit.speed, seed: setup.seed, help: setup.help, level: setup.level, shells: setup.shells ?? 2, puzzles: setup.puzzles, first: setup.first,
   });
+  const practice = !atBoss && setup.first === true && setup.city === "beach";
   const sea: Sea = {
     setup, phase: "start", phaseT: 0, time: 0, length: city.length, progress: 0, gloom: 0,
     theme, nextTheme: theme, themeMix: 0,
@@ -42,6 +43,7 @@ export function createSwim(given: SwimSetup): Swim {
     nextShot: 0, sinceShot: 1, tapped: 0, held: false,
     dip: 0, boost: 0, chain: 0, clams: 0, chests: 0, clevers: 0, songScore: 0, puzzle: null, puzzleScore: {}, sticky: 0, petUsed: false, petWait: 1,
     course: atBoss ? [] : placements, next: 0, stretches,
+    practice, practiceEnd: openingEnd,
     fight: null, ghost: false, arrived: false, rain: 0, lastBy: "fish", lastSkin: "",
     ids: 0, spareThings: [], spareShots: [],
   };
@@ -61,6 +63,10 @@ export function stepSwim(swim: Swim, input: SwimInput, dt: number): void {
     breathe(sea, input.shoot && sea.phase !== "start", dt);
   } else follow(sea, dt);
   swimOn(sea, dt);
+  if (sea.practice && sea.me.z >= sea.practiceEnd) {
+    sea.practice = false;
+    emit(sea, { type: "practiceEnd" });
+  }
   appear(sea);
   stepThings(sea, dt);
   stepBubbles(sea, dt);

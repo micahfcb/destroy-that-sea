@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { PlainCity } from "../src/contract.ts";
+import type { BossId, PlainCity } from "../src/contract.ts";
 import { MOODS, longestSilence, perform, steepest } from "../dev/audio-measure.ts";
 import { CITIES } from "../src/audio/cities/index.ts";
 import { BAR, compose } from "../src/audio/music/composer.ts";
+import { CHASES } from "../src/audio/music/chase.ts";
 import { Conductor } from "../src/audio/music/conductor.ts";
 import { SONG, midiOf } from "../src/audio/music/tune.ts";
 import { EFFECTS } from "../src/audio/sounds.ts";
@@ -24,7 +25,7 @@ for (const city of cities)
       for (const id of ["pop", "coin", "trap", "heart", "chest"] as const) assert.ok(loudOf(id) > loud + 4, `${id} drowns`);
       for (const id of ["sharkWarning", "hazardWarning", "charge"] as const) assert.ok(loudOf(id) > loud + 9, `${id} drowns`);
       if (mood === "after a loss") return;
-      const singers = /lead|siren|horns/, tune = perform(feel, 30, city, city, (id) => singers.test(id)).out;
+      const singers = /lead|mallet|horns/, tune = perform(feel, 30, city, city, (id) => singers.test(id)).out;
       const rest = perform(feel, 30, city, city, (id) => !singers.test(id)).out;
       assert.ok(loudness(tune) > loudness(rest) - (feel.dress === "boss" || feel.dress === "intro" ? 4 : 1),
         `tune ${loudness(tune).toFixed(1)} dB, the others ${loudness(rest).toFixed(1)} dB`);
@@ -40,7 +41,7 @@ const mixes: [string, PlainCity, PlainCity][] = [
 for (const [name, tune, groove] of mixes)
   test(`${name}: both cities play, and the tune is heard`, () => {
     for (const mood of ["beach", "deep", "boss stage 3", "city"]) {
-      const singers = /lead|siren|horns/, { out, notes } = perform(MOODS[mood], 30, tune, groove), loud = loudness(out) + DESK;
+      const singers = /lead|mallet|horns/, { out, notes } = perform(MOODS[mood], 30, tune, groove), loud = loudness(out) + DESK;
       assert.ok(longestSilence(out) < 0.4 && loud > -34 && loud < -19, `${mood} at ${loud.toFixed(1)} dB`);
       const lead = loudness(perform(MOODS[mood], 30, tune, groove, (id) => singers.test(id)).out);
       const rest = loudness(perform(MOODS[mood], 30, tune, groove, (id) => !singers.test(id)).out);
@@ -86,7 +87,7 @@ test("a boss starts within one beat, on the beat", () => {
   const asked = 5.3;
   conductor.wish.dress = "boss";
   run(3);
-  const first = notes.find((n) => n.id.startsWith("thunder"))!;
+  const first = notes.find((n) => n.at >= asked && n.id.startsWith("mallet"))!;
   assert.ok(first.at - asked < 0.28 + 60 / 104 + 0.06, `after ${(first.at - asked).toFixed(2)} s`);
   const kicks = notes.filter((n) => n.id.startsWith("kick")).map((n) => n.at), beat = (kicks.at(-1)! - kicks.at(-2)!) / 2;
   const beats = (first.at - kicks.at(-1)!) / beat;
@@ -100,9 +101,37 @@ test("sun turns to dark only at the end of a phrase", () => {
   conductor.wish.dress = "deep";
   conductor.wish.gloom = 0.6;
   run(12);
-  const firstSun = notes.find((n) => n.id.includes("lead"))!.at, dark = notes.find((n) => n.id.startsWith("siren"))!.at;
+  const firstSun = notes.find((n) => n.id.includes("lead"))!.at, dark = notes.find((n) => n.id.startsWith("mallet"))!.at;
   assert.equal(conductor.feel.dress, "deep");
   assert.ok(dark - firstSun > 60 / 116 * BAR / 4 * 3, "the phrase was finished");
+});
+
+test("all bosses bring their own motif to a shared city and stay within each chase chord", () => {
+  const band = { tune: CITIES.pirate, groove: CITIES.candy };
+  const key = band.tune.key, patterns = new Set<string>();
+  const chordPitches = [[0, 4, 7], [5, 9, 0], [7, 11, 2], [0, 4, 7]];
+  for (const boss of Object.keys(CHASES) as BossId[]) {
+    const pattern: string[] = [];
+    for (let at = 0; at < BAR * 4; at++)
+      compose(at, { ...MOODS["boss stage 3"], boss }, band, (who, midi, length) => {
+        const pitch = (midi - key + 120) % 12;
+        if (!["kick", "tick", "high"].includes(who)) {
+          assert.ok(chordPitches[Math.floor(at / BAR)].includes(pitch), `${boss}: ${who} at ${at} plays ${midi} outside its chord`);
+          assert.ok(at % BAR + length <= BAR, `${boss}: ${who} sustains across a chord change`);
+        }
+        if (who === CHASES[boss].player) pattern.push(`${at}:${midi}`);
+      });
+    assert.ok(pattern.length > 0);
+    patterns.add(pattern.join(","));
+  }
+  assert.equal(patterns.size, Object.keys(CHASES).length);
+
+  const { conductor, notes, run } = listen();
+  conductor.play("pirate", "candy");
+  Object.assign(conductor.wish, { dress: "boss", boss: "roboshark" });
+  run(2);
+  assert.equal(conductor.feel.boss, "roboshark");
+  assert.ok(notes.some((n) => n.id.startsWith("pirate.lead@")));
 });
 
 test("after a pause the music goes on without a burst", () => {

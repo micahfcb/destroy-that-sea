@@ -5,7 +5,7 @@
 import type { BossId } from "../../contract.ts";
 import { SPACE } from "../bosses/gummywhale.ts";
 import { LANE, LOCKS } from "../bosses/eel.ts";
-import { BAND, FOLLOWS } from "../bosses/octopus.ts";
+import { ARM_WINDOW, BAND } from "../bosses/octopus.ts";
 import { GAP } from "../bosses/roboshark.ts";
 import { CHARGE } from "../bosses/walrus.ts";
 import { BUBBLE } from "../rules.ts";
@@ -17,10 +17,24 @@ export type Wish = {
   shoot: "yes" | "no" | "free";
   /** It knows that this place is safe, whatever comes. */
   safe: boolean;
+  target?: Seen;
+  part?: string;
 };
-type Me = { x: number; y: number; speed: number };
+type Me = { x: number; y: number; z: number; speed: number };
 
 const none = null;
+
+/** The puffer lines up visibly before rolling. Line up with the mouth while it takes a breath. */
+function puffer(me: Me, p: Picture): Wish | null {
+  const { boss } = p;
+  if (boss.act === "gulp") return { x: boss.x, y: boss.y, strong: 5, shoot: "no", safe: true };
+  if (boss.act !== "curl" || boss.actT < 0.45) return none;
+  const room = 3.7;
+  if (Math.hypot(me.x - boss.x, me.y - boss.y) > room) return { ...me, strong: 3, shoot: "no", safe: true };
+  const side = me.x === boss.x ? (boss.x > 0 ? -1 : 1) : Math.sign(me.x - boss.x);
+  const x = boss.x + side * room;
+  return { x: Math.abs(x) <= 7.8 ? x : boss.x - side * room, y: me.y, strong: 6, shoot: "no", safe: true };
+}
 
 /** Be where an iceberg stands on the line of the charge. */
 function walrus(me: Me, p: Picture): Wish | null {
@@ -53,10 +67,18 @@ function octopus(me: Me, p: Picture): Wish | null {
   if (boss.act !== "armUp" && boss.act !== "armSwing") return boss.act === "inkUp" ? { ...me, strong: 0, shoot: "no", safe: false } : none;
   const slots = [4, 7].filter((at) => data[at] >= 0);
   if (!slots.length) return none;
-  if (boss.act === "armUp" && boss.actT < FOLLOWS + 0.15) {
-    const arm = boss.parts[data[slots[0]] + 1];
-    return { x: boss.x + arm.x, y: boss.y + arm.y, strong: 5, shoot: "yes", safe: true };
+  if (boss.act === "armUp" && boss.actT < ARM_WINDOW) {
+    const arms = slots.map((at) => boss.parts[data[at] + 1]);
+    const distance = (arm: (typeof arms)[number]) => Math.hypot(boss.x + arm.x - me.x, boss.y + arm.y - me.y);
+    const arm = arms.length === 2 && distance(arms[1]) < distance(arms[0]) ? arms[1] : arms[0];
+    return { x: boss.x + arm.x, y: boss.y + arm.y, strong: 5, shoot: "yes", safe: true, part: arm.name };
   }
+  const dodge = avoidArms(me, data, slots);
+  dodge.shoot = "free";
+  return dodge;
+}
+
+function avoidArms(me: Me, data: number[], slots: number[]): Wish {
   let { x, y } = me;
   for (const at of slots) {
     const sweep = data[at + 1] === 1, place = data[at + 2], room = BAND + 1.2;
@@ -64,7 +86,7 @@ function octopus(me: Me, p: Picture): Wish | null {
     if (!sweep && Math.abs(x - place) < room) x = place + (place < me.x === Math.abs(place) < 5.4 ? room : -room);
   }
   if (Math.abs(x) > 7.8) x = -Math.sign(x) * 5;
-  return { x, y, strong: 6, shoot: "free", safe: true };
+  return { x, y, strong: 6, shoot: "no", safe: true };
 }
 
 /** Out of the glowing lane. Then up to the crack above the place where it stops. */
@@ -84,23 +106,27 @@ function eel(me: Me, p: Picture): Wish | null {
 }
 
 /** Get a bubble around a blue rocket, leave the red ones alone. Into the gap between the beams. */
-function roboshark(me: Me, p: Picture): Wish | null {
+function roboshark(me: Me, p: Picture, now: number): Wish | null {
   const { boss } = p;
   if (boss.act === "scanUp" || boss.act === "beams") {
     return { x: boss.data[2], y: me.y, strong: Math.abs(boss.data[2] - me.x) < GAP * 0.5 ? 1 : 6, shoot: "no", safe: true };
   }
   if (boss.act !== "rocketFire" && boss.act !== "lockOn") return none;
-  let first: Seen | null = null, bomb: Seen | null = null;
+  const elapsed = now - p.time;
+  let first: Seen | null = null, nearest = Infinity;
   for (let i = 0; i < p.count; i++) {
-    const s = p.things[i], ahead = s.z - p.meZ;
-    if (s.skin === "rocket" && ahead > 7 && (!first || s.z < first.z)) first = s;
-    if (s.skin === "bomb" && ahead > 0 && (!bomb || s.z < bomb.z)) bomb = s;
+    const s = p.things[i], ahead = s.z + s.vz * elapsed - me.z;
+    if (s.noticed && s.skin === "rocket" && ahead > 7 && ahead < nearest) [first, nearest] = [s, ahead];
   }
   if (!first) return { x: me.x, y: me.y, strong: 0, shoot: "no", safe: true };
-  const time = (first.z - p.meZ) / (BUBBLE.speed + me.speed - first.vz);
+  const time = elapsed + nearest / (BUBBLE.speed + me.speed - first.vz);
   const x = first.x + first.vx * time, y = first.y + first.vy * time;
-  const risky = !!bomb && bomb.z < first.z + 2 && Math.hypot(bomb.x + bomb.vx * time - x, bomb.y + bomb.vy * time - y) < 1.5;
-  return { x, y, strong: 5, shoot: risky ? "no" : "yes", safe: true };
+  for (let i = 0; i < p.count; i++) {
+    const s = p.things[i];
+    if (s.skin === "bomb" && s.z + s.vz * elapsed > me.z && s.z + s.vz * time < first.z + first.vz * time + 2
+      && Math.hypot(s.x + s.vx * time - x, s.y + s.vy * time - y) < 1.5) return none;
+  }
+  return { x, y, strong: 5, shoot: "yes", safe: true, target: first };
 }
 
 /** Stay in line with the heart, and shoot only when it opens. Between the soft walls before they close. */
@@ -113,7 +139,19 @@ function gummywhale(me: Me, p: Picture): Wish | null {
   return { x: boss.x + boss.vx * 0.5, y: boss.y + boss.vy * 0.5, strong: 3, shoot: boss.data[2] > 0.3 && boss.actT > 0.6 ? "yes" : "no", safe: true };
 }
 
+/** A visible warning still makes sense when the learned way to attack did not come to mind. */
+export function readWarning(me: Me, p: Picture, now: number): Wish | null {
+  const { boss } = p;
+  if (boss.id === "eel" && (boss.act === "follow" || boss.act === "lunge")) return eel(me, p);
+  if (boss.id === "roboshark" && (boss.act === "scanUp" || boss.act === "beams")) return roboshark(me, p, now);
+  if (boss.id === "gummywhale" && (boss.act === "pressUp" || boss.act === "belly")) return gummywhale(me, p);
+  if (boss.id === "octopus" && (boss.act === "armSwing" || (boss.act === "armUp" && boss.actT > 1.5))) {
+    return avoidArms(me, boss.data, [4, 7].filter((slot) => boss.data[slot] >= 0));
+  }
+  return null;
+}
+
 /** Warnings that explain themselves: who does not think of them at once still notices most of the time. */
 export const PLAIN: ReadonlySet<string> = new Set(["follow", "scanUp", "pressUp"]);
 
-export const FOES: Partial<Record<BossId, (me: Me, p: Picture) => Wish | null>> = { walrus, octopus, eel, roboshark, gummywhale };
+export const FOES: Partial<Record<BossId, (me: Me, p: Picture, now: number) => Wish | null>> = { puffer, walrus, octopus, eel, roboshark, gummywhale };

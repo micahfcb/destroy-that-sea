@@ -26,12 +26,12 @@ const AHEAD = 23;
 const SIZE = 1.7;
 /** How fast the gap closes in a charge, in m/s. */
 export const CHARGE = 22;
-const CHARGE_UP = 1.9;
+const CHARGE_UP = 2.35;
 /** Metres between the swimmer and the icebergs when the charge begins. */
 const BERG_AT = 16.5;
 /** After this many good hits it is on its feet again, so each stage needs its trick at least twice. */
 const MOST_HITS = 4;
-const FLIGHT = 1.6;
+const FLIGHT = 1.95;
 const BELLY_LANE = [0, 4.7, 6.8];
 const BELLY_SWAY = [0.3, 0.6, 0.8];
 /** Seconds in which a charge still turns with the swimmer, for each stage. */
@@ -40,8 +40,8 @@ const TURNS = [0.1, 0.3, 0.4];
 const chargeUp: Act = { name: "chargeUp", long: CHARGE_UP, tell: true };
 const charge: Act = { name: "charge", long: 1.35, attack: true, chance: true };
 const back: Act = { name: "back", long: 0.95 };
-const crash: Act[] = [{ name: "iceCrash", long: 0.7 }, { name: "armorBreak", long: 0.6 }, { name: "tired", long: 3.4, open: true }];
-const icicles: Act[] = [{ name: "bellow", long: 1.5, tell: true }, { name: "icicles", long: 1.5, attack: true }];
+const crash: Act[] = [{ name: "iceCrash", long: 0.7 }, { name: "armorBreak", long: 0.6 }, { name: "tired", long: 3.65, open: true, helpLong: 0.5 }];
+const icicles: Act[] = [{ name: "bellow", long: 1.7, tell: true }, { name: "icicles", long: 1.7, attack: true }];
 
 const stages: Act[][] = [
   [{ name: "idle", long: 0.5 }, chargeUp, charge, back],
@@ -109,7 +109,7 @@ function throwIce(boss: Boss, sea: Sea): void {
   const turn = boss.stage === 2 ? (throws % 2 ? 0.7 : -0.7) : throws % 2 ? 0 : Math.PI / 2;
   const cos = Math.cos(turn), sin = Math.sin(turn);
   const long = boss.stage === 2 ? 2 : 1;
-  const flight = FLIGHT + 0.8 * gentle(sea.setup);
+  const flight = FLIGHT + 0.9 * gentle(sea.setup);
   for (let i = -long; i <= long; i++) {
     for (const wide of [-0.55, 0.55]) {
       const x = me.x + cos * i * 2.2 - sin * wide, y = me.y + sin * i * 2.2 + cos * wide;

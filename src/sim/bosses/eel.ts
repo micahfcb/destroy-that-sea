@@ -16,7 +16,7 @@ import type { Boss } from "../../contract.ts";
 import { endAct, interrupt, strike } from "../boss.ts";
 import { throwAt } from "../bubbles.ts";
 import { clamp, ease } from "../maths.ts";
-import { BUBBLE } from "../rules.ts";
+import { BUBBLE, gentle } from "../rules.ts";
 import type { Sea } from "../state.ts";
 import { hold, turnTo } from "./moves.ts";
 import type { Act, BossRules } from "./types.ts";
@@ -26,7 +26,7 @@ const BEHIND = -9;
 const HEAD = 1.35;
 export const LANE = 1.25;
 /** Seconds in which the lane follows the swimmer. */
-export const LOCKS = 1.1;
+export const LOCKS = 0.65;
 const CRACK_X = [-5, 0, 5];
 const CRACK_Y = -0.9;
 /** Seconds from the bubble at the crack to the rocks on the eel. */
@@ -34,34 +34,34 @@ const FALL = 0.35;
 /** Allow the full distance to the roof so the cue closes before a new shot would arrive too late. */
 const SHOT_FLIGHT = AHEAD / BUBBLE.speed;
 /** It stops this long under a crack, for each stage, and needs this long to the next one. */
-const STOPS = [2.8, 2.6, 2.4];
+const STOPS = [3.2, 3.1, 3];
 const WAY = 0.55;
 const MOST_HITS = 3;
-const FLIGHT = 1.5;
+const FLIGHT = 2.15;
 const CRACK_ORDER = [0, 1, 2, 1];
 
-const follow: Act = { name: "follow", long: 2.1, tell: true };
+const follow: Act = { name: "follow", long: 2.95, tell: true, helpLong: 0.65 };
 const lunge: Act = { name: "lunge", long: 0.8, attack: true };
 const weave: Act = { name: "weave", long: 10, chance: true };
 const hide: Act = { name: "hide", long: 0.9 };
-const fallen: Act[] = [{ name: "rockFall", long: 0.6 }, { name: "stunned", long: 2.7, open: true }, hide];
-const sparks: Act[] = [{ name: "glowUp", long: 1.5, tell: true }, { name: "sparks", long: 1.55, attack: true }];
+const fallen: Act[] = [{ name: "rockFall", long: 0.6 }, { name: "stunned", long: 3.15, open: true }, hide];
+const sparks: Act[] = [{ name: "glowUp", long: 1.65, tell: true }, { name: "sparks", long: 2.3, attack: true, helpLong: 1.05 }];
 
 const stages: Act[][] = [
   [follow, lunge, weave, hide],
   [follow, lunge, ...sparks, weave, hide],
   // It comes sooner, and it stops for a shorter time.
-  [{ ...follow, long: 1.8 }, lunge, ...sparks, weave, hide],
+  [{ ...follow, long: 2.7 }, lunge, ...sparks, weave, hide],
 ];
 
 const other: Act[][] = [
   stages[0],
   [...sparks, follow, lunge, weave, hide],
-  [...sparks, { ...follow, long: 1.8 }, lunge, weave, hide],
+  [...sparks, { ...follow, long: 2.7 }, lunge, weave, hide],
 ];
 
 /** A net of sparks through the whole water with the swimmer in one of its windows. Who stays calm is safe, who always moves runs into it. */
-const NET = [-3, -2, -1, 0, 1, 2, 3].flatMap((i) => [-3, -2, -1, 0, 1, 2, 3].map((j) => [i * 2.6, j * 2.6])).filter(([x, y]) => x || y);
+const NET = [-3, -2, -1, 0, 1, 2, 3].flatMap((i) => [-3, -2, -1, 0, 1, 2, 3].map((j) => [i * 2.4, j * 2.4])).filter(([x, y]) => x || y);
 
 /** A ring with a ball in the middle, where the swimmer must move, and the net, where it is best to stay, take turns. */
 function throwSparks(boss: Boss, sea: Sea): void {
@@ -69,7 +69,7 @@ function throwSparks(boss: Boss, sea: Sea): void {
   const ring = Array.from({ length: count }, (_, i) => (i / count) * Math.PI * 2 + turn).map((a) => [2.8 * Math.cos(a), 2.8 * Math.sin(a)]);
   for (const [dx, dy] of turn % 2 ? NET : [[0, 0], ...ring]) {
     const x = me.x + dx, y = me.y + dy;
-    if (Math.abs(x) < 9 && y > -11 && y < 0.5) throwAt(sea, "spark", boss.x, boss.y, boss.z - 1, 0.45, x, y, FLIGHT);
+    if (Math.abs(x) < 9 && y > -11 && y < 0.5) throwAt(sea, "spark", boss.x, boss.y, boss.z - 1, 0.45, x, y, FLIGHT + 1.05 * gentle(sea.setup));
   }
 }
 

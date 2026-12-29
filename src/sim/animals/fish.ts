@@ -1,6 +1,6 @@
 /** Small animals. `amp`, `freq` and `phase` shape the path. */
 import { clamp, ease } from "../maths.ts";
-import { ANGRY_TIME } from "../rules.ts";
+import { ANGRY_TIME, routeGentle } from "../rules.ts";
 import type { Critter, Mover, Sea } from "../state.ts";
 import { setMood } from "../things.ts";
 
@@ -71,13 +71,16 @@ export const circle: Mover = {
   },
 };
 
-const HUNT_ENDS = 11;
+const HUNT_ENDS = 24;
+const FIRST_COAST = 35;
+const BEACH_RETURN_COAST = 11;
 
 /** Lines up with the swimmer on its way, at most `amp` m/s sideways, and goes straight for the last metres. */
 export const hunt: Mover = {
   step(c, sea, dt) {
     if (!angry(c, sea, dt) && !c.spent) {
-      const near = c.z - sea.me.z < HUNT_ENDS;
+      const coast = sea.setup.first ? FIRST_COAST : sea.setup.city === "beach" ? BEACH_RETURN_COAST : HUNT_ENDS;
+      const near = c.z - sea.me.z < coast + 7 * routeGentle(sea.setup);
       const k = ease(near ? 6 : 3, dt);
       c.vx += ((near ? 0 : clamp(sea.me.x - c.x, -c.amp, c.amp)) - c.vx) * k;
       c.vy += ((near ? 0 : clamp(sea.me.y - c.y, -c.amp, c.amp)) - c.vy) * k;

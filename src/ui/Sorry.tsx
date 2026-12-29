@@ -8,7 +8,7 @@ export const Sorry = () => (
     <div className="sorry-side">
       <Lit>The sea is asleep</Lit>
       <Go sign="again" onClick={() => location.reload()}>Wake it up</Go>
-      <p className="grown-up">For a grown-up: this browser could not start 3D graphics (WebGL). Close other apps, or try another browser.</p>
+      <p className="grown-up">Try another browser.</p>
     </div>
   </section>
 );

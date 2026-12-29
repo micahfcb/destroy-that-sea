@@ -97,6 +97,7 @@ export function createSwimmer(shared: Shared): ScenePart {
         : show?.type === "title" ? figure(show.look, show.flippers, 0) : figure(playing, up.flippers, up.bubbles);
       drive(frame);
       if (!f) return;
+      f.room.update(frame);
       f.moves.pose(f.skeleton, d);
       f.skeleton.solve();
       turn = shop ? turn + dt * 0.7 : 0;

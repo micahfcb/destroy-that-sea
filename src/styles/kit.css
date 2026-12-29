@@ -20,7 +20,7 @@
 .sign.off { opacity: .55; }
 
 /* The lamp in the glass. Its light falls on the water around it. */
-.go { position: relative; isolation: isolate; border-radius: 99em; min-height: var(--tap); height: calc(15 * var(--u)); padding: 0 calc(8 * var(--u)); color: var(--lamp-ink); font-weight: 700; font-size: calc(6.6 * var(--u)); line-height: 1; white-space: nowrap; transition: transform .35s var(--settle); }
+.go { position: relative; isolation: isolate; border-radius: 99em; min-height: var(--main-tap); padding: 0 calc(8 * var(--u)); color: var(--lamp-ink); font-weight: 700; font-size: calc(6.6 * var(--u)); line-height: 1; white-space: nowrap; transition: transform .35s var(--settle); }
 .go { background: linear-gradient(#ffdf8a, var(--lamp) 56%, #e99028); }
 .go-glass { position: absolute; inset: -1.5%; z-index: -1; border: calc(7.7 * var(--u)) solid transparent; border-image: url("/ui/go.webp") 48% 24% fill / 50% calc(7.6 * var(--u)); }
 .go-glow { position: absolute; inset: -75% -26%; z-index: -2; background: radial-gradient(closest-side, rgba(255, 180, 70, .60), rgba(255, 150, 40, .24) 52%, transparent); animation: breathe 4.6s ease-in-out infinite; }
@@ -31,7 +31,7 @@
 .go .sign { width: 1.15em; margin-left: -.2em; }
 .go .coins { font-size: 1em; }
 .go .coins .thing { width: 1.25em; height: 1.25em; }
-.go.large { height: calc(18 * var(--u)); font-size: calc(8.4 * var(--u)); padding: 0 calc(12 * var(--u)); }
+.go.large { font-size: calc(8.4 * var(--u)); padding: 0 calc(12 * var(--u)); }
 
 .coins { display: inline-flex; align-items: center; gap: .28em; font-size: calc(6 * var(--u)); line-height: 1; font-weight: 700; font-variant-numeric: lining-nums tabular-nums; }
 .coins .thing { width: 1.2em; height: 1.2em; }

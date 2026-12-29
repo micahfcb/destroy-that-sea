@@ -15,7 +15,7 @@ import { touches } from "../bodies.ts";
 import { HAZARDS } from "../cities/index.ts";
 import { clamp, ease, toward } from "../maths.ts";
 import { clever, trap } from "../pops.ts";
-import { gentle, HELP, PAY } from "../rules.ts";
+import { gentle, HELP, PAY, routeGentle } from "../rules.ts";
 import { emit, type Critter, type Mover, type Sea } from "../state.ts";
 import { setMood, warn } from "../things.ts";
 
@@ -37,9 +37,11 @@ const typeOf = (c: Critter): Type => TYPES[c.skin] ?? TYPES.blue;
 const NEAR = 24;
 const SHARK_AIM = 1.55;
 /** Longer with quiet help. */
-export const aimTime = ({ setup }: Pick<Sea, "setup">): number => SHARK_AIM * (1 + HELP.signs * gentle(setup));
+export const aimTime = ({ setup }: Pick<Sea, "setup">): number => SHARK_AIM * (1 + HELP.signs * gentle(setup) + 0.45 * routeGentle(setup));
 /** How fast the gap closes in a charge, in m/s. */
-const CHARGE = 22;
+const CHARGE = 16;
+const FIRST_CHARGE = 9.5;
+const BEACH_RETURN_CHARGE = 22;
 /** It takes aim from the side. To shoot it, the swimmer must get in line with it. */
 const AIM_ASIDE = 3.4;
 /** Metres that the swimmer must have moved after the line was fixed, to call it a trick. */
@@ -77,7 +79,8 @@ function aim(c: Critter, sea: Sea): void {
 }
 
 function charge(c: Critter, sea: Sea, fast: number): void {
-  c.vz = sea.me.speed - CHARGE * fast;
+  const speed = sea.setup.first ? FIRST_CHARGE : sea.setup.city === "beach" ? BEACH_RETURN_CHARGE : CHARGE;
+  c.vz = sea.me.speed - speed * fast * (1 - 0.27 * routeGentle(sea.setup));
   aim(c, sea);
   setMood(c, "attack");
   c.a += 1;

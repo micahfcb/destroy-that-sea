@@ -1,10 +1,6 @@
 /**
  * The tune of the game. Written once, as steps of the scale, and worn differently by every mood.
  *
- * The dark dress moves tune and chords down two steps together: C major becomes A minor. All moods
- * therefore share the same seven notes, so one can fade into the other at any moment, and the tune
- * fits its chords in both. tests/audio-tune.test.ts proves it.
- *
  * One bar has 8 places. A number is a step of the scale, ' is an octave higher, a dot holds the
  * note, - is a rest.
  */
@@ -30,7 +26,6 @@ const BRIDGE = {
 
 export type TuneNote = { place: number; length: number; step: number };
 export type Bar = { notes: TuneNote[]; chords: [number, number] };
-export const DARK = -2;
 
 /** Steps count from middle C, which is 0. */
 function readBar(tune: string, chords: string): Bar {
@@ -51,8 +46,6 @@ const verse = read(VERSE), bridge = read(BRIDGE);
 
 /** Bar by bar: verse, verse, bridge, verse. */
 export const SONG: readonly Bar[] = [...verse, ...verse, ...bridge, ...verse];
-/** Faster and shorter for a boss. */
-export const FIGHT: readonly Bar[] = [...verse, ...bridge];
 
 const MAJOR = [0, 2, 4, 5, 7, 9, 11];
 export function midiOf(step: number, key = 0): number {

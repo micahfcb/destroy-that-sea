@@ -6,9 +6,9 @@ import { CITIES, HAZARDS } from "../src/sim/cities/index.ts";
 import type { Placer } from "../src/sim/cities/types.ts";
 import { placePattern } from "../src/sim/course.ts";
 import { createSwim, pilot, skipTo, stepSwim } from "../src/sim/index.ts";
-import { CHAIN_PAY, PAY, SAFE, SPEED } from "../src/sim/rules.ts";
+import { CHAIN_PAY, HEARTS, PAY, SAFE, SPEED } from "../src/sim/rules.ts";
 import type { Placement, Sea } from "../src/sim/state.ts";
-import { send } from "../src/sim/things.ts";
+import { hurt, send } from "../src/sim/things.ts";
 import { newSea, openSea, REST, run, setup } from "./simTools.ts";
 
 const things = (place: (p: Placer) => void): Placement[] =>
@@ -36,6 +36,22 @@ test("the same seed and input give the same swim", () => {
   };
   assert.equal(play(5), play(5));
   assert.notEqual(play(5), play(6));
+});
+
+test("opening bumps warn without costing a heart, then ordinary hits take over", () => {
+  const sea = openSea([], { first: true });
+  const hit = () => hurt(sea, "fish", "clown", sea.me.x, sea.me.y, sea.me.z);
+  assert.equal(sea.practice, true);
+  assert.equal(hit(), true);
+  assert.equal(sea.me.hearts, HEARTS);
+  assert.deepEqual(names(sea.events), ["hit"]);
+  run(sea, (sea.practiceEnd - sea.me.z) / sea.me.speed + 3);
+  assert.equal(sea.practice, false);
+  assert.equal(sea.events.filter((e) => e.type === "practiceEnd").length, 1);
+  assert.equal(hit(), true);
+  assert.equal(sea.me.hearts, HEARTS - 1);
+  assert.equal(newSea({ first: true, atBoss: 0 }).practice, false);
+  assert.equal(newSea().practice, false);
 });
 
 test("a finger movement of 3 m is followed in about 0.25 s, without overshoot, on every flipper level", () => {

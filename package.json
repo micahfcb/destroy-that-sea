@@ -5,7 +5,10 @@
   "type": "module",
   "ghpApp": {
     "tier": 2,
-    "owner": "micahfcb"
+    "owner": "micahfcb",
+    "game": true,
+    "cover": "art/page/cover.jpg",
+    "shots": ["art/page/shot-1.jpg", "art/page/shot-2.jpg", "art/page/shot-3.jpg", "art/page/shot-4.jpg"]
   },
   "scripts": {
     "dev": "vite --host 127.0.0.1",

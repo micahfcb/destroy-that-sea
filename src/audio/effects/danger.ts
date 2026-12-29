@@ -4,26 +4,25 @@ import { bloop } from "./bubbles.ts";
 
 export const DANGER = {
   /**
-   * A shark is coming: three calls that get louder and end higher, over a rough low voice. Clear
-   * from the first half second, tense, but without a sudden bang.
+   * A shark is coming: two short calls and a higher third, with a breath of water under each.
    */
   sharkWarning: {
-    seconds: 1.05, loud: -8.5,
+    seconds: 0.95, loud: -9.5,
     draw(s) {
-      [0.45, 0.7, 1].forEach((vol, i) => {
-        const at = i * 0.27, up = i === 2 ? 1.19 : 1;
-        s.tone({ at, from: 587 * up, to: 698 * up, len: 0.23, wave: "reed", vol: vol * 0.6, attack: 0.02, decay: 1.2, release: 0.05 })
-          .tone({ at, from: 830 * up, to: 987 * up, len: 0.23, wave: "soft", vol: vol * 0.35, attack: 0.02, decay: 1.2, release: 0.05 });
+      [523.3, 523.3, 784].forEach((hz, i) => {
+        const at = i * 0.25, vol = 0.57 + 0.2 * i;
+        s.tone({ at, from: hz * 0.92, to: hz, len: 0.25, wave: "reed", vol, attack: 0.014, decay: 3, release: 0.045 })
+          .tone({ at, from: hz * 2, len: 0.14, vol: vol * 0.24, attack: 0.014, decay: 3 });
+        s.noise({ at, from: 720, to: 1280, len: 0.16, q: 0.8, vol: 0.2, attack: 0.04, seed: 70 + i });
       });
-      s.tone({ from: 150, to: 208, len: 1, wave: "growl", vol: 0.4, attack: 0.3, decay: 0.3, shake: 0.6, shakeHz: 19, release: 0.15 });
     },
   },
   /** A place becomes dangerous: two wooden knocks and a rise. A city may bring its own, see band.ts. */
   hazardWarning: {
     seconds: 0.55, loud: -10,
     draw(s) {
-      for (const at of [0, 0.13]) s.tone({ at, from: 720, to: 660, len: 0.1, wave: "hollow", vol: 0.8, attack: 0.002 });
-      s.tone({ at: 0.26, from: 660, to: 990, len: 0.26, wave: "hollow", vol: 0.75, attack: 0.012, decay: 1.5, release: 0.05 });
+      for (const at of [0, 0.13]) s.tone({ at, from: 590, to: 523.3, len: 0.1, wave: "hollow", vol: 0.8, attack: 0.002 });
+      s.tone({ at: 0.26, from: 523.3, to: 784, len: 0.26, wave: "hollow", vol: 0.75, attack: 0.012, decay: 1.5, release: 0.05 });
     },
   },
   /** The side of an armored shark is open. Soft, slow and warm, so that nobody takes it for the shark warning. */
@@ -63,12 +62,12 @@ export const DANGER = {
   },
   /** A rubbery bump with stars, so that it is clear and not cruel. */
   hit: {
-    seconds: 0.72, loud: -10,
+    seconds: 0.53, loud: -12,
     draw(s) {
-      s.tone({ from: 420, to: 120, len: 0.26, wave: "hollow", vol: 1, attack: 0.001, decay: 3.5 })
-        .noise({ from: 2200, to: 380, len: 0.2, band: "low", vol: 0.8, attack: 0.001 })
-        .tone({ at: 0.08, from: 620, to: 300, len: 0.36, wave: "reed", vol: 0.45, attack: 0.02, vibrato: 0.05, vibratoHz: 13, decay: 2.5 });
-      scatter(6, 0.36, 61, (at, roll) => bloop(s, 0.24 + at, 380 + roll() * 500, 0.08, 0.3));
+      s.noise({ from: 1700, to: 670, len: 0.09, vol: 0.45, attack: 0.004 })
+        .tone({ from: 500, to: 290, len: 0.16, wave: "hollow", vol: 0.75, attack: 0.005, vibrato: 0.11, vibratoHz: 22, decay: 3.5 })
+        .tone({ at: 0.12, from: 515, to: 660, len: 0.18, wave: "reed", vol: 0.43, attack: 0.014, decay: 3 });
+      scatter(3, 0.19, 61, (at, roll) => bloop(s, 0.25 + at, 410 + roll() * 430, 0.065, 0.22));
     },
   },
   /** The puffer pet swells and the danger bounces off. */
@@ -80,19 +79,15 @@ export const DANGER = {
       [784, 1046.5, 1568].forEach((hz, i) => s.tone({ at: 0.36 + i * 0.09, from: hz, len: 0.38, wave: "soft", vol: 0.45 }));
     },
   },
-  /**
-   * Lost, but funny: three bubbles tumble down, a rubber duck squeaks, and two friendly notes
-   * look up again, as in "once more?".
-   */
+  /** Three falling plucks turn into a small upward invitation. */
   lost: {
-    seconds: 1.9, loud: -11,
+    seconds: 1.43, loud: -14,
     draw(s) {
-      [[0, 523], [0.2, 440], [0.4, 349]].forEach(([at, hz]) =>
-        s.tone({ at, from: hz * 1.12, to: hz * 0.84, len: 0.19, wave: "soft", vol: 0.8, attack: 0.012, decay: 1.6, vibrato: 0.03, vibratoHz: 12 }));
-      s.tone({ at: 0.72, from: 700, to: 1080, len: 0.09, wave: "reed", vol: 0.5, attack: 0.008, decay: 1 })
-        .tone({ at: 0.83, from: 1040, to: 620, len: 0.13, wave: "reed", vol: 0.45, attack: 0.008, decay: 1.5 });
-      [[1.12, 523.3, 0.2], [1.3, 784, 0.55]].forEach(([at, hz, len]) =>
-        s.tone({ at, from: hz, len, wave: "soft", vol: 0.75, attack: 0.012, decay: 3 }).tone({ at, from: hz * 1.26, len, vol: 0.3, attack: 0.012, decay: 3 }));
+      [[0, 1046.5, 0.18], [0.17, 784, 0.16], [0.32, 659.3, 0.24], [0.63, 523.3, 0.25], [0.79, 784, 0.61]].forEach(([at, hz, len]) => {
+        s.tone({ at, from: hz, len, wave: "soft", vol: 0.7, attack: 0.008, decay: 2.7 })
+          .tone({ at, from: hz * 2, len: len * 0.48, vol: 0.16, attack: 0.006, decay: 4 });
+      });
+      bloop(s, 0.49, 385, 0.09, 0.14);
     },
   },
 } satisfies Record<string, Recipe>;

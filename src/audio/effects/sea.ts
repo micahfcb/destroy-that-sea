@@ -57,7 +57,7 @@ export const SEA = {
     draw(s) {
       [[0, 523.3, 0.2], [0.15, 659.3, 0.2], [0.32, 1046.5, 0.5]].forEach(([at, hz, len]) => {
         s.tone({ at, from: hz * 0.97, to: hz, len, wave: "soft", vol: 0.7, attack: 0.02, decay: 3 })
-          .tone({ at, from: hz * 1.26, len, vol: 0.25, attack: 0.03, decay: 3 });
+          .tone({ at, from: hz * 2, len, vol: 0.25, attack: 0.03, decay: 3 });
       });
     },
   },
@@ -71,8 +71,8 @@ export const SEA = {
   horn: {
     seconds: 1.05, loud: -12,
     draw(s) {
-      s.tone({ from: 214, to: 220, len: 1, wave: "brass", vol: 0.5, attack: 0.05, decay: 0.4, release: 0.16 })
-        .tone({ from: 271, to: 277, len: 1, wave: "brass", vol: 0.45, attack: 0.06, decay: 0.4, release: 0.16 });
+      s.tone({ from: 250, to: 261.63, len: 1, wave: "brass", vol: 0.5, attack: 0.05, decay: 0.4, release: 0.16 })
+        .tone({ from: 321, to: 329.63, len: 1, wave: "brass", vol: 0.45, attack: 0.06, decay: 0.4, release: 0.16 });
     },
   },
   motor: {
@@ -114,6 +114,17 @@ export const SEA = {
         const hz = scale[Math.floor(roll() * 6)], vol = (0.25 + roll() * 0.3) * (1.15 - at / 2.6);
         s.tone({ at, from: hz, len: 0.26, vol, attack: 0.002 }).tone({ at, from: hz * 2.76, len: 0.1, vol: vol * 0.35, attack: 0.001 });
       });
+    },
+  },
+  /** Plays as the camera rises and first shows the skyline. The cheer comes at the dock. */
+  cityReveal: {
+    seconds: 1.43, loud: -13,
+    draw(s) {
+      s.noise({ from: 880, to: 2450, len: 0.32, q: 0.8, vol: 0.24, attack: 0.06, decay: 2.7 });
+      [[0.12, 392, 0.24], [0.27, 523.3, 0.28], [0.43, 659.3, 0.24], [0.60, 784, 0.8]].forEach(([at, hz, len]) =>
+        s.tone({ at, from: hz, len, wave: "brass", vol: 0.60, attack: 0.027, decay: 2.1 })
+          .tone({ at, from: hz * 2, len: len * 0.7, vol: 0.28, attack: 0.013, decay: 3.1 }));
+      s.tone({ at: 0.60, from: 523.3, len: 0.78, wave: "soft", vol: 0.45, attack: 0.04, decay: 2.6 });
     },
   },
   /** The city cheers: clapping hands and many small voices that go "yay". */

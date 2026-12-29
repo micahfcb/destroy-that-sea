@@ -11,6 +11,7 @@ import { layKeys, layLights, laySum, type Lay } from "./riddleLay.ts";
 import { RIDDLE_MOVER } from "./riddles.ts";
 import { CLAM_BEHIND, clamMover, SHELL_FAR, notesOf, shellMover, songWay, tuneFor } from "./song.ts";
 import { HELP } from "./rules.ts";
+import { courseRoom, recoveryGaps } from "./courseHelp.ts";
 import type { Mover, Placement } from "./state.ts";
 
 /** Where the first zone ends and where the deep begins, as shares of the way. */
@@ -29,11 +30,12 @@ const BOSS_ROOM = 34;
 const STRETCH = 170;
 /** Lone hunters: from this share of the way on, this many metres apart when easy and when hard,
  * and fewer by `rest` around treasure. */
-const COMPANY = { from: 0.2, far: 44, near: 22, rest: 2 };
+const COMPANY = { from: 0.24, far: 61, near: 34, rest: 2 };
+const BEACH_RETURN = { from: 0.2, far: 44, near: 22, rest: 2 };
 /** Hunters are seen long before they arrive, so the water behind these stays free too. */
 const FREE_AFTER: Partial<Record<Group, number>> = { song: 25, shark: 25 };
 /** Lone rocks at the edges between two patterns, so that nobody can park there. */
-const RIM = { from: 0.12, x: 7.7, hx: 1, hz: 1.3, often: 0.55 };
+const RIM = { from: 0.12, x: 7.7, hx: 1, hz: 1.3, often: 0.34, first: 0.18 };
 
 const still: Mover = { step() {} };
 const SIZE: Record<Exclude<Kind, "hazard">, readonly [number, number, number]> = {
@@ -172,10 +174,11 @@ export type Plan = {
   city: CityRules; stretches: readonly Stretch[]; length: number; speed: number; seed: number; help: number; level: number; shells: number; puzzles?: PuzzleLevels; first?: boolean;
 };
 
-export type Laid = { placements: Placement[]; order: { id: string; group: Group; alone: boolean; choice?: string; from: number; length: number }[] };
+export type SceneOnCourse = { id: string; group: Group; alone: boolean; choice?: string; from: number; length: number };
+export type Laid = { placements: Placement[]; order: SceneOnCourse[]; openingEnd: number };
 
 /** The sea before the first win: easier, with fewer hunters and more metres between two patterns. */
-const FIRST = { hard: -0.3, company: 2.4, room: 9 };
+const FIRST = { hard: -0.48, company: 3.2, room: 15 };
 
 /** Difficulty from 0 to 1 at a place on the way. */
 const hardAt = (plan: Plan, along: number): number =>
@@ -194,7 +197,9 @@ const quietTo = (o: Laid["order"][number]): number => o.from + o.length + (FREE_
  * and treasure stays a time to breathe. */
 function addCompany(plan: Plan, out: Placement[], order: Laid["order"], rng: Rng, end: number): void {
   const pen: Pen = { out, rng, speed: plan.speed, city: plan.city, start: 0, ...PLAIN };
-  for (let z = plan.length * COMPANY.from; z < end;) {
+  // A return to the beach offers more practice with the small hunters between its familiar scenes.
+  const spacing = !plan.first && plan.stretches.every((s) => s.theme === "beach") ? BEACH_RETURN : COMPANY;
+  for (let z = plan.length * spacing.from; z < end;) {
     // A place that asks for exact moves is quiet to its very end, and some a little longer.
     const scene = order.find((o) => o.alone && z >= o.from && z < quietTo(o));
     if (scene) {
@@ -207,17 +212,17 @@ function addCompany(plan: Plan, out: Placement[], order: Laid["order"], rng: Rng
     pen.city = (theme && CITIES[theme]) || plan.city;
     const fast = lerp(-3.5, -9, d);
     placer(pen, d).fish(z, between(rng, -6, 6), between(rng, -8, -1.5), { vz: fast, mover: hunt, amp: lerp(1.6, 3.4, d) });
-    z += lerp(COMPANY.far, COMPANY.near, d) * between(rng, 0.7, 1.3) * (here?.group === "treasure" ? COMPANY.rest : 1) * (plan.first ? FIRST.company : 1);
+    z += lerp(spacing.far, spacing.near, d) * between(rng, 0.7, 1.3) * (here?.group === "treasure" ? spacing.rest : 1) * (plan.first ? FIRST.company : 1);
   }
 }
 
 /** Rocks at the edges, on both sides in turn. */
-function addRims(plan: Plan, out: Placement[], order: Laid["order"], rng: Rng): void {
+function addRims(plan: Plan, out: Placement[], order: Laid["order"], rng: Rng, help: number): void {
   const place = placer({ out, rng, speed: plan.speed, city: plan.city, start: 0, ...PLAIN }, 0);
   let side = random(rng) < 0.5 ? -1 : 1;
   for (const [i, o] of order.entries()) {
     const free = (order[i + 1]?.from ?? plan.length) - o.from - o.length;
-    if (o.from < plan.length * RIM.from || free < 10 || random(rng) > RIM.often) continue;
+    if (o.from < plan.length * RIM.from || free < 10 || random(rng) > (plan.first ? RIM.first : RIM.often * (1 - help * 0.8))) continue;
     place.hazard("ridge", o.from + o.length + free / 2, side * RIM.x, -5, { hx: RIM.hx, hz: RIM.hz, quiet: true });
     side = -side;
   }
@@ -284,6 +289,7 @@ function layOnce(plan: Plan, rng: Rng): Laid {
   let z = 30;
   const mixed = plan.stretches.length > 1;
   let songs = 0, gifts = 0;
+  const giftAt = plan.first && plan.city.id === "beach" ? GIFTS : plan.city.gifts ?? GIFTS;
   /** The first song of a mixed sea is as known, later ones want the reverse order. Higher levels leave it open. */
   const turned = (): boolean => mixed && (plan.level >= 2 ? random(rng) < 0.6 : songs++ > 0);
   const add = (pattern: Pattern, city: CityRules, side: number): void => {
@@ -295,6 +301,7 @@ function layOnce(plan: Plan, rng: Rng): Laid {
     add(pattern, plan.city, 1);
     z += 6;
   }
+  const openingEnd = z;
   const turn = { shallow: 0, open: 0, deep: 0 };
   const { rhythm } = plan.city;
   const groups = { shallow: shuffled(rhythm.shallow, rng), open: shuffled(rhythm.open, rng), deep: shuffled(rhythm.deep, rng) };
@@ -306,7 +313,7 @@ function layOnce(plan: Plan, rng: Rng): Laid {
     const list = groups[zone];
     const group = list[turn[zone]++ % list.length];
     // It takes the turn of a small piece, so that forks and scenes keep their beat.
-    const due = SMALL.has(group) && along > (plan.city.gifts ?? GIFTS)[gifts];
+    const due = SMALL.has(group) && along > giftAt[gifts];
     if (due) gifts++;
     const pattern = due ? GIFT : choose(rng, plan, city, group, along, recent);
     if (!pattern) continue;
@@ -316,8 +323,14 @@ function layOnce(plan: Plan, rng: Rng): Laid {
     if (recent.length > (mixed ? 10 : 4)) recent.shift();
     z += lerp(17, 11, hardAt(plan, along)) + (plan.first ? FIRST.room : 0);
   }
-  addRims(plan, placements, order, rng);
+  const help = plan.stretches.length > 1 || plan.city.id !== "beach" ? clamp(-plan.help, 0, 1) : 0;
+  addRims(plan, placements, order, rng, help);
   addCompany(plan, placements, order, rng, end);
+  if (help > 0) {
+    courseRoom(placements, order, plan.speed, end, help);
+    const place = placer({ out: placements, rng, speed: plan.speed, city: plan.city, start: 0, ...PLAIN }, 0);
+    for (const { x, y, z } of recoveryGaps(order, placements, plan.length, help)) place.heart(z, x, y);
+  }
   // The last metres before the boss are never empty: a line of coins leads on.
   const long = plan.length - 12 - z;
   if (long > 8) {
@@ -325,5 +338,5 @@ function layOnce(plan: Plan, rng: Rng): Laid {
     placer(pen, 0).coins(Math.round(long / 4), 0, long, (t) => 3 * Math.sin(t * 5), () => -4);
   }
   placements.sort((a, b) => a.at - b.at);
-  return { placements, order };
+  return { placements, order, openingEnd };
 }

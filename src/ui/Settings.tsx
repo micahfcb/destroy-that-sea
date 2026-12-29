@@ -1,8 +1,9 @@
 import { useState } from "react";
 import type { Progress } from "../contract.ts";
 import type { Game } from "../game/game.ts";
+import { clearBossLessons } from "../game/hints.ts";
 import { buildId } from "../shell.js";
-import { Coins, Go, Lit, Pane, Round, Thing } from "./kit.tsx";
+import { Go, Lit, Pane, Round, Thing } from "./kit.tsx";
 import { Sign, type SignName } from "./Sign.tsx";
 
 const Switch = ({ sign, label, on, onPress }: { sign: SignName; label: string; on: boolean; onPress(): void }) => (
@@ -14,14 +15,14 @@ const Hand = ({ side, on, onPress }: { side: "left" | "right"; on: boolean; onPr
   <button type="button" role="radio" aria-checked={on} aria-label={side === "left" ? "Left" : "Right"} className={`hand-side ${side} ${on ? "on" : ""}`} onClick={onPress}><Thing name="breath" /></button>
 );
 
-function Ask({ game, progress, onKeep }: { game: Game; progress: Progress; onKeep(): void }) {
+function Ask({ game, onKeep }: { game: Game; onKeep(): void }) {
   return (
     <Pane className="card ask">
       <Lit>Start over?</Lit>
-      <p>Your <Coins money={progress.money} /> and all you bought go away.</p>
+      <p>Coins and gear go.</p>
       <div className="row">
         <Go sign="back" autoFocus onClick={() => { game.tap("back"); onKeep(); }}>Keep it</Go>
-        <button type="button" className="quiet danger" onClick={() => { game.tap(); game.startOver(); }}>Start over</button>
+        <button type="button" className="quiet danger" onClick={() => { game.tap(); clearBossLessons(); game.startOver(); }}>Start over</button>
       </div>
     </Pane>
   );
@@ -32,7 +33,7 @@ export function Settings({ game, progress, back }: { game: Game; progress: Progr
   const side = (to: "left" | "right") => () => { game.set({ side: to }); game.tap(); };
   return (
     <section className="screen veil settings" role="dialog" aria-label="Settings">
-      {asking ? <Ask game={game} progress={progress} onKeep={() => setAsking(false)} /> : (
+      {asking ? <Ask game={game} onKeep={() => setAsking(false)} /> : (
         <Pane className="card">
           <header><Lit>Settings</Lit><Round sign="cross" label="Close" onClick={() => { game.tap("back"); back(); }} /></header>
           <div className="sounds">

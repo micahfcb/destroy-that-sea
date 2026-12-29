@@ -8,14 +8,14 @@ import { bloop } from "./bubbles.ts";
  */
 export const BOSS = {
   arrive: {
-    seconds: 2.5, loud: -10,
+    seconds: 1.05, loud: -12,
     draw(s) {
-      s.tone({ from: 92, to: 165, len: 1.5, wave: "growl", vol: 0.7, attack: 0.7, decay: 0.3, shake: 0.4, shakeHz: 14, release: 0.3 })
-        .noise({ from: 260, to: 1300, len: 1.6, q: 0.8, vol: 0.5, attack: 0.9, decay: 0.5, release: 0.3 });
-      // An open fifth and a dark step on top: large, but not a scream.
-      for (const [hz, vol] of [[220, 0.5], [330, 0.4], [440, 0.4], [523.3, 0.3]])
-        s.tone({ at: 1.35, from: hz * 0.98, to: hz, len: 1.1, wave: "brass", vol, attack: 0.03, decay: 2, release: 0.25 });
-      s.tone({ at: 1.35, from: 300, to: 90, len: 0.4, wave: "hollow", vol: 0.8, attack: 0.002 });
+      // A quick knock and a major arpeggio announce the challenger.
+      s.noise({ from: 1150, to: 480, len: 0.15, vol: 0.42, attack: 0.004 });
+      [523.3, 659.3, 784, 1046.5].forEach((hz, i) => {
+        const at = 0.07 + 0.13 * i;
+        s.tone({ at, from: hz, len: i === 3 ? 0.56 : 0.25, wave: "brass", vol: 0.54, attack: 0.012, decay: 2.8 });
+      });
     },
   },
   /** Swelling, with a rubber squeak. */
@@ -92,21 +92,20 @@ export const BOSS = {
     },
   },
   hurt: {
-    seconds: 0.6, loud: -11,
+    seconds: 0.37, loud: -13,
     draw(s) {
-      s.tone({ from: 240, to: 520, len: 0.12, wave: "hollow", vol: 0.9, attack: 0.002, decay: 2 })
-        .noise({ from: 2800, to: 900, len: 0.12, vol: 0.6, attack: 0.001 })
-        .tone({ at: 0.09, from: 720, to: 430, len: 0.3, wave: "reed", vol: 0.55, attack: 0.015, vibrato: 0.06, vibratoHz: 14, decay: 2.2 })
-        .tone({ at: 0.05, from: 1318.5, len: 0.4, vol: 0.4 });
+      s.tone({ from: 340, to: 620, len: 0.13, wave: "hollow", vol: 0.75, attack: 0.005, decay: 2.5 })
+        .noise({ from: 2100, to: 940, len: 0.09, vol: 0.42, attack: 0.003 });
+      s.tone({ at: 0.08, from: 784, len: 0.27, vol: 0.6, attack: 0.008, decay: 2.5 })
+        .tone({ at: 0.14, from: 1046.5, len: 0.22, vol: 0.46, attack: 0.008, decay: 3 });
     },
   },
   stage: {
-    seconds: 1.3, loud: -10,
+    seconds: 0.92, loud: -12,
     draw(s) {
-      s.tone({ from: 340, to: 95, len: 0.45, wave: "hollow", vol: 0.9, attack: 0.001, decay: 3.5 })
-        .noise({ from: 3200, to: 320, len: 0.5, band: "low", vol: 0.7, attack: 0.001 });
-      [440, 523.3, 659.3, 880].forEach((hz, i) =>
-        s.tone({ at: 0.28 + i * 0.09, from: hz, len: i === 3 ? 0.65 : 0.16, wave: "brass", vol: 0.5, attack: 0.012, decay: 2.5 }));
+      s.noise({ from: 2350, to: 1080, len: 0.18, vol: 0.41, attack: 0.004 });
+      [523.3, 659.3, 784, 1046.5].forEach((hz, i) =>
+        s.tone({ at: 0.08 + i * 0.09, from: hz, len: i === 3 ? 0.54 : 0.15, wave: "brass", vol: 0.58, attack: 0.012, decay: 2.4 }));
     },
   },
   /** The boss flies off like a balloon that lost its knot, and a fanfare follows. */

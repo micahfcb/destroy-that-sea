@@ -1,0 +1,58 @@
+.swim-ring {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle, #ffffffc9 5%, #17416c33 6%, #1281ae30 60%, #70e9ff5e 70%);
+  border: 2px solid #d4fbffc7;
+  box-shadow: 0 2px 3px #00183559;
+}
+.swim-ring::after {
+  content: "";
+  position: absolute;
+  inset: 30%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 22%, white 5%, #94f9ffb3 14%, #1dbadd73 72%);
+  border: 3px solid #ddffff;
+  transform: translate(var(--push-x, 0px), var(--push-y, 0px));
+  box-shadow: 0 2px 4px #0018357d;
+}
+
+/* Start with a demonstration in the free corner. The real ring takes its place on touch. */
+.play :is(.hint-steer, .hint-dive) {
+  top: auto;
+  left: var(--left);
+  bottom: var(--bottom);
+  width: max-content;
+  min-width: calc(30 * var(--u));
+  margin: 0;
+}
+.play.lefty :is(.hint-steer, .hint-dive) { left: auto; right: var(--right); }
+.play :is(.hint-steer, .hint-dive) b {
+  order: -1;
+  font-size: calc(5.2 * var(--u));
+  color: var(--foam);
+}
+.play :is(.hint-steer, .hint-dive) .hint-art {
+  width: calc(28 * var(--u));
+  height: calc(28 * var(--u));
+}
+.play.lefty .hint-steer .hint-art { transform: scaleX(-1); }
+.play :is(.hint-steer, .hint-dive) .hint-path {
+  stroke: var(--gold);
+  stroke-width: 7;
+  filter: drop-shadow(0 2px 2px #04162fcc);
+}
+.play .hint-dive .hint-path { transform: rotate(90deg); }
+.play :is(.hint-steer, .hint-dive) .hint-hand { animation: none; }
+.play :is(.hint-steer, .hint-dive).on .hint-hand { animation: push-to-swim 2s ease-in-out infinite; }
+.play .hint-dive.on .hint-hand { --push-x: 0%; --push-y: 90%; }
+.play .swim-ring:not([hidden]) ~ .hints .hint-art .swim-ring { visibility: hidden; }
+@keyframes push-to-swim {
+  0%, 100% { opacity: 0; }
+  12%, 22% { opacity: 1; transform: none; }
+  48%, 76% { opacity: 1; transform: translate(var(--push-x, 90%), var(--push-y, 0%)); }
+  90% { opacity: 0; transform: translate(var(--push-x, 90%), var(--push-y, 0%)); }
+}

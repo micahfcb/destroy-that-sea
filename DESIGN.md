@@ -6,7 +6,7 @@ A landscape 3D browser game. You are a swimmer who crosses a dangerous sea to re
 
 ## Fixed decisions
 
-- Human swimmer, camera behind, moves forward by itself. Relative finger drag. Down is dive, up is surface.
+- Human swimmer, camera behind, moves forward by itself. A stick appears under the thumb in the lower left corner (`?steer=drag` keeps the old drag, a mouse drags anywhere). Down is dive, up is surface.
 - Fish, sharks, whales, boats. Sharks and whales belong to the deep part, far from the sand.
 - Bubbles trap fish and sharks. Whales and boats cannot be trapped, only avoided.
 - Three hearts. One hit costs one heart. Zero ends the swim. Coins are kept.
@@ -133,4 +133,11 @@ Weakest device: an 8 inch tablet with 2 GB of memory, 1280 x 800, a slow graphic
 - 2026-12-22: Planning, noticing and remembering became a main goal, next to the feel of the swim. See "Think while you swim".
 - 2026-12-22: Tier 2 (Vite, React for the screens, Three.js for the picture), because of the 3D scene and more than four screens.
 - 2026-12-22: No air meter. It would punish diving for treasure.
-- 2026-12-22: Losing to a boss restarts at the boss once with full hearts, then the swim restarts.
+- 2026-12-22: Losing to a boss restarts at the boss with full hearts, as often as it takes.
+- 2026-12-29: A stick instead of the drag, because one thumb could not dive and come back without lifting.
+- 2026-12-29: One city after the last open one shows on the map, behind mist. Nothing gives away a closed city or its boss. The shop never sells below the price of the next city.
+- 2026-12-29: What is open or shut on a boss is always visible. Its trick is explained only after three lost fights.
+- 2026-12-29: Balance is measured with a scripted beginner: 1.1 s reaction, about 35% errors for each cue, half remembered tricks. Quiet help after losses works on the way too, not only at the boss.
+- 2026-12-29: The swimmer never hides a boss: a shoulder view at its entrance, and a see-through swimmer where they overlap.
+- 2026-12-29: A page that closes in the middle of a swim keeps its coins and its place at the boss (`src/game/resting.ts`).
+- 2026-12-29: A loss shows the next try as a picture. The swimmer never stops, so no tip may say "wait".

@@ -26,20 +26,21 @@ const HEART_AHEAD = 17;
 const BODY_SIZE = 3.4;
 const HEART = 1.5;
 /** One beat of the heart: shut, then open for OPEN seconds. Quicker in later stages. */
-const BEAT = [2.5, 2.35, 2.2];
-const OPEN = 1.7;
-const HEART_HELP = 0.35;
+const BEAT = [2.9, 2.8, 2.7];
+const OPEN = 2.24;
+const HEART_HELP = 0.12;
 const HEART_LANE = [0, 4.8, 6.4];
 const HEART_DEPTH = [-4.8, -5.4, -6.3];
 const HEART_SWAY = [0.224, 0.728, 1.008];
 export const SPACE = 1.75;
-const FLIGHT = 1.75;
+const FLIGHT = 2.65;
+const JUICE_HELP = 1.15;
 const INSIDE = new Set(["heart", "juiceUp", "juice", "pressUp", "belly"]);
 
-const squirt: Act[] = [{ name: "squirtUp", long: 1.5, tell: true }, { name: "squirt", long: 1.8, attack: true }];
+const squirt: Act[] = [{ name: "squirtUp", long: 1.7, tell: true }, { name: "squirt", long: 2.6, attack: true, helpLong: JUICE_HELP }];
 const swallow: Act[] = [{ name: "suckIn", long: 1.7, tell: true }, { name: "swallow", long: 1.3 }];
-const juice: Act[] = [{ name: "juiceUp", long: 1.5, tell: true }, { name: "juice", long: 1.8, attack: true }];
-const press: Act[] = [{ name: "pressUp", long: 1.7, tell: true }, { name: "belly", long: 0.9, attack: true }];
+const juice: Act[] = [{ name: "juiceUp", long: 1.7, tell: true }, { name: "juice", long: 2.6, attack: true, helpLong: JUICE_HELP }];
+const press: Act[] = [{ name: "pressUp", long: 2.45, tell: true, helpLong: 0.5 }, { name: "belly", long: 0.9, attack: true }];
 const burp: Act = { name: "burp", long: 1.2 };
 /** Whole beats, so that it always ends with a shut heart. */
 const heart = (stage: number, beats: number): Act => ({ name: "heart", long: BEAT[stage] * beats, chance: true });
@@ -60,7 +61,8 @@ const other: Act[][] = [
 function spit(boss: Boss, sea: Sea): void {
   const { me } = sea;
   const turn = (boss.data[5] += 1);
-  const spots: number[][] = [[0, 0]];
+  // Alternate a direct splash and an open center in repeat tries, so the spray still asks for a choice.
+  const spots: number[][] = gentle(sea.setup) >= 0.6 && turn % 2 === 0 ? [] : [[0, 0]];
   const arms = turn % 2 ? (boss.stage === 2 ? 6 : 5) : 4;
   for (let i = 0; i < arms; i++) {
     const a = (i / arms) * Math.PI * 2 + turn;
@@ -69,7 +71,7 @@ function spit(boss: Boss, sea: Sea): void {
   }
   for (const [dx, dy] of spots) {
     const x = me.x + dx, y = me.y + dy;
-    if (Math.abs(x) < 9 && y > -11 && y < 0.5) throwAt(sea, "juice", boss.x, boss.y, boss.z - 2, 0.5, x, y, FLIGHT + 0.5 * gentle(sea.setup));
+    if (Math.abs(x) < 9 && y > -11 && y < 0.5) throwAt(sea, "juice", boss.x, boss.y, boss.z - 2, 0.5, x, y, FLIGHT + JUICE_HELP * gentle(sea.setup));
   }
 }
 
@@ -85,6 +87,7 @@ export const gummywhale: BossRules = {
   stages, other,
   again: [heart(2, 1)],
   hits: [3, 3, 4],
+  stageRest: 2.55,
   leave: [{ name: "leave", long: 3.4 }],
 
   create: (sea) => ({
@@ -159,8 +162,8 @@ export const gummywhale: BossRules = {
     }
     // Bubbles that come a moment too late do no harm. Others make it squirt, at most once in a while.
     if (fight.mode === "stage" && act === "heart" && sea.time > data[6] && sea.time - data[7] > 0.55) {
-      data[6] = sea.time + 1.5;
-      throwAt(sea, "juice", boss.x, boss.y, boss.z - 1, 0.5, sea.me.x, sea.me.y, FLIGHT + 0.5 * gentle(sea.setup));
+      data[6] = sea.time + 3 + 5 * gentle(sea.setup);
+      throwAt(sea, "juice", boss.x, boss.y, boss.z - 1, 0.5, sea.me.x, sea.me.y, FLIGHT + JUICE_HELP * gentle(sea.setup));
     }
     return "bounce";
   },

@@ -1,15 +1,16 @@
 /** Puts a look, the flippers and the bubble maker into one mesh on one skeleton. */
-import { Group, Mesh, type BufferGeometry, type Material } from "three";
+import { Group, Mesh, type BufferGeometry, type Material, type ShaderMaterial } from "three";
 import type { LookId } from "../../../contract.ts";
 import { isLoaded, loadModel, type ModelPart } from "../../models.ts";
 import { boned } from "../build/bend.ts";
 import type { V3 } from "../build/model.ts";
 import type { Skeleton } from "../build/skeleton.ts";
 import { createSkeleton } from "./bones.ts";
+import { createSwimmerRoom } from "./occlusion.ts";
 import { Moves } from "./moves.ts";
 import { OUTFITS, type Hair } from "./outfits.ts";
 
-export type Figure = { mesh: Group; skeleton: Skeleton; moves: Moves; triangles: number; dispose(): void };
+export type Figure = { mesh: Group; skeleton: Skeleton; moves: Moves; triangles: number; room: ReturnType<typeof createSwimmerRoom>; dispose(): void };
 
 const NONE: V3 = [0, 0.8, 0], TAIL_AT: V3 = [0, -0.03, -0.1], RIM = 0x7c4a30;
 /** Where the hair of a sculpted head swings, see `swing` in art/cast/kidhair.py. Short hair: left and right behind the crown. */
@@ -41,15 +42,15 @@ export function keepFigureAssets(look: LookId, flippers: number, bubbles: number
 
 export function createFigure(look: LookId, flipperLevel: number, bubbleLevel: number, _fine?: number): Figure {
   const name = knownLook(look), outfit = OUTFITS[name], body = bodies.get(name)!;
-  const group = new Group(), looks: Material[] = [];
+  const group = new Group(), looks: Material[] = [], room = createSwimmerRoom();
   const joints = outfit.suit ? { a: NONE, b: TAIL_AT, back: true, chain: false } : { back: false, ...(TAILS[outfit.hair] ?? CROWN) };
   const skeleton = createSkeleton(joints);
   let triangles = 0;
-  const add = (g: BufferGeometry, look: Material) => { const mesh = new Mesh(g, look); mesh.frustumCulled = false; group.add(mesh); looks.push(look); triangles += g.index!.count / 3; };
+  const add = (g: BufferGeometry, look: Material) => { const mesh = new Mesh(g, room.material(look as ShaderMaterial)); mesh.frustumCulled = false; group.add(mesh); looks.push(look); triangles += g.index!.count / 3; };
   add(body.near, boned(skeleton.matrices, { ...body.maps, vertexColors: false, ...(LAMPS.has(name) ? { mask: "glow" as const, glow: 1, gloss: 0.5 } : { glow: 0.12, gloss: 1 }), rim: RIM, halo: 0.4, fade: true }));
   for (const name of [`flippers${flipperLevel}`, `bubbles${bubbleLevel}`]) {
     const thing = worn.get(name)!;
     add(thing.near, boned(skeleton.matrices, { ...thing.maps, mask: "glow", vertexColors: false, glow: 1, gloss: 0.55, rim: RIM, halo: 0.4, fade: true }));
   }
-  return { mesh: group, skeleton, moves: new Moves(joints.chain, joints.back), triangles, dispose() { for (const l of looks) l.dispose(); } };
+  return { mesh: group, skeleton, room, moves: new Moves(joints.chain, joints.back), triangles, dispose() { for (const l of looks) l.dispose(); } };
 }

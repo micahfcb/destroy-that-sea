@@ -1,6 +1,6 @@
 /** Owns the renderer, the order of work in one frame, and the warm-up. The parts own everything that is drawn. */
 import { LinearSRGBColorSpace, Scene, Vector2, Vector3, WebGLRenderer, type Material, type Mesh, type Object3D } from "three";
-import type { GameScene, LookId, Show, Swim, SwimEvent, SwimSetup, Tier } from "../contract.ts";
+import type { BossLesson, GameScene, LookId, Show, Swim, SwimEvent, SwimSetup, Tier } from "../contract.ts";
 import { STEP } from "../contract.ts";
 import { createCamera } from "./camera.ts";
 import { smooth, toward } from "./ease.ts";
@@ -176,7 +176,7 @@ export function createEngine(canvas: HTMLCanvasElement, parts: ScenePart[]): Gam
     paint();
   }
 
-  function draw(swim: Swim, events: readonly SwimEvent[], dt: number, ahead: number) {
+  function draw(swim: Swim, events: readonly SwimEvent[], dt: number, ahead: number, bossLesson?: BossLesson) {
     if (lost || disposed) return;
     watch();
     resize();
@@ -188,7 +188,7 @@ export function createEngine(canvas: HTMLCanvasElement, parts: ScenePart[]): Gam
     const { me } = swim, lead = ahead * STEP;
     frame.dt = Math.min(dt, 0.05);
     clock += frame.dt;
-    Object.assign(frame, { swim, lead, time: clock, show: null, warming, x: me.x + me.vx * lead, y: me.y + me.vy * lead, z: me.z + me.speed * lead });
+    Object.assign(frame, { swim, lead, time: clock, show: null, warming, bossLesson, x: me.x + me.vx * lead, y: me.y + me.vy * lead, z: me.z + me.speed * lead });
     // At the end the swimmer waits just under the skin and breaks through it in the moment when the camera does.
     if (swim.phase === "arrival" && !frame.reduced) frame.y = Math.min(frame.y, -2.1 + 1.75 * smooth(1.25, 1.75, swim.phaseT)) + 0.5 * smooth(1.4, 1.9, swim.phaseT);
     if (rig.camera.view?.enabled) rig.camera.clearViewOffset();

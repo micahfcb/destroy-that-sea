@@ -9,7 +9,7 @@ import { isLazy } from "../src/sim/pilot/lazy.ts";
 import type { Sea } from "../src/sim/state.ts";
 
 export type Result = {
-  won: boolean; way: number; boss: number; money: number; by: string; chain: number; chains: number; tries: number; reachedBoss: boolean;
+  won: boolean; way: number; boss: number; winningBoss: number; money: number; by: string; chain: number; chains: number; tries: number; reachedBoss: boolean;
   hits: Record<string, number>; time: number; puzzles: Record<string, number>;
 };
 
@@ -27,7 +27,7 @@ export type Ended = { result: Result; swim: Sea };
 
 export function play(setup: SwimSetup, skill: Skill): Ended {
   const swim = createSwim(setup) as Sea;
-  const r: Result = { won: false, way: 0, boss: 0, money: 0, by: "", chain: 0, chains: 0, tries: 1, reachedBoss: false, hits: {}, time: 0, puzzles: {} };
+  const r: Result = { won: false, way: 0, boss: 0, winningBoss: 0, money: 0, by: "", chain: 0, chains: 0, tries: 1, reachedBoss: false, hits: {}, time: 0, puzzles: {} };
   while (swim.time < 600) {
     stepSwim(swim, pilot(swim, skill), STEP);
     if (swim.phase === "boss" || swim.phase === "bossIntro") {
@@ -48,6 +48,7 @@ export function play(setup: SwimSetup, skill: Skill): Ended {
     if (r.won || swim.phase === "lost") break;
   }
   r.money = swim.money;
+  if (r.won) r.winningBoss = r.boss;
   r.chain = swim.bestChain;
   r.time = swim.time;
   if (!r.won && !r.by) r.by = "time";
@@ -64,10 +65,11 @@ export function playOn(setup: SwimSetup, skill: Skill): Result {
   const all = result;
   let checkpoint = bossCheckpoint(swim);
   while (!result.won && checkpoint && all.tries < most) {
-    ({ result, swim } = play({ ...setup, atBoss: checkpoint.turn, help: Math.min(setup.help, helpFor(all.tries, 0)) }, skill));
+    ({ result, swim } = play({ ...setup, seed: setup.seed + 1e6 * all.tries, atBoss: checkpoint.turn, help: Math.min(setup.help, helpFor(all.tries, 0)) }, skill));
     checkpoint = bossCheckpoint(swim);
     all.tries += 1;
     all.won = result.won;
+    all.winningBoss = result.winningBoss;
     all.by = result.by;
     all.money += result.money;
     all.boss += result.boss;

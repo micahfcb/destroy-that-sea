@@ -49,3 +49,6 @@ breath, pull, drink; swell, grow; charge, ram; shoot, throw, volley; spin, circl
 Silent when `tell` is false: idle, back, arrive, leave, dizzy, rest, wait, swim, dive.
 
 **To add one:** edit `<boss>.ts` here (types in `types.ts`), then run `node --test tests/audio*.test.ts`.
+
+The fight music follows the current boss even in a city with two bosses. The motifs and tempos are in
+`../music/chase.ts`. Each stage picks up pace and adds percussion or brass in the same key.

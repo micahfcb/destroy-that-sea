@@ -4,7 +4,6 @@ import type { CityId, Progress } from "../contract.ts";
 import type { Game } from "../game/game.ts";
 import { canOpen, cityPrice, nextCity, ROUTE } from "../game/progress.ts";
 import { Coins, CountUp, Go, Round } from "./kit.tsx";
-import { Sign } from "./Sign.tsx";
 import { Stars } from "./Goal.tsx";
 import { TownName } from "./Town.tsx";
 import { CITY } from "./words.ts";
@@ -18,36 +17,62 @@ function firstLook(progress: Progress): number {
   return progress.won.includes(progress.open[last]) ? Math.min(last + 1, ROUTE.length - 1) : last;
 }
 
-function Side({ way, city, onGo }: { way: "back" | "next"; city: CityId | undefined; onGo(): void }) {
+function Side({ way, city, hidden, onGo }: { way: "back" | "next"; city: CityId | undefined; hidden?: boolean; onGo(): void }) {
   if (!city) return null;
-  return <Round sign={way} label={CITY[city]} className={`side ${way}`} onClick={onGo} />;
+  return <Round sign={way} label={hidden ? "Next city" : CITY[city]} className={`side ${way}`} onClick={onGo} />;
 }
 
 /** What can be done with this city: swim, open it, or save for it. */
-function Act({ game, city, progress }: { game: Game; city: CityId; progress: Progress }) {
+function Act({ game, city, progress, skip }: { game: Game; city: CityId; progress: Progress; skip?: () => void }) {
+  if (skip) return <Go onClick={skip}>Skip</Go>;
   if (!game.exists(city)) return <p className="soon">Coming soon</p>;
-  if (progress.open.includes(city)) return <Go sign="play" onClick={() => { game.tap(); game.swim(city); }}>Swim</Go>;
+  if (progress.open.includes(city)) {
+    const swim = () => { game.tap(); game.swim(city); };
+    if (game.resumeCity() === city) return <>
+      <Go onClick={() => { game.tap(); game.resume(city); }}>Back to the boss</Go>
+      <Round sign="again" label="Start swim over" onClick={swim} />
+    </>;
+    return <Go sign="play" onClick={swim}>Swim</Go>;
+  }
   const price = cityPrice(city);
-  if (canOpen(progress, city)) return <Go onClick={() => { game.tap(); game.open(city); }}>Open <Coins money={price} /></Go>;
-  // Only the next city shows how far the savings reach. The ones behind it stay a secret.
-  if (nextCity(progress) !== city) return <p className="soon"><Sign name="lock" />Far away</p>;
+  const saved = Math.min(price, progress.money);
   const before = ROUTE[ROUTE.indexOf(city) - 1];
-  if (!progress.won.includes(before)) return <p className="soon"><Sign name="lock" />Swim to {CITY[before]} first</p>;
   return (
-    <div className="saving" style={{ "--part": Math.min(1, progress.money / price) } as React.CSSProperties}>
-      <p><Coins money={price - progress.money} /> to go</p><i />
+    <div className="save-up">
+      <div className="saving" style={{ "--part": saved / price } as React.CSSProperties}>
+        <p aria-label={`${saved} of ${price} coins saved`}><Coins money={saved} /> / {price}</p><i />
+      </div>
+      {canOpen(progress, city) ? <Go onClick={() => { game.tap(); game.open(city); }}>Open</Go>
+        : <p className="soon">{progress.won.includes(before) ? "Save more coins" : "Win first"}</p>}
     </div>
   );
 }
 
 export function Voyage({ game, progress, opened }: { game: Game; progress: Progress; opened: CityId | null }) {
-  const [at, setAt] = useState(() => (opened ? ROUTE.indexOf(opened) : firstLook(progress)));
+  const [at, setAt] = useState(() => {
+    const city = opened ?? game.resumeCity();
+    return city ? ROUTE.indexOf(city) : firstLook(progress);
+  });
+  const [revealed, setRevealed] = useState<CityId | null>(null);
+  const [lifted, setLifted] = useState<CityId | null>(null);
   const finger = useRef<{ x: number; y: number } | null>(null);
+  const next = nextCity(progress);
+  const stops = next ? ROUTE.slice(0, ROUTE.indexOf(next) + 1) : ROUTE;
   const city = ROUTE[at], locked = !progress.open.includes(city);
-  useEffect(() => game.look(city, locked), [game, city, locked]);
+  const opening = !locked && opened === city && revealed !== city;
+  const covered = locked || (opening && lifted !== city);
+  useEffect(() => game.look(city, covered), [game, city, covered]);
+  useEffect(() => {
+    if (!opening) return;
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const lift = window.setTimeout(() => setLifted(city), reduced ? 0 : 200);
+    const done = window.setTimeout(() => setRevealed(city), reduced ? 0 : 1400);
+    return () => { clearTimeout(lift); clearTimeout(done); };
+  }, [city, opening]);
   const go = (step: number) => {
     const next = at + step;
-    if (!ROUTE[next]) return;
+    if (!stops[next]) return;
+    if (opening) setRevealed(city);
     game.tap();
     setAt(next);
   };
@@ -57,10 +82,13 @@ export function Voyage({ game, progress, opened }: { game: Game; progress: Progr
     return () => removeEventListener("keydown", key);
   });
   // A new city has no stars yet, so its row of stars gives its place to the good news. Nothing lies on the town.
-  const goals = game.goalsOf(city), stars = progress.stars[city] ?? 0;
+  const goals = locked ? [] : game.goalsOf(city), stars = progress.stars[city] ?? 0;
   return (
-    <section className={`screen map ${locked ? "locked" : ""} ${opened === city ? "opened" : ""}`}
-      onPointerDown={(event) => { finger.current = { x: event.clientX, y: event.clientY }; }}
+    <section className={`screen map ${locked ? "locked" : ""} ${opening ? "opened" : ""}`}
+      onPointerDown={(event) => {
+        if (opening && !(event.target as HTMLElement).closest("button")) setRevealed(city);
+        finger.current = { x: event.clientX, y: event.clientY };
+      }}
       onPointerUp={(event) => {
         const from = finger.current;
         finger.current = null;
@@ -74,13 +102,13 @@ export function Voyage({ game, progress, opened }: { game: Game; progress: Progr
         <Coins money={<CountUp from={progress.money} to={progress.money} game={game} />} />
         <Round sign="shop" label="Shop" onClick={() => { game.tap(); game.go("shop"); }} />
       </header>
-      <Side way="back" city={ROUTE[at - 1]} onGo={() => go(-1)} />
-      <Side way="next" city={ROUTE[at + 1]} onGo={() => go(1)} />
-      <div className="place" key={city} data-city={city}>
-        <TownName city={city} level={progress.crazyLevel} />
-        <div className="place-row">{opened === city ? <p className="new">New city!</p> : !locked && <Stars done={goals.map((_, i) => !!(stars & (1 << i)))} />}<Act game={game} city={city} progress={progress} /></div>
+      <Side way="back" city={stops[at - 1]} onGo={() => go(-1)} />
+      <Side way="next" city={stops[at + 1]} hidden={stops[at + 1] === next} onGo={() => go(1)} />
+      <div className="place" key={city}>
+        {locked ? <h1 className="covered-name">Next city</h1> : <TownName city={city} level={progress.crazyLevel} />}
+        <div className="place-row">{opening ? <p className="new">New city!</p> : !locked && <Stars done={goals.map((_, i) => !!(stars & (1 << i)))} />}<Act game={game} city={city} progress={progress} skip={opening ? () => setRevealed(city) : undefined} /></div>
       </div>
-      <ol className="route" aria-hidden="true">{ROUTE.map((one, i) => <li key={one} className={`${i === at ? "here" : ""} ${progress.won.includes(one) ? "won" : ""}`} />)}</ol>
+      <ol className="route" aria-hidden="true">{stops.map((one, i) => <li key={one} className={`${i === at ? "here" : ""} ${progress.won.includes(one) ? "won" : ""} ${one === next ? "covered" : ""}`} />)}</ol>
     </section>
   );
 }

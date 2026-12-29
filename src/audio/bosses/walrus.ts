@@ -24,7 +24,7 @@ export const walrus: BossSounds = {
       draw(s) {
         s.tone({ from: 320, to: 110, len: 0.36, wave: "hollow", vol: 1, attack: 0.001, decay: 4 })
           .noise({ from: 3400, to: 700, len: 0.5, q: 0.6, vol: 0.8, attack: 0.001, decay: 4 });
-        [2093, 1760, 2637, 1480, 2349, 1245].forEach((hz, i) =>
+        [2093, 1760, 2637, 1568, 2349, 1318.5].forEach((hz, i) =>
           s.tone({ at: 0.09 + i * 0.13, from: hz, len: 0.28, vol: 0.35, attack: 0.001 }));
       },
     },
@@ -34,7 +34,7 @@ export const walrus: BossSounds = {
       draw(s) {
         for (const at of [0, 0.08, 0.13]) s.noise({ at, from: 1900, to: 900, len: 0.06, q: 1.6, vol: 1, attack: 0.0008 });
         s.tone({ from: 760, to: 300, len: 0.14, wave: "hollow", vol: 0.7, attack: 0.001 });
-        [659.3, 987.8, 1318.5].forEach((hz, i) => s.tone({ at: 0.22 + i * 0.09, from: hz, len: 0.4, wave: "soft", vol: 0.5 }));
+        [523.3, 784, 1046.5].forEach((hz, i) => s.tone({ at: 0.22 + i * 0.09, from: hz, len: 0.4, wave: "soft", vol: 0.5 }));
       },
     },
   },

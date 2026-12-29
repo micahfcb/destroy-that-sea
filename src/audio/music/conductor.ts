@@ -5,6 +5,7 @@ import { cityPlayer, noteId } from "../sounds.ts";
 import { SHARED, type SharedPlayer } from "../synth/patches.ts";
 import type { Patch } from "../synth/recipe.ts";
 import { CITY_PLAYERS, type CityPlayer } from "./band.ts";
+import { HOME_BOSS } from "./chase.ts";
 import { BAR, type Band, type Player, compose } from "./composer.ts";
 import { type Dress, type Feel, tempoFor } from "./feel.ts";
 
@@ -14,7 +15,7 @@ export type Desk = Pick<Mixer, "now" | "has" | "note">;
 /** Written this far ahead, so a slow picture frame does not make the music stumble. */
 const AHEAD = 0.28;
 const BEAT = 4, PHRASE = BAR * 4;
-const SINGERS: ReadonlySet<Player> = new Set<Player>(["lead", "siren", "horns", "sparkle"]);
+const SINGERS: ReadonlySet<Player> = new Set<Player>(["lead", "mallet", "horns", "sparkle"]);
 
 /**
  * Keeps time. It asks the composer for each sixteenth and changes mood only where music may
@@ -33,7 +34,7 @@ export class Conductor {
   private tempo = 104;
 
   get key(): number {
-    return this.band.tune.key + (this.feel.dress === "boss" ? this.feel.stage : 0);
+    return this.band.tune.key;
   }
 
   /** Which city sings the tune and which one brings the drums. */
@@ -74,7 +75,8 @@ export class Conductor {
         this.band = { tune: CITIES[a], groove: CITIES[b] };
       }
     }
-    // Fear comes fast and leaves slowly. Both are a fade over a few beats, never a jump.
+    if (this.at % BAR === 0) feel.boss = wish.boss ?? HOME_BOSS[this.cities[0]];
+    // Danger comes fast and leaves slowly. Both are a fade over a few beats, never a jump.
     feel.gloom = glide(feel.gloom, wish.gloom, 0.12, 0.12);
     feel.danger = glide(feel.danger, wish.danger, 0.34, 0.12);
     this.tempo = this.at === 0 ? tempoFor(feel, this.band.tune.tempo) : glide(this.tempo, tempoFor(feel, this.band.tune.tempo), 2, 2);

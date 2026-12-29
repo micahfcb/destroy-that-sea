@@ -1,7 +1,7 @@
 /** One swim from the splash to its end: steps the rules, feeds the picture, the sound and the display. */
 import { STEP, type GameAudio, type GameScene, type Swim, type SwimEvent, type SwimInput, type SwimSetup } from "../contract.ts";
 import { createSwim, pilot, skipTo, stepSwim } from "../sim/index.ts";
-import { createHints, type HintId } from "./hints.ts";
+import { bossHintMark, createHints, type HintId } from "./hints.ts";
 import type { Input } from "./input.ts";
 import { createStepper } from "./loop.ts";
 import type { Params } from "./params.ts";
@@ -27,6 +27,7 @@ type Parts = {
   seen: readonly string[];
   show(frame: Frame): void;
   learned(seen: string[]): void;
+  checkpoint(swim: Swim): void;
   ended(how: "lost" | "arrival", swim: Swim, last: LastEvent, breathless: boolean): void;
 };
 
@@ -60,17 +61,21 @@ export function createRun(setup: SwimSetup, parts: Parts) {
     ahead = time.ahead;
 
     const events = swim.events;
+    let checkpoint = false;
     for (const event of events) {
       if (event.type === "pop" && sinceHold > HOLD_GAP) {
         stepper.hold(event.chain > 1 ? HOLD_CHAIN : HOLD);
         sinceHold = 0;
       }
+      if (event.type === "bossStage" || event.type === "bossOut" ||
+          (event.type === "bossIntro" && swim.phase === "bossIntro")) checkpoint = true;
       if (event.type === "empty") emptyAt = swim.time;
       if (event.type === "hit" && swim.time - emptyAt < BREATHLESS) emptyHits++;
       if (event.type === "lost" || event.type === "arrive") end = event;
     }
+    if (checkpoint) parts.checkpoint(swim);
     const { hint, learned } = hints.update(swim, moved, events, dt);
-    scene.draw(swim, events, time.held ? dt * HELD_SPEED : dt, ahead);
+    scene.draw(swim, events, time.held ? dt * HELD_SPEED : dt, ahead, bossHintMark(swim));
     audio.events(events, swim);
     audio.frame(swim, dt);
     parts.show({ swim, events, hint: over ? null : hint, shooting: input.shooting() });
@@ -87,7 +92,7 @@ export function createRun(setup: SwimSetup, parts: Parts) {
     swim,
     frame,
     /** The picture once more, for a changed size while the game is paused. */
-    redraw: () => scene.draw(swim, [], 0, ahead),
+    redraw: () => scene.draw(swim, [], 0, ahead, bossHintMark(swim)),
     wakeUp() { wake = 0; stepper.reset(); input.clear(); },
     jump(to: number | "boss") { skipTo(swim, to); },
   };

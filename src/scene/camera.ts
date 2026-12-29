@@ -30,6 +30,7 @@ const CROSS = 3.4;
 export function createCamera() {
   const camera = new PerspectiveCamera(56, 1.6, 0.15, 620), look = new Vector3(), shots = createShots();
   let x = 0, y = -2, lookX = 0, tilt = 0.2, away = 4.3, roll = 0, shake = 0, up = false, fresh = true, height = 800, rise = 0, half = 0.55, back = 4.3, reach = 4.4, fov = 56;
+  let fightWide = 1;
 
   function resize(width: number, h: number) {
     height = h;
@@ -73,6 +74,9 @@ export function createCamera() {
       // The last way up belongs to the picture: under the light first, then out into the evening.
       if (arriving) up = swim.phaseT > 1.3 && frame.y > -1.4;
       const out = arriving && up;
+      // The octopus raises its tips at the edge of the glass. Fit them without turning the view.
+      const octopusFight = swim.boss?.id === "octopus" && (swim.phase === "boss" || swim.phase === "bossIntro" && swim.boss.act !== "arrive");
+      const goalWide = octopusFight ? 1.045 : 1;
       const over = reach * Math.sin(OVER);
       // Close to the surface there is no room above the swimmer, so the camera comes down behind them.
       const goalY = up ? (out ? 1.5 + smooth(1.5, 7, swim.phaseT) * 1.5 : Math.max(1.6, frame.y + over)) : Math.min(frame.y + (arriving ? 0.5 : over), -0.5);
@@ -82,7 +86,7 @@ export function createCamera() {
       const goalAway = arriving ? 6.2 : back;
       // The swimmer sinks to the lower third because the camera looks past them, up to where they go.
       const goalTilt = (from: number) => (out ? 0.02 : arriving ? -0.3 : Math.atan((from - frame.y) / away) - Math.atan(LOW * half) - clamp(me.vy * 0.006, -0.05, 0.05));
-      if (fresh) { away = goalAway; x = goalX; y = goalY; lookX = goalLookX; tilt = goalTilt(y); rise = up ? 1 : 0; shots.cut(); fresh = false; }
+      if (fresh) { away = goalAway; x = goalX; y = goalY; lookX = goalLookX; tilt = goalTilt(y); rise = up ? 1 : 0; fightWide = goalWide; shots.cut(); fresh = false; }
       away = toward(away, goalAway, 1.6, dt);
       x = toward(x, goalX, 9, dt);
       const next = toward(y, goalY, out && y > 0.5 ? 2.2 : 7.5, dt), limit = Math.abs(y) < 0.42 ? CROSS * dt : 1e3;
@@ -98,7 +102,8 @@ export function createCamera() {
       if (!reduced) camera.position.y += Math.sin(t * 0.9) * 0.05 * (1 - smooth(0.9, 1, rise));
       look.set(lookX, camera.position.y - Math.tan(tilt) * (away + 9), -9);
       const wide = shots.lay(frame, camera.position, look);
-      zoom(fov * wide);
+      fightWide = toward(fightWide, goalWide, 3, dt);
+      zoom(fov * wide * fightWide);
       camera.position.x += Math.sin(t * 61) * s;
       camera.position.y += Math.sin(t * 73 + 1) * s;
       camera.up.set(Math.sin(roll), Math.cos(roll), 0);

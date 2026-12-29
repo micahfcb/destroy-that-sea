@@ -1,6 +1,6 @@
 /** How the picture is split. Every visible group (water, swimmer, animals, a city, a boss) is one ScenePart. */
 import type { Camera, Object3D } from "three";
-import type { LookId, Show, Swim, SwimEvent, SwimSetup, Tier } from "../contract.ts";
+import type { BossLesson, LookId, Show, Swim, SwimEvent, SwimSetup, Tier } from "../contract.ts";
 
 /**
  * One frame for all parts. The world moves past the swimmer: a thing at sim (x, y, z) is drawn at
@@ -16,6 +16,7 @@ export type Frame = {
   time: number;
   camera: Camera;
   reduced: boolean;
+  bossLesson?: BossLesson;
   /** Late art can be installed now, between hazards and before the boss. */
   warming?: boolean;
   /**

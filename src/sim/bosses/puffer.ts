@@ -24,24 +24,25 @@ const BIG = 3;
 const MOUTH = 1.9;
 const SPIKE_R = 0.32;
 /** Seconds from the throw to the swimmer. Never below 1.2. */
-const FLIGHT = [1.65, 1.6, 1.5];
+const FLIGHT = [2.05, 1.95, 1.88];
+const SPIKE_HELP = 1.3;
 /** Bubbles this near to its line are drawn into the mouth. */
 const REACH = 2.4;
 /** After this many good hits in one breath it closes its mouth, so every stage has at least two rounds. */
 const GULPS = 3;
-const ROLL_SPEED = 13;
-const ROLL_HELP = 3.4;
-const MOUTH_LANE = [0, 3.1, 5.8];
+const ROLL_SPEED = 11.5;
+const ROLL_HELP = 4.3;
+const MOUTH_LANE = [4.7, 6.6, 7.1];
 const MOUTH_SWAY = [0.18, 0.48, 0.64];
 
 const idle = (long: number): Act => ({ name: "idle", long });
-const puffUp: Act = { name: "puffUp", long: 1.5, tell: true };
+const puffUp: Act = { name: "puffUp", long: 1.7, tell: true };
 /** Long enough that the last spike is gone before the mouth opens. A second throw may follow sooner. */
-const spikes: Act = { name: "spikes", long: 1.7, attack: true };
+const spikes: Act = { name: "spikes", long: 2.35, attack: true, helpLong: SPIKE_HELP };
 const quick: Act = { ...spikes, long: 0.6 };
-const inhale = (long: number): Act[] => [{ name: "gulp", long: 0.8, tell: true }, { name: "inhale", long, open: true }];
+const inhale = (long: number): Act[] => [{ name: "gulp", long: 1.1, tell: true }, { name: "inhale", long, open: true }];
 /** It rolls right at the swimmer. */
-const roll: Act[] = [{ name: "curl", long: 1.6, tell: true }, { name: "roll", long: 2.1, attack: true, helpLong: 0.7 }, { name: "back", long: 1.5 }];
+const roll: Act[] = [{ name: "curl", long: 2.25, tell: true, helpLong: 0.45 }, { name: "roll", long: 2.4, attack: true, helpLong: 0.7 }, { name: "back", long: 1.5 }];
 
 const stages: Act[][] = [
   [idle(0.5), puffUp, spikes, ...inhale(4.7)],
@@ -59,8 +60,8 @@ const other: Act[][] = [
 const RING = [[0, 0], ...round(6, 3.2, 0.5)];
 const STAR = [[0, 0], ...round(3, 1.5, 0.5), ...round(3, 3.1, 0.5), ...round(3, 4.7, 0.5)];
 /** A wall with a window around the swimmer. Who stays calm is safe, who always moves runs into it. At most 34 spikes. */
-const WALL = [-6.6, -4.4, -2.2, 0, 2.2, 4.4, 6.6].flatMap((x) => [-4.4, -2.2, 0, 2.2, 4.4].map((y) => [x, y])).filter(([x, y]) => x || y);
-const SHAPES = [[RING, WALL], [STAR, WALL], [WALL, STAR]];
+const WALL = [-6, -4, -2, 0, 2, 4, 6].flatMap((x) => [-4, -2, 0, 2, 4].map((y) => [x, y])).filter(([x, y]) => x || y);
+const SHAPES = [[RING, WALL], [STAR, WALL], [WALL, WALL, STAR]];
 
 function round(count: number, r: number, turn: number): number[][] {
   return Array.from({ length: count }, (_, i) => {
@@ -83,7 +84,7 @@ function throwSpikes(boss: Boss, sea: Sea): void {
     if (Math.abs(me.x + dx * wide) > 9 || me.y + dy * wide > 0.6 || me.y + dy * wide < -11) continue;
     const far = Math.hypot(dx, dy) || 1;
     throwAt(sea, "spike", boss.x + (dx / far) * BIG * 0.8, boss.y + (dy / far) * BIG * 0.8, boss.z - 1.5, SPIKE_R,
-      me.x + dx * wide, me.y + dy * wide, FLIGHT[boss.stage]);
+      me.x + dx * wide, me.y + dy * wide, FLIGHT[boss.stage] + SPIKE_HELP * gentle(sea.setup));
   }
 }
 
@@ -122,20 +123,24 @@ export const puffer: BossRules = {
       { name: "body", x: 0, y: 0, z: 0, r: SMALL, state: "shut", left: 1 },
       { name: "mouth", x: 0, y: 0, z: -SMALL, r: MOUTH, state: "shut", left: 1 },
     ],
-    // 4 counts the throws, 5 the hits in this breath, 7 chooses the mouth's side.
-    data: [0, 0, 0, 0, 0, 0, 0, 1],
+    // 4 counts throws, 5 counts hits in this breath, 7 and 10 choose the mouth's lane, 8 and 9 are the roll's line.
+    data: [0, 0, 0, 0, 0, 0, 0, 1, 0, -5, -4.8],
   }),
 
   enter(boss, sea, act) {
     const { me } = sea;
     if (act === "spikes") throwSpikes(boss, sea);
-    if (act === "gulp") boss.data[7] = me.x > 0 ? -1 : 1;
+    if (act === "gulp") {
+      boss.data[7] = me.x > 0 ? -1 : 1;
+      boss.data[10] = boss.stage === 0 ? -4.8 : me.y > -5 ? -8.6 : -1.55;
+    }
     if (act === "inhale") boss.data[5] = 0;
+    if (act === "curl") [boss.data[8], boss.data[9]] = [me.x, me.y];
     if (act === "roll") {
       const speed = ROLL_SPEED - ROLL_HELP * gentle(sea.setup);
       const time = (boss.z - me.z) / speed;
-      boss.vx = (me.x - boss.x) / time;
-      boss.vy = (me.y - boss.y) / time;
+      boss.vx = (boss.data[8] - boss.x) / time;
+      boss.vy = (boss.data[9] - boss.y) / time;
       boss.vz = me.speed - speed;
     }
     // It is behind the camera now and comes back from far ahead.
@@ -165,12 +170,12 @@ export const puffer: BossRules = {
       puff = act === "gulp" ? 0 : 0.25;
       const turn = act === "inhale" ? t * [0.8, 1, 1.15][stage] : 0;
       const x = MOUTH_LANE[stage] * data[7] + MOUTH_SWAY[stage] * Math.sin(turn);
-      hold(boss, sea, x, -4.8 + 0.8 * Math.sin(turn * 1.7), AHEAD, 1.8, dt);
+      hold(boss, sea, x, data[10] + 0.6 * Math.sin(turn * 1.7), AHEAD, 1.8, dt);
       if (act === "inhale") suck(boss, sea, dt);
     } else if (act === "curl") {
       puff = spikes = 1;
       data[3] += dt * 9 * Math.min(1, t);
-      hold(boss, sea, me.x, me.y, AHEAD + 1, 2, dt);
+      hold(boss, sea, data[8], data[9], AHEAD + 1, 2, dt);
     } else if (act === "roll") {
       puff = spikes = 1;
       data[3] += dt * 11;
@@ -211,6 +216,7 @@ export const puffer: BossRules = {
     }
     if (far >= body.r + shot.r * 0.5) return "miss";
     boss.data[6] = 1;
+    if (shot.mine) sea.me.breath = Math.max(0, sea.me.breath - 0.09);
     return "bounce";
   },
 

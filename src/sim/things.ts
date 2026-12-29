@@ -6,7 +6,7 @@ import { HAZARDS } from "./cities/index.ts";
 import { ease, toward } from "./maths.ts";
 import { push, shove } from "./motion.ts";
 import { popSoon, stepTrapped, pop } from "./pops.ts";
-import { BODY, gentle, GRAB, HEARTS, HELP, PAY, POP_REACH, SAFE, SHARK_NEED } from "./rules.ts";
+import { BODY, gentle, GRAB, HEARTS, HELP, PAY, POP_REACH, routeGentle, SAFE, SHARK_NEED } from "./rules.ts";
 import { touchGate, touchToken } from "./riddles.ts";
 import { isOpen, pearl, popShell } from "./song.ts";
 import { emit, isLive, type Critter, type Placement, type Sea } from "./state.ts";
@@ -92,13 +92,15 @@ export const isDanger = (c: Critter): boolean =>
 export function hurt(sea: Sea, by: Kind | "boss", skin: string, x: number, y: number, z: number): boolean {
   const { me } = sea;
   if (!isLive(sea) || me.safe > 0) return false;
-  me.safe = SAFE;
-  if (sea.pet?.id === "puffer" && !sea.petUsed) {
+  // A little more recovery time keeps two close obstacles from taking back-to-back hearts.
+  const recovery = sea.setup.first && sea.setup.city === "beach" ? 0.85 : 0.95 * routeGentle(sea.setup);
+  me.safe = SAFE + (sea.phase === "swim" ? recovery : 0);
+  if (!sea.practice && sea.pet?.id === "puffer" && !sea.petUsed) {
     sea.petUsed = true;
     emit(sea, { type: "saved", by: sea.pet.id });
     return true;
   }
-  me.hearts -= 1;
+  if (!sea.practice) me.hearts -= 1;
   sea.dip = 1;
   emit(sea, { type: "hit", by, skin, x, y, z });
   sea.lastBy = by;
@@ -123,7 +125,8 @@ function collect(sea: Sea, c: Critter): void {
 /** Treasure near the swimmer flies the last bit into the hand. */
 function treasure(sea: Sea, c: Critter, dt: number): void {
   const { me } = sea;
-  const reach = GRAB[c.kind as "coin" | "chest" | "heart"] + (sea.phase === "bossOut" ? 2.2 : 0);
+  const reach = GRAB[c.kind as "coin" | "chest" | "heart"] + (sea.phase === "bossOut" ? 2.2 : 0)
+    + (c.kind === "heart" && sea.phase === "swim" ? 0.85 * routeGentle(sea.setup) : 0);
   const dx = me.x - c.x, dy = me.y - c.y, dz = me.z - c.z;
   if (Math.abs(dz) > reach + 1.5) return;
   const away = Math.hypot(dx, dy);
@@ -146,7 +149,7 @@ function song(sea: Sea, c: Critter): void {
     c.state = here ? 1 : 0;
   } else if (isOpen(c) && Math.hypot(c.x - me.x, c.y - me.y) < GRAB.clam) {
     c.spent = true;
-    const money = pearl(c);
+    const money = pearl(c, sea.setup.city === "ice");
     sea.money += money;
     emit(sea, { type: "chest", x: c.x, y: c.y, z: c.z, money });
   }
@@ -186,7 +189,8 @@ function danger(sea: Sea, c: Critter, dt: number): void {
   }
   if (c.passed || c.spent || c.mood === "trapped") return;
   const until = (ahead - reach) / Math.max(1, me.speed - c.vz);
-  const early = ((c.kind === "hazard" ? HAZARDS[c.skin]?.warnAt : undefined) ?? WARN_AT[c.kind] ?? 0) * (1 + HELP.signs * gentle(sea.setup));
+  const extra = sea.phase === "swim" ? 0.55 * routeGentle(sea.setup) : 0;
+  const early = ((c.kind === "hazard" ? HAZARDS[c.skin]?.warnAt : undefined) ?? WARN_AT[c.kind] ?? 0) * (1 + HELP.signs * gentle(sea.setup) + extra);
   if (early && c.mood === "calm" && isDanger(c) && until < early && until > 0) warn(sea, c);
   if (Math.abs(ahead) < reach && isDanger(c) && isLive(sea) && meets(c, me)) touch(sea, c);
   if (ahead < -reach) {

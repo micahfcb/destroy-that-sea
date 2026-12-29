@@ -96,22 +96,6 @@ export const SHARED = {
     },
   },
   tick: grains(7000, 0.05),
-  /** Big deep drum for bosses. */
-  thunder: {
-    roots: [60], seconds: 0.62,
-    draw(s) {
-      s.tone({ from: 150, to: 78, len: 0.6, vol: 0.6, attack: 0.002, decay: 4 })
-        .tone({ from: 340, to: 215, len: 0.4, wave: "hollow", vol: 0.8, attack: 0.002 })
-        .noise({ from: 900, to: 300, len: 0.16, band: "low", vol: 0.8, attack: 0.001 });
-    },
-  },
-  snap: {
-    roots: [60], seconds: 0.2,
-    draw(s) {
-      s.tone({ from: 330, to: 220, len: 0.1, wave: "soft", vol: 0.5, attack: 0.001 })
-        .noise({ from: 2600, len: 0.18, q: 0.6, vol: 0.8, attack: 0.001 });
-    },
-  },
   /** Warm air under everything. */
   pad: {
     roots: [57, 64], seconds: 2.6,
@@ -120,16 +104,16 @@ export const SHARED = {
         .tone({ from: hz * 1.004, len: 2.6, wave: "reed", vol: 0.24, attack: 0.5, decay: 0.8, release: 0.5 });
     },
   },
-  /** The melody in the deep: a glass voice that sways, like something calling from far away. */
-  siren: {
-    roots: [62, 69], seconds: 2.4,
+  /** A wooden mallet with a soft, pitched ring. */
+  mallet: {
+    roots: [67, 74, 81], seconds: 0.68,
     draw(s, hz) {
-      s.tone({ from: hz, len: 2.3, vol: 0.7, attack: 0.09, decay: 2.2, release: 0.4, vibrato: 0.007, vibratoHz: 4.2 })
-        .tone({ from: hz * 2.003, len: 1.5, vol: 0.36, attack: 0.05, decay: 3.4, release: 0.3 })
-        .tone({ from: hz * 3.76, len: 0.5, vol: 0.12, attack: 0.004, decay: 5 });
+      s.tone({ from: hz, len: 0.67, vol: 0.78, attack: 0.008, decay: 2.9, release: 0.09 })
+        .tone({ from: hz * 2, len: 0.18, vol: 0.18, attack: 0.005, decay: 4 })
+        .tone({ from: hz * 4, len: 0.055, vol: 0.12, attack: 0.004, decay: 5 });
     },
   },
-  /** Low strings that push. Used for danger and bosses. */
+  /** Low strings that push. Used when danger is near in sunny water. */
   pulse: {
     roots: [45, 52], seconds: 0.36,
     draw(s, hz) {

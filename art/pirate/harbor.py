@@ -1,4 +1,4 @@
-"""The ground of the pirate harbor: an island with a skull that is a gate, piers, rope bridges, sails that are roofs, and
+"""The ground of the pirate harbor: an island with a carved whale above its gate, piers, rope bridges, sails that are roofs, and
 strings of lanterns. The ships that are its houses are the ones from the sea, the game puts them here (pirateTown.ts).
 Water at z = 0, the front at y = 0 looks to -y, 90 m wide."""
 import numpy as np
@@ -10,7 +10,7 @@ from sdf import F, carve, egg, fbm, limb, melt, mix, noise, smooth
 from ships import CREAM, RED, TEAL, model
 
 PLUM, STONE, SAND, MOSS = np.array([.040, .025, .070]), np.array([.13, .080, .11]), np.array([.20, .12, .09]), np.array([.03, .065, .05])
-BONE = np.array([.36, .23, .155])
+CEDAR, BELLY = np.array([.14, .42, .38]), np.array([.67, .44, .24])
 WARM = np.array([1.0, .62, .30])
 #: Colors are linear light here: 0.2 is a middle gray.
 #: Where lanterns hang: x, y, z. Their light is painted on the rock.
@@ -26,33 +26,57 @@ def shelf(x, y):
     return up * (1 - basin) - 3. * basin - 3.4 * smooth(42, 52, edge) - 3. * smooth(3., -1., y)
 
 
+def whale(p):
+    """Broad nose, swept flippers, and flukes raised behind the crown."""
+    head = melt(egg(p, (0, 20, 13.6), (10.2, 9.2, 7.8)),
+                egg(p, (0, 13.8, 10.1), (9.25, 5.4, 5.1)), 1.9)
+    head = melt(head, limb(p, (0, 22, 14), (0, 25, 22.2), 5.1, 1.9), 1.5)
+    for side in (-1, 1):
+        head = melt(head, egg(p, (side * 9.1, 16.3, 8.3), (4.4, 2.3, 1.75)), 1.6)
+        head = melt(head, egg(p, (side * 2.9, 25, 23), (3.9, 1.7, 1.4)), .85)
+        head = melt(head, limb(p, (side * 3.5, 25, 23), (side * 6.9, 24.6, 25), 1.65, .48), .7)
+    return head
+
+
 def rock(p):
     x, y, z = p.T
-    d = (z - shelf(x, y)) * .62
-    # The skull: a wide brow, a round head, cheeks, and jaws on both sides of the gate.
-    head = egg(p, (0, 21, 14.2), (9.4, 9.2, 8.2))
-    head = melt(head, egg(p, (0, 15.2, 9.6), (7.4, 5.4, 5.0)), 1.6)
-    for s in (-1, 1):
-        head = melt(head, limb(p, (s * 7.2, 15.4, 8.4), (s * 6.1, 14.2, 3.8), 2.1, 1.7), 1.2)
-        head = melt(head, limb(p, (s * 6.1, 14.4, 4.0), (s * 5.7, 15, -3), 1.8, 2.3), 1.0)
-        head = melt(head, limb(p, (s * 1.6, 11.3, 14.3), (s * 6.2, 12.7, 14.9), 1.3, 1.2), .9)
-    d = melt(d, head, 1.4)
-    # Eyes, a nose, the gate.
-    for s in (-1, 1):
-        d = np.maximum(d, -egg(p, (s * 3.75, 10.4, 11.4), (2.35, 4.4, 2.15)) - 0.)
-        d = np.maximum(d, -limb(p, (s * .55, 10, 7.3), (s * .15, 10.5, 9.0), .75, .35))
-    gate = np.maximum(np.abs(x) - 4.3, z - 4.6 - .9 * np.sqrt(np.clip(1 - (x / 4.4) ** 2, 0, 1)))
+    head = whale(p)
+    d = melt((z - shelf(x, y)) * .62, head, 1.4)
+    # The arch makes the smile read from the water and leaves the pier clear.
+    gate = np.maximum(np.abs(x) - 4.3, z - 5.1 - .6 * np.sqrt(np.clip(1 - (x / 4.4) ** 2, 0, 1)))
     d = np.maximum(d, -np.maximum(gate, y - 30))
-    d = d + .55 * noise(p, 3.4, 3) * smooth(1.5, 0, np.abs(d)) + .22 * noise(p, 1.3, 4)
-    # Teeth hang in the gate.
-    for i in range(6):
-        tx = -3.4 + i * 1.36
-        d = np.minimum(d, np.maximum(np.maximum(np.abs(x - tx) - .52 + .10 * (5.4 - z), np.abs(y - 11.2) - .55), np.abs(z - 4.6) - 1.05))
-    return d
+    rough = .55 - .43 * smooth(2, -1, head)
+    return d + rough * noise(p, 3.4, 3) * smooth(1.5, 0, np.abs(d)) + .15 * noise(p, 1.3, 4)
+
+
+def front(x, z):
+    """Find the face so the sculpted details meet it cleanly in both levels."""
+    y = np.linspace(6, 20, 141)
+    return y[np.argmax(rock(np.stack([x + 0 * y, y, z + 0 * y], 1)) < 0)]
+
+
+def figurehead(k):
+    for side in (-1, 1):
+        x, z = side * 5.05, 11.5
+        y = front(x, z) - .18
+        k.ball((x, y, z), (1.28, .70, 1.45), "paint", k.pick(9, 5), k.pick(16, 9), (.88, .72, .52))
+        k.ball((x - side * .28, y - .62, z + .01), (.68, .24, .84), "paint", k.pick(8, 5), k.pick(14, 8), (.035, .072, .072))
+        k.ball((x - side * .46, y - .83, z + .35), (.24, .16, .27), "paint", 4, 8, (1., .9, .73))
+        xs = np.linspace(4.12, 7.9, k.pick(15, 8))
+        zs = 5.35 + 2.45 * ((xs - 4.12) / 3.78) ** 1.4
+        k.pole([(side * a, front(side * a, b) - .22, b) for a, b in zip(xs, zs)],
+               np.linspace(.19, .11, len(xs)), "beam", k.pick(6, 4), (.34, .22, .19))
+        # Hide the light source in a real lantern at either side of the gate.
+        lamp = (side * 5.35, front(side * 5.35, 5.5) - .85, 5.45)
+        k.pole([(lamp[0], lamp[1] + 1.42, 5.65), (lamp[0], lamp[1], 5.65), lamp],
+               .12, "gold", k.pick(6, 4))
+        with k.at(*lamp):
+            k.lamp(1.65)
+        LAMPS.append(np.array(lamp) - [0, 0, .87])
 
 
 def island(k):
-    p, faces = carve(rock, (-56, -3, -3.4), (56, 44, 27), .62, 2.2)
+    p, faces = carve(rock, (-56, -3, -3.4), (56, 44, 29), .62, 2.2)
     a, b, c, d = faces.T
     tri = np.concatenate([np.stack([a, b, c], 1), np.stack([a, c, d], 1)])
     tri = tri[(tri[:, 0] != tri[:, 1]) & (tri[:, 1] != tri[:, 2]) & (tri[:, 0] != tri[:, 2])]
@@ -62,7 +86,7 @@ def island(k):
     tri = tri[((n[:, 1] < .5 * np.linalg.norm(n, axis=1)) | (n[:, 2] > .6 * np.linalg.norm(n, axis=1))) & (m[:, 2] > -2.6) & (m[:, 1] < 41)]
     # The face is the heart of the picture and keeps more triangles.
     face = (np.abs(m := p[:, 0]) < 11) & (p[:, 1] < 24)
-    tri = mesh.fewer(p, tri, k.pick(5200, 1500), (face * .4)[:, None].astype(F))
+    tri = mesh.fewer(p, tri, k.pick(3690, 900), (face * .4)[:, None].astype(F))
     used, tri = np.unique(tri, return_inverse=True)
     p, tri = p[used], tri.reshape(-1, 3)
     n = np.zeros_like(p)
@@ -71,21 +95,15 @@ def island(k):
         np.add.at(n, tri[:, i], big)
     n = unit(n)
     x, y, z = p.T
-    skull = smooth(1.5, -1., np.minimum(egg(p, (0, 21, 14.2), (10, 10, 9)), egg(p, (0, 15, 7.6), (9, 6.4, 8)))) * smooth(2.4, 4, z)
+    carved = smooth(1.4, -.8, whale(p)) * smooth(2.2, 5, z)
     c = mix(PLUM, STONE, smooth(-.2, .8, n[:, 2] + .5 * noise(p, 5, 7))[:, None])
-    c = mix(c, SAND, (smooth(.75, .95, n[:, 2]) * (1 - skull) * smooth(9, 1, z))[:, None])
-    c = mix(c, MOSS, (.7 * smooth(.6, .9, n[:, 2]) * smooth(5, 9, z) * (1 - skull))[:, None])
-    # Old bone: stained in the hollows, bleached on the brow and the cheeks, with cracks over the forehead.
-    crack = smooth(.10, .02, np.abs(noise(p, 4.2, 21))) * smooth(13.5, 16, z)
-    stain = np.clip(.5 + .55 * noise(p, 2.6, 9) + .35 * (1 - z / 22), 0, 1) * .55 + crack * .6
-    bone = mix(BONE * (.86 + .5 * smooth(6, 20, z))[:, None], np.array([.075, .032, .05]), np.clip(stain, 0, 1)[:, None])
-    c = mix(c, bone, skull[:, None])
-    nose = smooth(1.35, .7, np.hypot((np.abs(x) - .35) / 1.1, (z - 8.1) / 1.3)) * (y < 13)
-    c = mix(c, np.array([.010, .005, .018]), nose[:, None])
-    # Eyes and mouth are caves: dark at the edge, a fire deep inside.
-    for s in (-1, 1):
-        inside = smooth(1.15, .75, np.sqrt(((x - s * 3.75) / 2.35) ** 2 + ((z - 11.4) / 2.15) ** 2)) * (y < 16.5) * smooth(12.2, 13.0, y - .3 * n[:, 1])
-        c = mix(c, np.array([.95, .34, .08]), inside[:, None])
+    c = mix(c, SAND, (smooth(.75, .95, n[:, 2]) * (1 - carved) * smooth(9, 1, z))[:, None])
+    c = mix(c, MOSS, (.7 * smooth(.6, .9, n[:, 2]) * smooth(5, 9, z) * (1 - carved))[:, None])
+    # Painted cedar over warmer exposed boards, with grain following the sweep of the chin.
+    bend = z - .038 * x ** 2
+    grain = .88 + .13 * np.cos(bend * 4 + 2.4 * noise(p, 3.4, 21)) + .13 * noise(p, 2.6, 9)
+    wood = mix(CEDAR, BELLY, smooth(9.9, 8.65, bend)[:, None])
+    c = mix(c, wood * grain[:, None], carved[:, None])
     c = mix(c, c * .35, smooth(.6, -.6, z)[:, None])
     for lx, ly, lz in LAMPS:
         far = np.sqrt((x - lx) ** 2 + (y - ly) ** 2 + ((z - lz) * .8) ** 2)
@@ -210,18 +228,18 @@ def harbor(k):
     bridge(k, (5.5, 24., 20.4), (23, 28, 19.4), 2.)
     bridge(k, (-23, 18, 9.6), (-34, 19, 8.6))
     bridge(k, (25, 18, 9.4), (36, 18.5, 8.4))
-    string(k, (-9.6, 4.5, 11.6), (9.8, 4.5, 11.8), 2.6, 10)
     string(k, (-9.6, 4.5, 11.2), (-27, 6, 9.6), 2.2, 7)
     string(k, (9.8, 4.5, 11.2), (27.5, 6, 9.8), 2.2, 7)
     string(k, (-27, 6, 9.2), (-42, 6, 5.0), 1.6, 6)
     string(k, (27.5, 6, 9.2), (43, 7, 5.0), 1.6, 6)
-    # The flag on top of the skull.
+    # The pennant rides above the whale.
     k.pole([(0, 22, 21), (0, 22, 32)], [.24, .14], "beam", k.pick(7, 4), (1., .84, .74))
     x = np.linspace(.15, 6.2, k.pick(8, 4))
     for flip in (False, True):
         wave = .55 * np.sin(x * 1.25) * x / 6
         p = np.stack([np.stack([x, 21.9 + wave, z - .1 * x + 0 * x], 1) for z in (28., 31.8)])
         k.grid(p, "paint", x[None], np.array([[0], [1]]), np.array(RED) * [.9, .6, .7], flip=flip)
-    k.card((3.0, 21.9 + .55 * np.sin(3.75) * .5 - .28, 29.6), (1, -.12, -.1), (0, 0, 1), 3.2, 3.2, trim.SKULL, (1., .9, .9), inside=.05)
+    k.card((3.0, 21.9 + .55 * np.sin(3.75) * .5 - .28, 29.6), (1, -.12, -.1), (0, 0, 1), 3.2, 3.2, trim.ROUND, (1., .9, .75), inside=.05)
+    figurehead(k)
     island(k)
     wet_sand(k)

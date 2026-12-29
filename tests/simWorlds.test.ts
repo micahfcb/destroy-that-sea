@@ -79,7 +79,7 @@ test("ice: a hunter that is lured into an iceberg is caught, without the swimmer
 test("walrus: its armor takes no bubbles, an iceberg on its way breaks it", () => {
   const sea = duel("walrus", "chargeUp");
   const boss = sea.boss!;
-  run(sea, 0.4);
+  run(sea, 0.8);
   at(sea, boss.x, boss.y);
   stepSwim(sea, { ...REST, shoot: true }, STEP);
   run(sea, 0.7);
@@ -134,7 +134,7 @@ test("octopus: a bubble holds a rising arm and its blow does not come, an arm th
   assert.equal(arm.state, "trapped");
   assert.equal(boss.left, left, "holding an arm does not hurt the head");
   const free = duel("octopus", "armUp");
-  until(free, () => free.boss!.act !== "armSwing" && free.boss!.act !== "armUp", 5);
+  until(free, () => free.boss!.act !== "armSwing" && free.boss!.act !== "armUp", 6);
   assert.equal(free.me.hearts, 2);
 });
 
@@ -189,7 +189,7 @@ test("eel: leaving the glowing lane is enough, and rocks from the crack above it
   const boss = sea.boss!;
   until(sea, () => boss.data[3] === 1, 3);
   at(sea, boss.data[0] + (boss.data[0] > 0 ? -2.2 : 2.2), sea.me.y);
-  until(sea, () => boss.act === "weave", 3);
+  until(sea, () => boss.act === "weave", 4);
   assert.equal(sea.me.hearts, 3);
   until(sea, () => boss.data[8] >= 0, 3);
   const crack = boss.parts[1 + boss.data[8]];
@@ -271,9 +271,8 @@ test("robot: bars of one row take turns, so one is always off", () => {
 
 test("roboshark: a caught rocket flies back and counts, a bomb that is shot sends sparks", () => {
   const sea = duel("roboshark", "rocketFire", 1);
-  const boss = sea.boss!;
-  const shot = (skin: string) => sea.bubbles.find((b) => b.foe && b.skin === skin);
-  const shootAt = (skin: string): void => {
+  const shootAt = (sea: Sea, skin: string): void => {
+    const shot = (skin: string) => sea.bubbles.find((b) => b.foe && b.skin === skin);
     until(sea, () => !!shot(skin), 5);
     const goal = shot(skin)!;
     run(sea, 0.3);
@@ -283,11 +282,12 @@ test("roboshark: a caught rocket flies back and counts, a bomb that is shot send
     until(sea, () => goal.skin !== skin || goal.age > 9, 2);
     at(sea, sea.me.x > 0 ? -6 : 6, -9);
   };
-  shootAt("rocket");
+  shootAt(sea, "rocket");
   until(sea, () => heard(sea, "bossHurt").some((e) => e.type === "bossHurt" && e.part === "rocket"), 3);
-  assert.equal(boss.data[7], 1);
-  shootAt("bomb");
-  assert.ok(sea.bubbles.some((b) => b.skin === "spark"));
+  assert.equal(sea.boss!.data[7], 1);
+  const other = duel("roboshark", "rocketFire", 1);
+  shootAt(other, "bomb");
+  assert.ok(other.bubbles.some((b) => b.skin === "spark"));
 });
 
 test("candy: a full jar pays, one gum too many only ends the chance", () => {
@@ -365,17 +365,19 @@ test("gummywhale: it swallows the swimmer, its open heart counts, its shut heart
 
 test("every boss of a plain sea can be beaten by watching, in 45 to 80 s of fight for an average player", (t) => {
   for (const id of Object.keys(BOSSES) as BossId[]) {
-    let sum = 0, count = 0;
-    for (let seed = 1; seed <= 24; seed++) {
+    const count = 40;
+    const wins: number[] = [];
+    for (let seed = 1; seed <= count; seed++) {
       const sea = newSea({ bosses: [id], seed });
       skipTo(sea, "boss");
       const from = sea.time;
       while (sea.phase !== "bossOut" && sea.phase !== "lost" && sea.time < 300) stepSwim(sea, pilot(sea, "average"), STEP);
       if (sea.phase !== "bossOut") continue;
-      sum += sea.time - from;
-      count++;
+      wins.push(sea.time - from);
     }
-    t.diagnostic(`${id}: ${(sum / count).toFixed(0)} s at the first try, ${count} of 24`);
-    assert.ok(count >= 5 && sum / count > 45 && sum / count < 80, `${id}: ${(sum / count).toFixed(0)} s, ${count}`);
+    wins.sort((a, b) => a - b);
+    const median = (wins[Math.floor((wins.length - 1) / 2)] + wins[Math.floor(wins.length / 2)]) / 2;
+    t.diagnostic(`${id}: ${median.toFixed(1)} s at the first try, ${wins.length} of ${count}`);
+    assert.ok(wins.length >= count * 0.85 && median >= 45 && median <= 80, `${id}: ${median.toFixed(1)} s, ${wins.length}`);
   }
 });

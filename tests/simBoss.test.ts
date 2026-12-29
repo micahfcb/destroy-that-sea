@@ -5,6 +5,7 @@ import { FLOOR, HALF_WIDTH, STEP, SURFACE, type BossId, type SwimEvent } from ".
 import { bossCheckpoint, strike } from "../src/sim/boss.ts";
 import { BOSSES } from "../src/sim/bosses/index.ts";
 import { pilot, skipTo, stepSwim, type Skill } from "../src/sim/index.ts";
+import { BEGINNER } from "../src/sim/pilot/index.ts";
 import { BODY } from "../src/sim/rules.ts";
 import type { Sea } from "../src/sim/state.ts";
 import { newSea, REST } from "./simTools.ts";
@@ -25,6 +26,33 @@ function fight(sea: Sea, skill: Skill, seen: (e: SwimEvent) => void = () => {}):
 }
 
 for (const id of Object.keys(BOSSES) as BossId[]) {
+  test(`${id}: the beginner reacts late and takes at most two looks at each cue`, () => {
+    const sea = atBoss([id], 1);
+    const cues = new Map<string, number>();
+    let rolls = 0, skips = 0, wrongInputs = 0;
+    while (sea.phase !== "lost" && sea.phase !== "arrival" && sea.time < 140) {
+      const input = pilot(sea, "beginner", (d) => {
+        assert.ok(d.input - d.observed >= BEGINNER.delay - 1e-8);
+        const first = cues.get(d.cue);
+        if (d.look === 1) {
+          assert.equal(first, undefined);
+          cues.set(d.cue, d.observed);
+        } else {
+          assert.ok(first !== undefined && d.observed - first >= 2.2 - 1e-8);
+          cues.set(d.cue, Infinity);
+        }
+        if (d.outcome === "skip") assert.ok(!d.move && !d.press);
+        skips += Number(d.outcome === "skip");
+        wrongInputs += Number(d.outcome === "wrong" && (d.move || d.press));
+        rolls++;
+      });
+      assert.ok(Math.hypot(input.dx, input.dy) <= BEGINNER.finger * STEP + 1e-8);
+      stepSwim(sea, input, STEP);
+      sea.events.length = 0;
+    }
+    assert.ok(rolls > 20 && skips > 0 && wrongInputs > 0);
+  });
+
   test(`${id}: shows its trick safely, then has three stages and leaves`, () => {
     const sea = atBoss([id], 3);
     for (let i = 0; sea.phase === "bossIntro"; i++) {
@@ -45,6 +73,22 @@ for (const id of Object.keys(BOSSES) as BossId[]) {
     assert.deepEqual(phases, ["bossOut", "arrival"]);
     assert.ok(money >= 10, `the shower gave ${money}`);
     assert.equal(sea.boss, null);
+  });
+
+  test(`${id}: missed chances never restore boss health`, () => {
+    const sea = atBoss([id], 1);
+    while (sea.phase === "bossIntro") stepSwim(sea, REST, STEP);
+    strike(sea.boss!, sea, "test", 0, 0, 0);
+    stepSwim(sea, REST, STEP);
+    let left = sea.boss!.left;
+    for (let i = 0; i < 45 / STEP; i++) {
+      sea.me.safe = 2;
+      stepSwim(sea, { ...REST, shoot: i % 24 === 0 }, STEP);
+      const remaining = sea.boss?.left ?? 0;
+      assert.ok(remaining <= left + 1e-8);
+      left = remaining;
+      sea.events.length = 0;
+    }
   });
 
   test(`${id}: every attack follows a sign of at least 1.5 s`, () => {

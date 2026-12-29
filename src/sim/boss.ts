@@ -48,8 +48,12 @@ export function createFight(sea: Sea): Fight {
   return { turns, turn, mode: "demo", rules: one, now: null, used: false, act: 0, need: 1, hits: 1, shown, onlyArrive: false, swapT: 0, queue: [], part: "", mem: [] };
 }
 
-const hitsFor = (sea: Sea, rules: BossRules, stage: number): number =>
-  Math.max(3, Math.round(rules.hits[stage] * (sea.setup.bosses.length > 1 ? SHARED : 1)));
+function hitsFor(sea: Sea, rules: BossRules, stage: number): number {
+  const mixed = sea.setup.bosses.length > 1;
+  // After repeat losses, one fewer good hit in a long last turn makes the next try shorter.
+  const shorter = gentle(sea.setup) >= 0.6 && stage === 2 && rules.id !== "walrus";
+  return Math.max(3, Math.round(rules.hits[stage] * (mixed ? SHARED : 1)) - Number(shorter));
+}
 
 /** The attacks of this stage. Two orders exist, and each turn of each seed has one of them. */
 const actsOf = (sea: Sea, fight: Fight): readonly Act[] =>
@@ -160,7 +164,7 @@ function stageBeaten(sea: Sea, fight: Fight, boss: Boss): void {
   fight.queue.length = 0;
   boss.left = leftOf(fight);
   emit(sea, { type: "bossStage", boss: boss.id });
-  begin(sea, fight, boss, { name: "dizzy", long: DIZZY });
+  begin(sea, fight, boss, { name: "dizzy", long: fight.rules.stageRest ?? DIZZY });
 }
 
 /** One step of the fight. Says when the intro is over and when the boss has left. */

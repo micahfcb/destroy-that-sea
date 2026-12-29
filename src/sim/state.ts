@@ -118,6 +118,8 @@ export type Sea = Omit<Swim, "things" | "bubbles" | "me" | "boss" | "puzzle" | "
   sticky: number;
   petUsed: boolean; petWait: number;
   course: Placement[];
+  /** Where the authored steering, bubble and dive lessons give way to the rest of the course. */
+  practiceEnd: number;
   next: number;
   stretches: readonly Stretch[];
   fight: Fight | null;

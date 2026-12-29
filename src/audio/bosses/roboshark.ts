@@ -11,7 +11,7 @@ export const roboshark: BossSounds = {
     "roboshark:aim": {
       seconds: 0.6, loud: -11,
       draw(s) {
-        [784, 988, 1175].forEach((hz, i) => s.tone({ at: i * 0.17, from: hz, len: 0.13, wave: "hollow", vol: 0.8, attack: 0.002, decay: 1.2, release: 0.02 }));
+        [523.3, 659.3, 784].forEach((hz, i) => s.tone({ at: i * 0.17, from: hz, len: 0.13, wave: "hollow", vol: 0.8, attack: 0.002, decay: 1.2, release: 0.02 }));
       },
     },
     "roboshark:rocket": {

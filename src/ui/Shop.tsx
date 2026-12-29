@@ -2,9 +2,9 @@
 import { useEffect, useRef, useState } from "react";
 import type { Progress } from "../contract.ts";
 import type { Game } from "../game/game.ts";
-import { canBuy, ITEMS, levelOf, owned, priceOf, type Item, type ItemKind } from "../game/shop.ts";
+import { canBuy, ITEMS, levelOf, owned, priceOf, shopPurse, type Item, type ItemKind } from "../game/shop.ts";
 import { Compare } from "./Compare.tsx";
-import { Coins, CountUp, Go, Lens, Round, Thing } from "./kit.tsx";
+import { Coins, Go, Lens, Round, Thing } from "./kit.tsx";
 import { Sign } from "./Sign.tsx";
 import { itemHelp, itemName } from "./words.ts";
 
@@ -39,7 +39,7 @@ function Good({ item, progress, chosen, onPick }: { item: Item; progress: Progre
   );
 }
 
-function Till({ game, progress, pick, onPay }: { game: Game; progress: Progress; pick: Item | null; onPay(): void }) {
+function Till({ progress, pick, onPay }: { progress: Progress; pick: Item | null; onPay(): void }) {
   const price = pick ? priceOf(progress, pick) : null;
   if (!pick) return <p className="till-word">Tap to try</p>;
   return (
@@ -47,7 +47,7 @@ function Till({ game, progress, pick, onPay }: { game: Game; progress: Progress;
       {isPower(pick) ? <Compare kind={pick.kind} level={levelOf(progress, pick)} show={price !== null} /> : <p className="till-word">{itemHelp(pick)}</p>}
       {price === null ? <span className="have-all"><Sign name="check" />You have it all</span>
         : canBuy(progress, pick) ? <Go onClick={onPay}>Buy <Coins money={price} /></Go>
-        : <p className="to-go"><Coins money={price - progress.money} /> to go</p>}
+        : <p className="to-go shop-save">Save up<span><Coins money={price - shopPurse(progress).spendable} /> to go</span></p>}
     </>
   );
 }
@@ -58,6 +58,7 @@ export function Shop({ game, progress }: { game: Game; progress: Progress }) {
   const [cheer, setCheer] = useState(0);
   useEffect(() => { game.try(null); setPick(null); }, [game, tab]);
   const items = ITEMS.filter((item) => TABS[tab].kinds.includes(item.kind));
+  const { fare, saved, spendable } = shopPurse(progress);
 
   const choose = (item: Item) => {
     game.tap();
@@ -79,7 +80,13 @@ export function Shop({ game, progress }: { game: Game; progress: Progress }) {
       {cheer > 0 && <span key={cheer} className="bought" aria-hidden="true" />}
       <header className="bar">
         <Round sign="back" label="Back" onClick={() => { game.tap("back"); game.go("map"); }} />
-        <Coins money={<CountUp from={progress.money} to={progress.money} game={game} />} />
+        <div className="shop-purse">
+          <div className="shop-spend"><Coins money={spendable} />{fare > 0 && <span>To spend</span>}</div>
+          {fare > 0 && <div className="shop-fare">
+            <Sign name="lock" />
+            <div><Coins money={saved < fare ? `${saved}/${fare}` : saved} /><span>Next city</span></div>
+          </div>}
+        </div>
       </header>
       <div className="cave">
         <nav className="tabs">{TABS.map(({ id, label, thing }, i) => (
@@ -88,7 +95,7 @@ export function Shop({ game, progress }: { game: Game; progress: Progress }) {
         <div className={`ledge ${TABS[tab].id}`} key={tab}>
           {items.map((item) => <Good key={item.id} item={item} progress={progress} chosen={pick === item} onPick={() => choose(item)} />)}
         </div>
-        <footer className="till"><Till game={game} progress={progress} pick={pick} onPay={pay} /></footer>
+        <footer className="till"><Till progress={progress} pick={pick} onPay={pay} /></footer>
       </div>
     </section>
   );

@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { STEP } from "../src/contract.ts";
 import { createInput } from "../src/game/input.ts";
+import { readSteering } from "../src/game/params.ts";
 import { createThumb } from "../src/game/thumb.ts";
 import { toStage, turnFor, type Turn } from "../src/game/turn.ts";
 
 const button = { x: 760, y: 320, r: 50 };
-const make = (turn: Turn = 0) => createInput({ button: () => button, shortSide: () => 800, turn: () => turn });
+const make = (turn: Turn = 0) => createInput({ steer: "drag", button: () => button, shortSide: () => 800, turn: () => turn });
 /** Metres of one straight movement of a fresh finger. How far that should be is tested in ui-thumb.test.ts. */
 const way = (x: number, y: number, ms: number) => createThumb(false, 0).move(x, y, ms, 800);
 const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-9, `${a} is not ${b}`);
@@ -133,4 +134,61 @@ test("keys speed up fast, stop at once and shoot", () => {
   input.key("Space", true);
   assert.equal(input.take().shoot, true);
   assert.equal(input.key("KeyQ", true), false);
+});
+
+test("either thumb can fire while the other holds a turn, including when mirrored", () => {
+  for (const lefty of [false, true]) {
+    const x = lefty ? 1168 : 112, bubble = 1280 - x;
+    const input = createInput({ button: () => ({ x: bubble, y: 689, r: 75 }), shortSide: () => 800, turn: () => 0, steer: "stick" });
+    input.down(1, bubble, 689, 0, true);
+    input.down(2, x, 689, 10);
+    input.move(2, x, 762, 40);
+    input.move(1, x, 400, 60);
+    const first = input.take();
+    assert.ok(first.shoot && first.dy < 0 && first.dx === 0);
+    input.up(1);
+    assert.deepEqual(input.take(), { ...first, shoot: false });
+    input.down(3, bubble, 689, 80);
+    assert.deepEqual(input.take(), first);
+    input.up(2);
+    assert.deepEqual(input.take(), { dx: 0, dy: 0, shoot: true });
+    input.clear();
+    assert.deepEqual(input.take(), { dx: 0, dy: 0, shoot: false });
+  }
+});
+
+test("a second touch takes over where it rests, and steering rotates with the stage", () => {
+  const input = createInput({ button: () => null, shortSide: () => 800, turn: () => -90, steer: "stick" });
+  input.down(1, 200, 200, 0, true);
+  input.down(2, 200, 720, 10);
+  input.move(2, 200, 610, 20);
+  input.move(1, 130, 200, 40);
+  assert.ok(input.take().dy > 0);
+  input.up(1);
+  assert.deepEqual(input.take(), { dx: 0, dy: 0, shoot: false });
+  input.move(2, 200, 560, 60);
+  assert.ok(input.take().dx > 0);
+  input.up(2);
+  assert.equal(input.take().dx, 0);
+});
+
+test("only an explicit comparison selects the old drag", () => {
+  assert.equal(readSteering(""), "stick");
+  assert.equal(readSteering("?steer=unknown"), "stick");
+  assert.equal(readSteering("?city=ice&steer=drag"), "drag");
+});
+
+test("the ring follows a single steering thumb and disappears on cancel or pause", () => {
+  const input = createInput({ button: () => button, shortSide: () => 800, turn: () => 0 });
+  const shown: (number | null)[] = [];
+  const stop = input.watchStick(stick => shown.push(stick ? stick.x - stick.offset.x : null));
+  input.down(1, 112, 689, 0, true);
+  input.move(1, 190, 689, 30);
+  input.down(2, 760, 320, 50);
+  input.up(1);
+  input.down(3, 150, 650, 70);
+  input.clear();
+  stop();
+  input.down(4, 150, 650, 90);
+  assert.deepEqual(shown, [null, 112, 112, 112, null, 150, null]);
 });

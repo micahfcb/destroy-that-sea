@@ -46,7 +46,7 @@ export const SHARK_NEED = 3;
 export const PAY = {
   coin: 1, chest: 20, bigChest: 30, fish: 2, shark: 10,
   /** The pearl of a song with two shells, and for each shell more. */
-  clam: 75, clamMore: 20,
+  clam: 75, clamMore: 20, icePearl: 30,
   /** A weakness that was used, on a small animal and on a shark. */
   trick: 8, sharkTrick: 30,
   /** A solved token and gate puzzle, for each level. */
@@ -55,13 +55,14 @@ export const PAY = {
 };
 
 /**
- * Quiet help after losses, at help = -1. It gives time and clear signs and never hearts, so it helps who watches and tries,
+ * Quiet help after losses, at help = -1. It gives time and clear signs, so it helps who watches and tries,
  * and nobody wins by doing nothing. easier: calmer water and simpler patterns. slower: the swim itself.
  * signs: longer warnings. opens: a boss stays open longer.
  */
 export const HELP = { easier: 0.5, harder: 0.15, slower: 0.1, signs: 0.4, opens: 0.2 };
 /** How much help there is, from 0 to 1. */
 export const gentle = (setup: SwimSetup): number => clamp(-setup.help, 0, 1);
+export const routeGentle = (setup: SwimSetup): number => setup.city === "beach" ? 0 : gentle(setup);
 
 /** What the upgrades give one swimmer. */
 export type Kit = {

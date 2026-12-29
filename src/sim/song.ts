@@ -131,4 +131,4 @@ export function popShell(sea: Sea, shell: Critter): void {
 
 export const isOpen = (clam: Critter): boolean => clam.a === clam.b;
 /** A longer song hides a bigger pearl. */
-export const pearl = (clam: Critter): number => PAY.clam + PAY.clamMore * (clam.amp - 2);
+export const pearl = (clam: Critter, ice = false): number => PAY.clam + PAY.clamMore * (clam.amp - 2) + (ice ? PAY.icePearl : 0);

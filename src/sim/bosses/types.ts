@@ -31,6 +31,8 @@ export type BossRules = {
   again: readonly Act[];
   /** Good hits needed in each stage. */
   hits: readonly number[];
+  /** How long the boss reels after the last hit of a stage. */
+  stageRest?: number;
   /** Played once at the end. */
   leave: readonly Act[];
   create(sea: Sea): Boss;

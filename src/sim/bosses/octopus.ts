@@ -28,23 +28,23 @@ const TIP = 1.1;
 /** Half width of the band that a blow hits. */
 export const BAND = 1.05;
 /** Seconds in which the band follows the swimmer. */
-export const FOLLOWS = 1.3;
-/** The tip rises this far beside the place where the swimmer was, and waits there. Who wants to hold it must get in line first. */
-const ASIDE = 3.4;
-const NEEDS = [2, 2, 3];
-const FLIGHT = 1.6;
-const HEAD_LANE = [0, 3.8, 5.5];
+const FOLLOWS = 0.75;
+/** Give a shot time to arrive, then make the locked sweep the priority. */
+export const ARM_WINDOW = 2.65;
+const NEEDS = [1, 2, 2];
+const FLIGHT = 2.70;
+const HEAD_LANE = [2.8, 5.9, 6.7];
 const HEAD_SWAY = [0.336, 0.672, 0.912];
 /** Where the numbers of the two arms begin in data. */
 const SLOTS = [4, 7];
 
-const armUp: Act = { name: "armUp", long: 2.75, tell: true, chance: true };
-const quick: Act = { ...armUp, long: 2.65 };
+const armUp: Act = { name: "armUp", long: 4.2, tell: true, chance: true, helpLong: 0.7 };
+const quick: Act = { ...armUp, long: 3.95 };
 const armSwing: Act = { name: "armSwing", long: 0.9, attack: true };
 const trapped: Act = { name: "armTrapped", long: 0.45 };
-const held: Act = { name: "held", long: 4.6, open: true };
+const held: Act = { name: "held", long: 4.85, open: true };
 const back: Act = { name: "back", long: 0.8 };
-const ink: Act[] = [{ name: "inkUp", long: 1.5, tell: true }, { name: "ink", long: 1.6, attack: true }];
+const ink: Act[] = [{ name: "inkUp", long: 1.7, tell: true }, { name: "ink", long: 2.55, attack: true, helpLong: 1.15 }];
 const idle = (long: number): Act => ({ name: "idle", long });
 
 const stages: Act[][] = [
@@ -70,7 +70,8 @@ function raise(boss: Boss, sea: Sea, slot: number, kind: number): void {
   data[at + 1] = kind;
   const place = kind ? sea.me.y : sea.me.x;
   data[at + 2] = place;
-  data[11 + slot] = kind ? clamp(place + (place > -5 ? -ASIDE : ASIDE), -9.4, -1) : clamp(place + (place > 0 ? -ASIDE : ASIDE), -7.4, 7.4);
+  // The tip rises in a clear outer lane. Watching the raised arm tells the swimmer where to go.
+  data[11 + slot] = kind ? (place > -5 ? -8.75 : -1.1) : (place > 0 ? -6.6 : 6.6);
   const arm = boss.parts[data[at] + 1];
   arm.state = "open";
 }
@@ -119,8 +120,9 @@ function moveTips(boss: Boss, sea: Sea, dt: number): void {
 function spray(boss: Boss, sea: Sea): void {
   const { me } = sea;
   const count = boss.stage === 2 ? 8 : 5;
-  const flight = FLIGHT + 0.5 * gentle(sea.setup);
-  throwAt(sea, "ink", boss.x, boss.y, boss.z - 2, 0.55, me.x, me.y, flight);
+  const flight = FLIGHT + 1.15 * gentle(sea.setup);
+  // Some blooms leave the center open. The holes can be read as the ink fans out.
+  if (boss.data[10] % 3 !== 0) throwAt(sea, "ink", boss.x, boss.y, boss.z - 2, 0.55, me.x, me.y, flight);
   for (let i = 0; i < count; i++) {
     const turn = (i / count) * Math.PI * 2 + boss.data[10], far = boss.stage === 2 && i % 2 ? 4 : 2.6;
     const x = me.x + far * Math.cos(turn), y = me.y + far * Math.sin(turn);
@@ -135,6 +137,7 @@ export const octopus: BossRules = {
   stages, other,
   again: [{ ...held, long: 2.4 }],
   hits: [3, 3, 4],
+  stageRest: 4.45,
   leave: [{ name: "leave", long: 3.4 }],
 
   create: (sea) => ({
@@ -151,7 +154,7 @@ export const octopus: BossRules = {
 
   enter(boss, sea, act) {
     const { data } = boss;
-    data[1] = NEEDS[boss.stage];
+    data[1] = gentle(sea.setup) >= 0.6 ? 1 : NEEDS[boss.stage];
     if (act !== "armSwing" && act !== "armTrapped") rest(boss);
     if (act === "armUp") {
       raise(boss, sea, 0, data[10] % 2);
@@ -180,7 +183,7 @@ export const octopus: BossRules = {
       hold(boss, sea, 3 * Math.sin(t * 3), -4.8 + t, AHEAD + t * t * 7, 3, dt);
       yaw = Math.sin(t * 9) * 0.5;
     } else {
-      cloud = act === "inkUp" ? t / 1.5 : act === "ink" ? 1 : 0;
+      cloud = act === "inkUp" ? t / boss.actLong : act === "ink" ? 1 : 0;
       hold(boss, sea, clamp(me.x * 0.4, -3, 3), -4.8, AHEAD, 1.4, dt);
     }
     for (const at of SLOTS) {
@@ -210,7 +213,7 @@ export const octopus: BossRules = {
         arm.state = "trapped";
         data[at] = -1;
         data[0] += 1;
-        if (data[0] >= NEEDS[boss.stage]) interrupt(boss, sea, [trapped, held, back]);
+        if (data[0] >= data[1]) interrupt(boss, sea, [trapped, held, back]);
         // The other arm still strikes.
         else if (SLOTS.every((s) => data[s] < 0)) interrupt(boss, sea, [trapped]);
         // Holding an arm opens the head. Only a bubble into the head chips away at the boss bar.

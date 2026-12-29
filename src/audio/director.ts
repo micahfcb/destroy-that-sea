@@ -8,6 +8,11 @@ import { type EffectId } from "./sounds.ts";
 import { Tunes } from "./tunes.ts";
 import { BIG, DETAIL, NORMAL, type Rank, WARNING } from "./voices.ts";
 
+const POPS = ["pop", "pop1", "pop2"] as const;
+const TUNED_CUES = new Set([
+  "sharkWarning", "hazardWarning", "sharkOpen", "signOpen", "puffer:call", "horn",
+  "hurt", "walrus:crash", "walrus:crack", "octopus:held", "roboshark:aim", "roboshark:back", "gummywhale:heartpop",
+]);
 const SHOTS: readonly EffectId[] = ["shot0", "shot1", "shot2", "shot3"];
 /** A trapped animal starts to wobble here. It breaks out at about 4 s. */
 const WOBBLE_AT = 2.8;
@@ -19,6 +24,8 @@ const SOFT_ACT = [0.9, 1, 1.12];
 const OPEN_EVERY = 0.9;
 /** So near to its line, in metres, a bubble of the swimmer meets the shark. */
 const IN_LINE = 2;
+/** Match the moment the arrival camera starts to rise. */
+const REVEAL_AT = 1.3;
 /** The shells begin to sing when their clam is this many metres ahead. A reversed song is announced so many seconds earlier. */
 const SONG_AT = 63, TURN_BEFORE = 1.6;
 type Spot = { x: number; y: number; z: number };
@@ -28,10 +35,12 @@ export class Director {
   readonly tunes: Tunes;
   private mixer: Mixer;
   private lastShot = -1;
+  private popTake = 0;
   private lastPlayed = new Map<string, number>();
   private stroke = 0;
   private side = 1;
   private under = true;
+  private revealed = false;
   private nextSong = 0;
   private loops: Loops;
   private hazards: HazardEars;
@@ -61,7 +70,8 @@ export class Director {
   }
 
   private event(e: SwimEvent, swim: Swim): void {
-    const { mixer } = this;
+    const { mixer, tunes } = this;
+    const pitch = tunes.pitch;
     switch (e.type) {
       case "splash": mixer.play("splash", "sea", BIG); break;
       case "shoot": this.shoot(e, swim); break;
@@ -75,28 +85,36 @@ export class Director {
       case "escape": this.at("escape", e, swim, BIG, sizeOf(e.kind), 0.8); break;
       case "pop": this.pop(e, swim); break;
       case "coin": this.tunes.coin(); break;
-      case "chest": mixer.play("chest", "sea", BIG); mixer.duck(0.55, 0.9); break;
-      case "heart": mixer.play("heart", "sea", BIG); mixer.duck(0.6, 0.5); break;
+      case "chest": mixer.play("chest", "sea", BIG, 1, pitch); mixer.duck(0.55, 0.9); break;
+      case "heart": mixer.play("heart", "sea", BIG, 1, pitch); mixer.duck(0.6, 0.5); break;
       case "near": if (this.again("near", 0.4)) mixer.play("near", "sea", BIG, 1, vary(0.06)); break;
       case "song": this.tunes.song(e, placeOf(e.x, e.y, e.z, swim.me).side); break;
       case "puzzle": this.tunes.puzzle(e, placeOf(e.x, e.y, e.z, swim.me).side, swim.puzzle?.value, swim.puzzle?.need); break;
-      case "clever": this.alarm("clever", 1, 0.45); break;
-      case "goal": mixer.play("goal", "warning", BIG); mixer.duck(0.5, 0.6); break;
+      case "clever": this.alarm("clever", 1, 0.45, pitch); break;
+      case "goal": mixer.play("goal", "warning", BIG, 1, pitch); mixer.duck(0.5, 0.6); break;
+      case "practiceEnd": mixer.play("goal", "sea", NORMAL, 0.65, pitch); break;
       case "warn": this.warn(e, swim); break;
-      case "hit": mixer.play("hit", "warning", WARNING); mixer.duck(0.25, 0.45, 0.5); break;
-      case "saved": mixer.play("saved", "warning", WARNING); mixer.duck(0.4, 0.6, 0.5); break;
+      case "hit": mixer.play("hit", "warning", WARNING, 1, vary(0.055)); mixer.duck(0.32, 0.44, 0.52); break;
+      case "saved": mixer.play("saved", "warning", WARNING, 1, pitch); mixer.duck(0.4, 0.6, 0.5); break;
       case "burst": this.at("emberBurst", e, swim, BIG, vary(0.05), 0.85); mixer.duck(0.45, 0.4); break;
-      case "bossIntro": this.alarm("arrive", 1, 0.25); break;
-      case "bossStage": this.alarm("stage", 1, 0.3); break;
+      case "bossIntro": this.alarm("arrive", 1, 0.35, pitch); break;
+      case "bossStage": this.alarm("stage", 1, 0.36, pitch); break;
       case "bossOut":
-        this.alarm("leave", 1, 0.2);
+        this.alarm("leave", 1, 0.24, pitch);
         // In front, because the sea is still held down by the fanfare.
-        mixer.play("shower", "warning", BIG, 1, 1, 0, 1.5);
+        mixer.play("shower", "warning", BIG, 1, pitch, 0, 1.5);
         break;
       case "bossAct": this.act(e.boss, e.act, e.tell, swim); break;
-      case "bossHurt": if (this.again("hurt", 0.09)) this.at(hurtSound(e.boss, e.part), e, swim, BIG, vary(0.05), 0.75); break;
+      case "bossHurt": {
+        if (!this.again("hurt", 0.09)) break;
+        const sound = hurtSound(e.boss, e.part);
+        const { gain, side } = placeOf(e.x, e.y, e.z, swim.me);
+        mixer.play(sound, "warning", BIG, Math.max(0.72, gain), TUNED_CUES.has(sound) ? pitch : 1, side);
+        mixer.duck(0.52, 0.34, 0.75);
+        break;
+      }
       case "arrive": mixer.play("crowd", "sea", BIG); break;
-      case "lost": this.alarm("lost", 1, 0.15); break;
+      case "lost": this.alarm("lost", 1, 0.27, pitch); break;
       case "phase": break; // the music follows the phase by itself, see feel.ts
     }
   }
@@ -110,7 +128,10 @@ export class Director {
 
   private pop(e: Extract<SwimEvent, { type: "pop" }>, swim: Swim): void {
     if (e.kind === "shell" || e.kind === "clam") return; // these sing, see the song event
-    this.at("pop", e, swim, BIG, this.tunes.pop(e.chain), 0.8);
+    this.at(POPS[this.popTake], e, swim, BIG, vary(0.035), 0.8);
+    this.popTake = (this.popTake + 1) % POPS.length;
+    const { gain, side } = placeOf(e.x, e.y, e.z, swim.me);
+    this.mixer.play("popNote", "sea", BIG, Math.max(0.75, gain), this.tunes.pop(e.chain), side, 0.036);
     if (e.kind === "shark" || e.chain > 2) this.at("popBig", e, swim, NORMAL, vary(0.06), 0.8);
     this.mixer.duck(0.6, 0.12);
   }
@@ -122,20 +143,20 @@ export class Director {
     const sound = e.kind === "shark" ? "sharkWarning" : e.kind === "boat" ? "horn" : e.kind === "whale" ? "whale"
       : (e.kind === "hazard" && this.hazards.warning(e.skin, swim)) || "hazardWarning";
     // A school of fish crosses often. Its warning is smaller, so that a shark stays special.
-    if (e.kind === "fish") return e.skin === "ember" ? this.alarm("emberWarning", gain * 0.8, 0.5, 1, side) : this.alarm(sound, gain * 0.6, 0.65, 1.12, side);
+    if (e.kind === "fish") return e.skin === "ember" ? this.alarm("emberWarning", gain * 0.8, 0.5, 1, side) : this.alarm(sound, gain * 0.6, 0.65, this.tunes.pitch, side);
     // Horn and song also play as scenery, so as a warning they come closer.
     const close = sound === "horn" || sound === "whale" ? 1.5 : 1;
-    this.alarm(sound, gain * close, sound === "sharkWarning" ? 0.25 : 0.4, 1, side);
+    this.alarm(sound, gain * close, sound === "sharkWarning" ? 0.25 : 0.4, TUNED_CUES.has(sound) ? this.tunes.pitch : 1, side);
   }
 
   private act(boss: Extract<SwimEvent, { type: "bossAct" }>["boss"], act: string, tell: boolean, swim: Swim): void {
     if (!tell && isQuiet(act)) return;
     const { beats, now } = signalFor(boss, act), at = swim.boss;
     const side = at ? placeOfWarning(at.x, at.y, at.z, swim.me).side : 0;
-    if (tell || now) for (const [sound, rate, after] of beats) this.alarm(sound, 1, 0.3, rate, side, after);
+    if (tell || now) for (const [sound, rate, after] of beats) this.alarm(sound, 1, 0.3, TUNED_CUES.has(sound) ? this.tunes.pitch : rate, side, after);
     else this.mixer.play("act", "warning", BIG, 1, SOFT_ACT[act.length % SOFT_ACT.length], side);
     const call = BOSS_SOUNDS[boss].call;
-    if (call?.act.test(act) && (swim.boss?.missed ?? 0) >= call.missed) this.alarm(call.sound, 1, 0.3, 1, side, call.after);
+    if (call?.act.test(act) && (swim.boss?.missed ?? 0) >= call.missed) this.alarm(call.sound, 1, 0.3, this.tunes.pitch, side, call.after);
   }
 
   // ---- things that go on ----
@@ -153,6 +174,11 @@ export class Director {
   /** A few times a second: everything that depends on where things are. */
   look(swim: Swim): void {
     const { mixer } = this, { me } = swim, t = mixer.now;
+    if (swim.phase !== "arrival") this.revealed = false;
+    else if (!this.revealed && swim.phaseT >= REVEAL_AT && me.y > -1.4) {
+      this.revealed = true;
+      this.alarm("cityReveal", 1, 0.46, this.tunes.pitch);
+    }
     const depth = Math.min(1, Math.max(0, -0.4 - me.y) / 3);
     mixer.depth(depth, swim.gloom);
     if (depth > 0.35) this.under = true;
@@ -192,7 +218,7 @@ export class Director {
         const { side } = placeOf(thing.x, thing.y, thing.z, swim.me);
         const inLine = Math.hypot(thing.x - swim.me.x, thing.y - swim.me.y) < IN_LINE;
         // From afar it only says where to go. In line it is full: shoot now.
-        this.mixer.play("sharkOpen", "warning", BIG, inLine ? 1 : 0.6, 1, side);
+        this.mixer.play("sharkOpen", "warning", BIG, inLine ? 1 : 0.6, this.tunes.pitch, side);
         this.mixer.duck(0.55, 0.5);
       }
       if (thing.mood !== "attack") this.charging.delete(thing.id);
@@ -225,6 +251,7 @@ export class Director {
     this.charging.clear();
     this.wobbling.clear();
     this.turned = -1;
+    this.revealed = false;
     this.mixer.depth(0, 0);
   }
 

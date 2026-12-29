@@ -17,6 +17,16 @@ const shot = (hz: number, len: number, breath: number, seed: number): Recipe => 
   },
 });
 
+/** Vary the burst independently of the chain's tuned bell. */
+const burst = (seed: number, pinch: number): Recipe => ({
+  seconds: 0.22, loud: -14,
+  draw(s) {
+    s.noise({ from: 2900 * pinch, len: 0.019, q: 0.7, vol: 0.86, attack: 0.001, decay: 4, seed })
+      .tone({ from: 380 * pinch, to: 980 * pinch, len: 0.085, vol: 0.64, attack: 0.002, decay: 2.7 })
+      .noise({ at: 0.018, from: 1550 * pinch, to: 610, len: 0.16, q: 0.9, vol: 0.48, seed: seed + 9 });
+  },
+});
+
 export const BUBBLES = {
   shot0: shot(330, 0.1, 1300, 1),
   shot1: shot(365, 0.11, 1100, 2),
@@ -69,16 +79,14 @@ export const BUBBLES = {
         .tone({ at: 0.02, from: 880, to: 420, len: 0.2, vol: 0.4 });
     },
   },
-  /** The best moment of the game: a crack, a wet burst and a bright note that climbs with the chain. */
-  pop: {
-    seconds: 0.46, loud: -12,
+  pop: burst(11, 1),
+  pop1: burst(15, 0.94),
+  pop2: burst(18, 1.08),
+  popNote: {
+    seconds: 0.34, loud: -16,
     draw(s) {
-      s.noise({ from: 3200, len: 0.018, q: 0.6, vol: 1, attack: 0.0006, decay: 4 })
-        .tone({ from: 420, to: 1250, len: 0.07, vol: 0.9, attack: 0.001, decay: 2 })
-        .noise({ at: 0.012, from: 1500, to: 500, len: 0.16, q: 0.8, vol: 0.5 })
-        .tone({ at: 0.045, from: 1046.5, len: 0.4, vol: 0.55 })
-        .tone({ at: 0.045, from: 2093, len: 0.25, vol: 0.24 })
-        .tone({ at: 0.06, from: 3150, len: 0.1, vol: 0.12 });
+      s.tone({ from: 1046.5, len: 0.33, vol: 0.65, attack: 0.009, decay: 3 })
+        .tone({ from: 2093, len: 0.19, vol: 0.2, attack: 0.004, decay: 4 });
     },
   },
   /** Laid under the pop of something large. */

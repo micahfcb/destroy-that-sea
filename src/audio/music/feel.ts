@@ -1,6 +1,7 @@
-import type { Swim, Thing } from "../../contract.ts";
+import type { BossId, Swim, Thing } from "../../contract.ts";
+import { CHASES } from "./chase.ts";
 
-/** The dress the tune wears. */
+/** The arrangement that follows the swim. */
 export type Dress = "menu" | "sun" | "deep" | "intro" | "boss" | "city" | "rest";
 export type Feel = {
   dress: Dress;
@@ -10,9 +11,10 @@ export type Feel = {
   danger: number;
   /** Boss stage, 0 to 2. */
   stage: number;
+  boss?: BossId;
 };
 
-/** The tune turns dark here and bright again a little lower, so that it never flickers between both. */
+/** The deep arrangement begins here and ends a little lower, so that it never flickers between both. */
 const DARK_AT = 0.5, BRIGHT_AT = 0.4;
 
 export function dressFor(swim: Swim | null, now: Dress): Dress {
@@ -52,9 +54,9 @@ export function tempoFor(feel: Feel, sunny: number): number {
   switch (feel.dress) {
     case "menu": return sunny * 0.9;
     case "sun": return sunny - 10 * feel.gloom;
-    case "deep": return 92 + 8 * feel.danger;
-    case "intro": return 104;
-    case "boss": return 132 + 8 * feel.stage;
+    case "deep": return sunny * 0.92 + 7 * feel.danger;
+    case "intro": return CHASES[feel.boss ?? "puffer"].tempo - 6;
+    case "boss": return CHASES[feel.boss ?? "puffer"].tempo + 7 * feel.stage;
     case "city": return Math.max(108, sunny - 6);
     case "rest": return 84;
   }

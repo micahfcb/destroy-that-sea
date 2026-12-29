@@ -1,11 +1,23 @@
 /* Small, quiet and exact. It wakes when something changes, and it never repaints more than that. */
-.play { touch-action: none; pointer-events: none; }
+.play { --bubble-size: max(112px, min(11.7cqw, 23cqh)); touch-action: none; pointer-events: none; }
 .play .water, .play .round { pointer-events: auto; }
 .water { position: absolute; inset: 0; touch-action: none; cursor: grab; }
 /* The water is a little darker behind the words at the upper edge. One flat strip, painted once. */
 .play::before { content: ""; position: absolute; inset: 0 0 auto; height: calc(24 * var(--u)); background: linear-gradient(rgba(2, 14, 34, .46), rgba(2, 14, 34, .2) 50%, transparent); }
 
-.hearts { position: absolute; top: calc(var(--top) + 1.4 * var(--u)); left: var(--left); display: flex; gap: calc(1.1 * var(--u)); }
+.hearts { position: absolute; top: calc(var(--top) + 1.4 * var(--u)); left: var(--left); display: flex; gap: calc(1.1 * var(--u)); isolation: isolate; }
+.hearts::before, .hearts::after { content: ""; position: absolute; z-index: -1; inset: calc(-1.6 * var(--u)) calc(-2.1 * var(--u)); border-radius: 50%; opacity: 0; pointer-events: none; }
+.hearts::before { border: 1px solid rgba(216, 254, 255, .76); background: radial-gradient(ellipse at 42% 30%, rgba(212, 251, 255, .18), rgba(43, 142, 166, .3) 78%); box-shadow: inset 0 0 10px rgba(195, 250, 255, .35), 0 0 8px rgba(195, 250, 255, .26); }
+.hearts.practice::before { opacity: 1; }
+.hearts.practice.practice-bump::before { animation: shield-wobble .43s var(--rise); }
+.hearts.practice-pop::before { animation: shield-pop .42s ease-out; }
+.hearts.practice-pop::after { background: radial-gradient(circle at 12% 32%, #fff 0 2px, transparent 4px), radial-gradient(circle at 59% 13%, #fff8c7 0 2px, transparent 4px), radial-gradient(circle at 90% 42%, #a8f8ff 0 2px, transparent 4px), radial-gradient(circle at 70% 85%, #fff 0 2px, transparent 4px); animation: shield-pop .49s ease-out; }
+@keyframes shield-wobble { 24% { transform: rotate(-6deg) scale(1.06, .91); } 58% { transform: rotate(3deg) scale(.97, 1.08); } }
+@keyframes shield-pop { 0% { opacity: 1; transform: scale(.98); } 100% { opacity: 0; transform: scale(1.39); } }
+@keyframes shield-light { from { opacity: 1; } to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .hearts.practice-pop::before, .hearts.practice-pop::after { animation-name: shield-light; animation-duration: .3s !important; }
+}
 .hearts span { position: relative; width: calc(7.4 * var(--u)); height: calc(7.4 * var(--u)); }
 .hearts .thing { position: absolute; inset: 0; width: 100%; height: 100%; }
 .hearts .full { transition: opacity .5s, transform .6s var(--rise); }
@@ -18,7 +30,7 @@
 .corner { position: absolute; top: var(--top); right: var(--right); display: flex; align-items: center; gap: calc(2.6 * var(--u)); }
 .corner .coins { font-size: calc(5.8 * var(--u)); text-shadow: 0 0 .5em rgba(2, 14, 34, .8); }
 .corner .coins.fresh { opacity: 0; }
-.corner .round { width: max(64px, calc(11 * var(--u))); height: max(64px, calc(11 * var(--u))); margin: calc(-.8 * var(--u)) calc(-.8 * var(--u)) 0 0; }
+.corner .round { margin: calc(-.8 * var(--u)) calc(-.8 * var(--u)) 0 0; }
 .corner .round .sign { width: 42%; }
 .bump { animation: bump .36s var(--rise); }
 @keyframes bump { 25% { transform: scale(1.14); } }
@@ -35,18 +47,24 @@
 .way-foe { position: absolute; left: 86%; top: 50%; width: calc(1.9 * var(--u)); height: calc(1.9 * var(--u)); margin: calc(-.95 * var(--u)); border-radius: 22%; rotate: 45deg; background: var(--red); box-shadow: 0 0 0 calc(.4 * var(--u)) rgba(2, 14, 34, .5); }
 .way-city { position: absolute; left: 100%; top: 50%; width: calc(6.4 * var(--u)); margin: calc(-3.6 * var(--u)) 0 0 calc(1.4 * var(--u)); color: var(--foam); filter: drop-shadow(0 0 2px rgba(2, 14, 34, .9)); }
 
-/* The boss: its name, and one broad stroke of light that it loses. */
-.foe { opacity: 0; transform: translateY(-140%); --part: 1; text-align: center; }
-.foe b { display: block; font-size: calc(5.8 * var(--u)); line-height: 1; margin-bottom: calc(1.3 * var(--u)); text-shadow: 0 0 .5em rgba(2, 14, 34, .9); }
-/* The short banner gives way to the small name above the bar. */
+/* One piece per turn. The porcelain loses light immediately where the hit lands. */
+.foe { display: flex; align-items: center; gap: calc(1.5 * var(--u)); opacity: 0; transform: translateY(-140%); }
+.foe-portrait { flex: none; width: calc(11 * var(--u)); aspect-ratio: 1; object-fit: contain; filter: drop-shadow(0 0 4px var(--ink)); }
+.foe-read { min-width: 0; flex: 1; }
+.foe b { display: block; font-size: calc(5.4 * var(--u)); line-height: 1; margin-bottom: calc(1 * var(--u)); text-shadow: 0 0 .5em var(--ink); }
 .foe b.announce { animation: boss-label 1.6s both; }
 @keyframes boss-label { 0%, 82% { opacity: 0; } 100% { opacity: 1; } }
-.fight .foe { opacity: 1; transform: none; transition-delay: 1.2s; }
+.fight .foe { opacity: 1; transform: none; }
 .fight .way { opacity: 0; transform: translateY(-140%); }
-.foe-bar { position: relative; height: calc(2.5 * var(--u)); background: rgba(2, 14, 34, .62); clip-path: polygon(0 50%, calc(1.6 * var(--u)) 0, calc(100% - 1.6 * var(--u)) 0, 100% 50%, calc(100% - 1.6 * var(--u)) 100%, calc(1.6 * var(--u)) 100%); }
-.foe-bar i { position: absolute; inset: 0; background: linear-gradient(#FFC2B0, #FF5A66 40%, #B91D3C); transform-origin: 0 0; transform: scaleX(var(--part)); transition: transform .45s var(--rise); }
-.foe-bar u { position: absolute; top: 0; bottom: 0; width: 2px; transform: translateX(-50%); background: rgba(2, 14, 34, .85); }
-.foe.hurt { animation: jolt .4s; }
+.foe-bar { position: relative; display: flex; gap: calc(.9 * var(--u)); height: calc(3 * var(--u)); }
+.foe-bar span { position: relative; flex: 1; overflow: hidden; border-radius: calc(.9 * var(--u)); background: rgba(2, 14, 34, .8); box-shadow: 0 0 0 1px rgba(226, 252, 255, .55); }
+.foe-bar span i { position: absolute; inset: 0; background: linear-gradient(#FFEEE0, #FFA797 33%, #BD4960); transform-origin: left; transform: scaleX(var(--part, 1)); }
+.foe-bar em { position: absolute; top: 18%; left: var(--edge); opacity: 0; }
+.foe-bar em i { position: absolute; width: calc(1.5 * var(--u)); height: calc(1.1 * var(--u)); border-radius: 30%; background: #FFEEE0; box-shadow: 0 0 7px #FFA797; rotate: -32deg; }
+.foe-bar em i:nth-child(2) { left: 11px; top: -7px; scale: .75; rotate: 20deg; }
+.foe-bar em i:nth-child(3) { left: 5px; top: 9px; scale: .55; rotate: 60deg; }
+.foe.hurt .foe-portrait { animation: boss-tap .34s var(--rise); }
+@keyframes boss-tap { 17% { transform: scale(1.18) rotate(-5deg); filter: brightness(1.48); } }
 .banner { position: absolute; left: 0; right: 0; top: max(14cqh, calc(var(--top) + 14 * var(--u))); text-align: center; font-size: calc(9 * var(--u)); line-height: 1.1; opacity: 0; text-shadow: 0 0 .35em rgba(2, 14, 34, .9), 0 0 .9em rgba(255, 90, 102, .55); }
 .banner.on { animation: banner 1.6s both; }
 @keyframes banner { 0%, 100% { opacity: 0; } 15%, 70% { opacity: 1; } }
@@ -55,7 +73,7 @@
 .frozen .shoot, .frozen .chain, .frozen .riddle, .frozen .let-go { visibility: hidden; }
 
 /* A chain gets heavier with every link. It stands over the bubble, off the swim path. */
-.chain { position: absolute; right: calc(var(--right) + 3 * var(--u)); bottom: calc(var(--bottom) + 37 * var(--u)); display: grid; justify-items: end; text-align: right; line-height: 1; opacity: 0; --n: 2; font-size: calc((4.8 + var(--n) * .55) * var(--u)); text-shadow: 0 0 .4em rgba(2, 14, 34, .95), 0 0 1.4em rgba(2, 14, 34, .7); transform-origin: 100% 100%; }
+.chain { position: absolute; right: calc(var(--right) + 3 * var(--u)); bottom: calc(var(--bottom) + var(--bubble-size) + 6 * var(--u)); display: grid; justify-items: end; text-align: right; line-height: 1; opacity: 0; --n: 2; font-size: calc((4.8 + var(--n) * .55) * var(--u)); text-shadow: 0 0 .4em rgba(2, 14, 34, .95), 0 0 1.4em rgba(2, 14, 34, .7); transform-origin: 100% 100%; }
 .chain b { font-size: calc(2.1em + var(--n) * .16em); color: var(--gold); line-height: .95; }
 /* A real trick is rare, so it brings its own picture. */
 .chain .thing { width: 3em; height: 3em; }
@@ -74,9 +92,12 @@
 .medal.done::after { content: ""; position: absolute; right: -10%; top: -10%; width: 52%; height: 52%; background: url("/ui/star.webp") 0 0 / 100% 100%; }
 .medal.earn { animation: earn 1.2s var(--settle); }
 @keyframes earn { 0% { transform: none; } 30% { transform: scale(1.7); } 60% { transform: scale(1.6); } }
+.medal.trick { animation: trick-count .7s var(--rise); }
+.medal .trick-count { right: -14%; bottom: -16%; padding: .15em .25em; border-radius: .45em; background: var(--ink); }
+@keyframes trick-count { 24% { transform: scale(1.2); filter: brightness(1.38); } }
 
 /* The bubble button is its own meter: the light inside is the breath that is left. */
-.shoot { position: absolute; right: calc(var(--right) + 1 * var(--u)); bottom: calc(var(--bottom) + .5 * var(--u)); width: calc(31 * var(--u)); min-width: 112px; aspect-ratio: 1; transition: transform .4s var(--settle); }
+.shoot { position: absolute; right: calc(var(--right) + 1 * var(--u)); bottom: calc(var(--bottom) + .5 * var(--u)); width: var(--bubble-size); aspect-ratio: 1; transition: transform .4s var(--settle); }
 .lefty .shoot { right: auto; left: calc(var(--left) + 1 * var(--u)); }
 .shoot > *, .breath { position: absolute; inset: 0; width: 100%; height: 100%; }
 .shoot::before { content: ""; position: absolute; inset: 2%; border-radius: 50%; background: radial-gradient(circle at 50% 44%, rgba(4, 28, 58, .16), rgba(3, 20, 46, .44) 74%, rgba(127, 227, 232, .18)); }
@@ -99,10 +120,10 @@
 .shoot.refill .air { animation: gather .5s ease-in-out infinite alternate; }
 @keyframes gather { from { opacity: .7; } }
 .shoot.empty { animation: jolt .35s; }
-.let-go { position: absolute; right: calc(var(--right) + 8 * var(--u)); bottom: calc(var(--bottom) + 33 * var(--u)); width: calc(17 * var(--u)); opacity: 0; transition: opacity .15s; }
+.let-go { position: absolute; right: calc(var(--right) + 1 * var(--u) + var(--bubble-size) / 2 - 8.5 * var(--u)); bottom: calc(var(--bottom) + var(--bubble-size) + 2 * var(--u)); width: calc(17 * var(--u)); opacity: 0; transition: opacity .15s; }
 .let-go .sign { stroke-width: 1.5; overflow: visible; }
 .let-go .sign path { fill: rgba(4, 22, 47, .7); }
-.lefty .let-go { right: auto; left: calc(var(--left) + 8 * var(--u)); }
+.lefty .let-go { right: auto; left: calc(var(--left) + 1 * var(--u) + var(--bubble-size) / 2 - 8.5 * var(--u)); }
 .droop ~ .let-go { opacity: 1; animation: let-go 1s var(--rise) infinite; }
 @keyframes let-go { 0%, 10% { transform: translateY(34%); } 70%, 100% { transform: translateY(-30%); } }
 

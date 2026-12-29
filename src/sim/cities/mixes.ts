@@ -64,9 +64,9 @@ const meetings: readonly { of: readonly [PlainCity, PlainCity]; patterns: readon
       {
         id: "forkMelt", group: "fork", length: 50, weight: 3, choice: "calm side, or chests between a vent and the ice",
         place: (all) => fork(all, (p) => {
-          p.hazard("geyser", 20, 3.2, -5, { hx: 1.4 });
+          // Leave a clear exit after the vent and the iceberg.
+          p.hazard("geyser", 18, 4.3, -5, { hx: 1.05 });
           bergAt(p, 28, 5.8, false, true);
-          p.hazard("geyser", 36, 5.9, -5, { hx: 1.4, b: 1.5, quiet: true });
           p.chest(25, 4.6);
           p.chest(32, 5.4);
           p.chest(40, 4);

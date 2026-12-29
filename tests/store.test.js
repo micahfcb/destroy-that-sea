@@ -4,6 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { STORAGE_KEY, createStore } from '../src/store.js';
+import { cleanProgress, freshProgress, ROUTE } from '../src/game/progress.ts';
 
 function fakeStorage() {
   const data = new Map();
@@ -52,4 +53,16 @@ test('import rejects text that is not a backup', () => {
   assert.throws(() => store.importText('[1,2]'), /not a backup/);
   assert.deepEqual(store.importText('{"count":5}'), { count: 5 });
   assert.deepEqual(store.load(), { count: 5 });
+});
+
+test('load keeps valid legacy stars and coins beside damaged progress data', () => {
+  const storage = fakeStorage();
+  storage.setItem(STORAGE_KEY, JSON.stringify({
+    money: 80, open: false, won: ['crazy'], crazyLevel: 'many', stars: { beach: [], ice: 3, crazy: 5, moon: 7 },
+  }));
+  const progress = createStore(freshProgress(), { storage, validate: cleanProgress }).load();
+  assert.deepEqual(progress.open, ROUTE);
+  assert.equal(progress.money, 80);
+  assert.equal(progress.crazyLevel, 0);
+  assert.deepEqual(progress.stars, { ice: 3, crazy: 5 });
 });

@@ -28,6 +28,7 @@
 /* Three goals: side by side where a place is shown, one below the other beside a menu. */
 .goals { display: flex; justify-content: center; gap: calc(2 * var(--u)); }
 .goals li { display: grid; justify-items: center; gap: calc(1.6 * var(--u)); width: calc(46 * var(--u)); text-align: center; white-space: nowrap; line-height: 1.12; animation: arrive .9s var(--rise) calc(.55s + var(--i) * .2s) both; }
+.ready .goals li { animation-delay: calc(.32s + var(--i) * .08s); animation-duration: .4s; }
 .goals li > span:last-child { font-size: max(20px, calc(5.2 * var(--u))); font-weight: 700; text-shadow: 0 0 .5em rgba(2, 14, 34, .95), 0 0 .16em rgba(2, 14, 34, .6); }
 .goals .medal { width: calc(19 * var(--u)); height: calc(19 * var(--u)); }
 .goals .medal-thing { opacity: 1; }
@@ -54,8 +55,23 @@
 /* Who it was, caught in a bubble of light on the left. The way on, on the right. */
 .lost { display: grid; grid-template-columns: 43cqw 1fr; align-items: center; padding-right: var(--right); background: linear-gradient(90deg, rgba(2, 11, 28, .42), rgba(2, 11, 28, .74) 45%, rgba(2, 11, 28, .84)); }
 .culprit { position: relative; justify-self: center; width: min(37cqw, 74cqh); aspect-ratio: 1; animation: drift-in 1.5s var(--rise) both; }
-.culprit .thing, .culprit .ridge-tip { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.culprit .thing { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .culprit .who { inset: 15%; width: 70%; height: 70%; animation: bob 5s ease-in-out infinite; }
+.culprit .escape { position: absolute; animation: none; }
+/* The next try, played once beside the shark: a bubble goes for its side, or the swimmer slips behind a rock. */
+.culprit .who.bubble, .culprit .who.ridge { inset: 12% 22% 34% 14%; width: 64%; height: 54%; }
+.answer { position: absolute; inset: 0; }
+.culprit .answer .thing { inset: auto; bottom: 15%; width: 30%; height: 30%; }
+.culprit .answer .thing:first-child { right: 24%; animation: arrive .5s .5s var(--rise) both; }
+.culprit .answer.ridge .thing:first-child { right: 39%; bottom: 17%; width: 30%; height: 30%; animation: answer-hide .9s .7s var(--rise) both; }
+.culprit .answer.ridge .thing:last-child { right: 21%; width: 38%; height: 38%; bottom: 13%; animation: arrive .5s .45s var(--rise) both; }
+.culprit .answer.bubble .thing:last-child { left: 52%; bottom: 47%; width: 21%; height: 21%; animation: answer-shoot .7s 1s var(--rise) both; }
+/* At a boss the swimmer moves aside first, and only then shoots. */
+.at-boss .culprit .answer.bubble .thing:first-child { animation: answer-aside 1s .5s var(--rise) both; }
+.at-boss .culprit .answer.bubble .thing:last-child { left: 45%; bottom: 44%; animation-delay: 1.5s; }
+@keyframes answer-aside { from { opacity: 0; transform: translateX(-120%); } 25%, 45% { opacity: 1; transform: translateX(-120%); } }
+@keyframes answer-hide { from { opacity: 0; transform: translateX(-130%); } 30% { opacity: 1; } }
+@keyframes answer-shoot { from { opacity: 0; transform: translate(30%, 130%) scale(.3); } 25% { opacity: 1; } }
 .culprit .around { animation: bob 5s ease-in-out -.6s infinite; }
 @keyframes drift-in { from { opacity: 0; transform: translateX(-16%) scale(.86) rotate(-7deg); } }
 @keyframes bob { 50% { transform: translateY(-2.4%) rotate(1.6deg); } }

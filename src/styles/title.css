@@ -12,3 +12,7 @@
 .title .go { margin-left: 1cqw; animation: rise 1s var(--rise) .5s both; }
 .at-top-right { position: absolute; top: var(--top); right: var(--right); }
 .title .go::before { content: ""; position: absolute; left: -10%; right: -10%; top: 82%; height: 130%; z-index: -3; background: radial-gradient(50% 50% at 50% 34%, rgba(255, 196, 96, .62), rgba(255, 164, 58, .20) 55%, transparent); }
+.turn-note { display: none; }
+html[data-turn] .turn-note { display: block; position: absolute; top: 50%; white-space: nowrap; padding: .45em .9em; border-radius: 99em; background: rgba(4, 22, 47, .87); font-size: var(--t-small); pointer-events: none; }
+html[data-turn="90"] .turn-note { right: 7cqh; transform: translate(50%, -50%) rotate(-90deg); }
+html[data-turn="-90"] .turn-note { left: 7cqh; transform: translate(-50%, -50%) rotate(90deg); }

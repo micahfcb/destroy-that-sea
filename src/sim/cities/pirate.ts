@@ -13,7 +13,7 @@
 import { lerp } from "../maths.ts";
 import { shove } from "../motion.ts";
 import { fork } from "../puzzles.ts";
-import { BODY } from "../rules.ts";
+import { BODY, routeGentle } from "../rules.ts";
 import type { CityRules, HazardRules, Pattern, Placer } from "./types.ts";
 
 export const HOLE = 2.1;
@@ -29,7 +29,7 @@ export const wreck: HazardRules = {
   hit: (h, sea) => shove(sea, h.a - sea.me.x, h.b - sea.me.y),
 };
 
-const mast: HazardRules = { size: [0.45, 5.4, 0.45], touch: "hurt" };
+const mast: HazardRules = { size: [0.39, 5.4, 0.45], touch: "hurt" };
 
 const barrel: HazardRules = {
   size: [0.8, 0.9, 0.8],
@@ -42,14 +42,14 @@ const barrel: HazardRules = {
   },
 };
 
-const AIMS_UNTIL = 30;
+const AIMS_UNTIL = 33;
 const cannonball: HazardRules = {
   size: [0.6, 0.6, 0.6],
   touch: "hurt",
   warnAt: 1.8,
   step(h, sea) {
     const ahead = h.z - sea.me.z;
-    if (ahead < AIMS_UNTIL || h.a === 1) {
+    if (ahead < AIMS_UNTIL + 8 * routeGentle(sea.setup) || h.a === 1) {
       h.a = 1;
       return;
     }
@@ -150,8 +150,9 @@ const thinking: Pattern[] = [
     place(p) {
       p.keys(8, 100);
       for (const x of [-4.5, 1]) p.hazard("mast", 30, x, -5, { quiet: x > 0 });
-      const y = p.r(-6.5, -3.5);
-      hull(p, 56, p.r(-3.5, 3.5), y);
+      const y = p.r(-6.5, -3.5), hole = p.r(-3.5, 3.5);
+      p.heart(45, hole, y);
+      hull(p, 56, hole, y);
       p.fish(74, -3, -4, { vz: -3 });
       p.fish(80, 3, -6, { vz: -3, quiet: true });
       p.coins(5, 62, 86, (t) => 3 * Math.sin(t * 5), () => -5);

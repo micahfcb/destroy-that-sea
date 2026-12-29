@@ -5,7 +5,7 @@
  * - a chest shines gold from far away.
  */
 import { AdditiveBlending, BufferGeometry, Float32BufferAttribute, Group, Mesh, ShaderMaterial, Vector2, Vector4 } from "three";
-import type { Swim } from "../contract.ts";
+import type { BossLesson, Swim } from "../contract.ts";
 import { smooth, toward } from "./ease.ts";
 import { glows, lamps, sea, seaUniforms } from "./kit.ts";
 import type { Frame } from "./parts.ts";
@@ -67,6 +67,56 @@ function eelCrackMarks(group: Group, geometry: BufferGeometry) {
   };
 }
 
+/** The extra lesson points to a place in the scene only when the player needs it. */
+function lessonAt(swim: Swim, lesson: BossLesson) {
+  const { boss, me } = swim;
+  if (!boss) return;
+  if (lesson === "lane") {
+    const [x, y] = boss.data;
+    return { x: x + (x > 0 ? -3 : 3), y, z: me.z + 14, r: 1.25 };
+  }
+  if (lesson === "ice") {
+    const ice = swim.things.find((thing) => thing.skin === "iceberg" && thing.mood !== "gone" && thing.z > me.z + 4);
+    if (ice) return { x: ice.x, y: ice.y, z: ice.z - ice.hz, r: ice.hx };
+  }
+  if (lesson === "rocket") {
+    const rocket = swim.bubbles.find((bubble) => bubble.skin === "rocket" && bubble.foe && Number.isFinite(bubble.age) && bubble.z > me.z + 3);
+    if (rocket) return { x: rocket.x, y: rocket.y, z: rocket.z, r: 1.1 };
+  }
+  if (lesson === "crack" || lesson === "arm") {
+    const part = boss.parts.find((p) => p.state === "open" && p.name.startsWith(lesson));
+    if (part) return { x: boss.x + part.x, y: boss.y + part.y, z: boss.z + part.z - 1, r: part.r * (lesson === "crack" ? 1.95 : 1.35) };
+  }
+}
+
+function lessonRing(geometry: BufferGeometry) {
+  const material = new ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    depthTest: false,
+    vertexShader: /* glsl */ `
+      varying vec2 at;
+      void main() {
+        at = position.xy;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      varying vec2 at;
+      void main() {
+        float r = length(at), a = atan(at.y, at.x);
+        float line = 1.0 - smoothstep(0.035, 0.085, abs(r - 0.81));
+        float arc = smoothstep(0.18, 0.38, abs(sin(a * 2.0)));
+        gl_FragColor = vec4(1.0, 0.97, 0.69, line * arc);
+      }
+    `,
+  });
+  const mark = new Mesh(geometry, material);
+  mark.visible = false;
+  mark.renderOrder = 22;
+  return mark;
+}
+
 export function createMarks() {
   const g = new BufferGeometry(), at = { value: new Vector4() }, feel = { value: new Vector2() };
   g.setAttribute("position", new Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
@@ -101,13 +151,21 @@ export function createMarks() {
   group.name = "marks";
   group.add(ring);
   const cracks = eelCrackMarks(group, g);
+  const lesson = lessonRing(g);
+  group.add(lesson);
   let hold = 0, seen = 0, ringX = 0, ringY = -3, ringZ = AHEAD, ringR = 1.15;
 
   return {
     group,
     update(frame: Frame) {
-      cracks.update(frame);
       const { swim, show, dt, x, y, z, lead } = frame, plays = !show && (swim.phase === "swim" || swim.phase === "boss" || swim.phase === "bossIntro");
+      cracks.update(frame);
+      const target = plays && frame.bossLesson ? lessonAt(swim, frame.bossLesson) : undefined;
+      lesson.visible = !!target;
+      if (target) {
+        lesson.position.set(target.x, target.y, z - target.z);
+        lesson.scale.setScalar(target.r);
+      }
       const { aim, boss } = swim, goal = plays && aim?.id ? swim.things.find((t) => t.id === aim.id) : undefined, part = plays && boss ? opens(swim) : undefined;
       hold = toward(hold, goal || part ? 1 : 0, 14, dt);
       seen = toward(seen, plays ? 1 : 0, 3, dt);
@@ -142,6 +200,6 @@ export function createMarks() {
         }
       }
     },
-    dispose() { cracks.dispose(); g.dispose(); material.dispose(); },
+    dispose() { cracks.dispose(); lesson.material.dispose(); g.dispose(); material.dispose(); },
   };
 }

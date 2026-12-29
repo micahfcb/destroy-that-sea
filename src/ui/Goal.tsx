@@ -3,11 +3,11 @@ import type { Goal } from "../contract.ts";
 import { Thing } from "./kit.tsx";
 import { goalWords } from "./words.ts";
 
-export function Medal({ goal, done = goal.done }: { goal: Goal; done?: boolean }) {
+export function Medal({ goal, done = goal.done, count = false }: { goal: Goal; done?: boolean; count?: boolean }) {
   return (
     <span className={`medal ${done ? "done" : ""}`} role="img" aria-label={`${goalWords(goal)}${done ? ", done" : ""}`}>
       <Thing name={`goal-${goal.id}`} className="medal-thing" />
-      {goal.need > 1 && <b>{goal.need}</b>}
+      {count ? <b className="trick-count">{goal.have}/{goal.need}</b> : goal.need > 1 && <b>{goal.need}</b>}
     </span>
   );
 }

@@ -95,6 +95,7 @@ export function createAudio(): GameAudio {
     wish.gloom = swim.gloom;
     wish.danger = dangerNear(swim);
     wish.stage = swim.boss?.stage ?? 0;
+    wish.boss = swim.boss?.id;
     if (!desk) return;
     desk.director.tunes.key = conductor.key;
     desk.director.look(swim);
@@ -112,7 +113,7 @@ export function createAudio(): GameAudio {
         look(swim);
       } else if (swimming) {
         swimming = false;
-        Object.assign(conductor.wish, { dress: "menu", gloom: 0, danger: 0, stage: 0 });
+        Object.assign(conductor.wish, { dress: "menu", gloom: 0, danger: 0, stage: 0, boss: undefined });
         desk?.director.quiet();
       }
     },

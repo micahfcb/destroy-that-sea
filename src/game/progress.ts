@@ -4,7 +4,7 @@
  */
 import type { BossId, CityId, Goal, PetId, PlainCity, Progress, PuzzleLevels, PuzzleName, SwimSetup, Upgrades } from "../contract.ts";
 import { random } from "../sim/maths.ts";
-import { BUBBLE_LOOK_IDS, FREE_LOOKS, LOOK_IDS, PET_IDS } from "./shop.ts";
+import { BUBBLE_LOOK_IDS, FREE_LOOKS, LOOK_IDS, nextUpgradePrice, PET_IDS } from "./shop.ts";
 
 export const ROUTE: readonly CityId[] = [
   "beach", "ice", "pirate", "volcano", "robot", "candy", "fireice", "candypirate", "robovolcano", "crazy",
@@ -99,11 +99,15 @@ function nextPuzzles(p: Progress, score: PuzzleLevels): PuzzleLevels {
   return next;
 }
 
-/** Adds the goals that were reached to the best stars of a city. */
+/** Fixed goals can be collected across swims. Crazy Sea keeps the biggest single result for the map. */
 function withStars(stars: Progress["stars"], city: CityId, goals: readonly Goal[]): Progress["stars"] {
-  const bits = goals.reduce((sum, g, i) => sum | (g.done ? 1 << i : 0), stars[city] ?? 0);
-  return bits ? { ...stars, [city]: bits } : stars;
+  const before = stars[city] ?? 0;
+  const earned = goals.reduce((sum, g, i) => sum | (g.done ? 1 << i : 0), 0);
+  const bits = city === "crazy" ? (starCount(earned) > starCount(before) ? earned : before) : before | earned;
+  return bits === before ? stars : { ...stars, [city]: bits };
 }
+
+const starCount = (bits: number): number => (bits & 1) + ((bits >> 1) & 1) + ((bits >> 2) & 1);
 
 /** Longer songs after an opened clam, shorter ones after a closed one. */
 const nextShells = (p: Progress, songScore: number): number => Math.min(4, Math.max(2, (p.shells ?? 2) + Math.sign(songScore)));
@@ -113,22 +117,35 @@ export const cityPrice = (city: CityId): number => PRICES[city];
 /** The first city that is not open, or null when all are. */
 export const nextCity = (p: Progress): CityId | null => ROUTE.find((c) => !p.open.includes(c)) ?? null;
 
-/** Can this city be opened now? It must be the next one, the one before must be won, and the money must be there. */
+/** Fare is due only after winning the last open city. */
+export function nextFare(p: Progress): number {
+  const city = nextCity(p);
+  return city && p.won.includes(ROUTE[ROUTE.indexOf(city) - 1]) ? PRICES[city] : 0;
+}
+
 export function canOpen(p: Progress, city: CityId): boolean {
-  const before = ROUTE[ROUTE.indexOf(city) - 1];
-  return nextCity(p) === city && p.won.includes(before) && p.money >= PRICES[city];
+  const fare = nextFare(p);
+  return fare > 0 && nextCity(p) === city && p.money >= fare;
 }
 
 export function openCity(p: Progress, city: CityId): Progress {
   return canOpen(p, city) ? { ...p, money: p.money - PRICES[city], open: [...p.open, city] } : p;
 }
 
-/** The treasure on the shore after a first win: it always pays for the next city, and in the first one for flippers too. */
-const SMALLEST_TREASURE = 40, FIRST_EXTRA = 120;
+/** The first win leaves enough for the next city and one of the upgrades still for sale. */
+const SMALLEST_TREASURE = 40;
 export function shoreTreasure(p: Progress, city: CityId, money: number): number {
   const next = ROUTE[ROUTE.indexOf(city) + 1];
   if (!next || p.won.includes(city) || p.open.includes(next)) return 0;
-  return Math.max(SMALLEST_TREASURE, PRICES[next] + (city === "beach" ? FIRST_EXTRA : 0) - p.money - whole(money, 1e6));
+  return Math.max(SMALLEST_TREASURE, PRICES[next] + nextUpgradePrice(p) - p.money - whole(money, 1e6));
+}
+
+export function swimReward(p: Progress, city: CityId, won: boolean, money: number, banked: number) {
+  const before = p.money - banked;
+  const treasure = won ? shoreTreasure({ ...p, money: before }, city, money) : 0;
+  // Old saves could spend the fare. The first finished swim with a pickup fills only the remaining gap.
+  const recovery = money > 0 ? Math.max(0, nextFare(p) - before - money) : 0;
+  return { earned: money - banked + recovery, money: money + recovery, treasure };
 }
 
 /** Quiet help: easier after losses in a row, a little harder after many wins in a row. */

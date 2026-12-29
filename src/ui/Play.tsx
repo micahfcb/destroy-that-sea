@@ -9,12 +9,14 @@ import { isOpen, SONG_GAP } from "../game/hints.ts";
 import { bindInput } from "../game/input.ts";
 import type { Frame } from "../game/run.ts";
 import { bossTurnStages } from "../sim/boss.ts";
+import { BossHealth, wireBossHealth } from "./BossHealth.tsx";
 import { Medal } from "./Goal.tsx";
-import { HINTS, HintPicture } from "./Hint.tsx";
+import { HINTS, HintPicture, showHintObstacle } from "./Hint.tsx";
 import { PuzzleView, showPuzzle } from "./Puzzle.tsx";
 import { Coins, picture, Round, Thing } from "./kit.tsx";
 import { cityLine, Sign } from "./Sign.tsx";
-import { BOSS } from "./words.ts";
+import { SteeringRing } from "./SteeringRing.tsx";
+import { BOSS, goalWords } from "./words.ts";
 
 /** Below this share of breath the button turns red. About two bubbles are left. */
 const NEARLY_EMPTY = 0.25;
@@ -31,16 +33,19 @@ function replay(element: HTMLElement, name: string) {
 
 function connect(root: HTMLElement) {
   const find = (part: string) => root.querySelector<HTMLElement>(`[data-hud="${part}"]`)!;
-  const hearts = [...find("hearts").children] as HTMLElement[];
+  const heartsRow = find("hearts"), hearts = [...heartsRow.children] as HTMLElement[];
   const way = find("way"), foe = find("foe"), money = find("money"), button = find("button"), air = find("air");
   const banner = find("banner"), chain = find("chain"), hit = find("hit");
   const foeName = find("foe-name");
+  const showBoss = wireBossHealth(foe);
   const goalRow = find("wanted"), medals = [...find("medals").children] as HTMLElement[];
+  const trickIndex = medals.findIndex((medal) => medal.querySelector(".trick-count"));
+  const trickMedal = medals[trickIndex], trickCount = trickMedal?.querySelector(".trick-count");
   const hints = [...find("hints").children] as HTMLElement[];
   const beats = [...root.querySelectorAll<HTMLElement>(".song-beats i")];
   const shells = [...root.querySelectorAll<HTMLElement>(".shells > span")];
   let beat = 0, lastNote = -Infinity;
-  const last = { hearts: 3, money: -1, way: -1, air: -1, boss: -1, hint: "", shooting: false, fight: "", spent: false, goals: 0, tired: false, now: false, call: false };
+  const last = { hearts: 3, practice: false, money: -1, way: -1, air: -1, hint: "", shooting: false, fight: "", health: false, spent: false, goals: 0, trick: -1, tired: false, now: false, call: false };
 
   const cheer = (words: string, thing = "") => {
     chain.innerHTML = `${thing && `<img class="thing" src="${picture(thing)}" alt="">`}<span>${words}</span>`;
@@ -58,6 +63,8 @@ function connect(root: HTMLElement) {
 
   return ({ swim, events, hint, shooting }: Frame) => {
     const { me, boss, phase } = swim;
+    let sheltered = last.practice || !!swim.practice;
+    if (last.practice !== !!swim.practice) heartsRow.classList.toggle("practice", (last.practice = !!swim.practice));
     if (me.hearts !== last.hearts) {
       hearts.forEach((heart, i) => {
         heart.classList.toggle("gone", i >= me.hearts);
@@ -85,7 +92,6 @@ function connect(root: HTMLElement) {
     }
     const fight = boss && phase !== "arrival" && phase !== "lost" ? boss.id : "";
     if (fight !== last.fight) {
-      root.classList.toggle("fight", !!fight);
       if (fight) {
         foeName.textContent = banner.textContent = BOSS[fight];
         // A hint may still be fading out as the boss changes.
@@ -105,10 +111,19 @@ function connect(root: HTMLElement) {
         medals[i].classList.toggle("done", goal.done);
       });
     }
-    if (boss) {
-      const left = Math.max(0, boss.left);
-      if (left !== last.boss) foe.style.setProperty("--part", String((last.boss = left)));
+    const trick = swim.goals[trickIndex];
+    if (trick && trickCount && (trick.have !== last.trick || events.some((event) => event.type === "clever"))) {
+      if (trick.have > 0) {
+        showGoals();
+        replay(trickMedal, "trick");
+      }
+      trickCount.textContent = `${trick.have}/${trick.need}`;
+      trickMedal.setAttribute("aria-label", `${goalWords(trick)}, ${trick.have} of ${trick.need}`);
+      last.trick = trick.have;
     }
+    const health = !!fight && phase !== "bossIntro";
+    if (health !== last.health) root.classList.toggle("fight", (last.health = health));
+    showBoss(health ? boss : null);
     // The moment in a fight when a bubble counts: the button glows. As long as it is not understood, "Shoot!" says so in words too.
     const now = isOpen(swim), call = hint === "now";
     if (now !== last.now) button.classList.toggle("now", (last.now = now));
@@ -125,11 +140,19 @@ function connect(root: HTMLElement) {
         banner.classList.remove("on");
         foeName.classList.remove("announce");
       }
-      hints.forEach((picture, i) => picture.classList.toggle("on", HINTS[i] === hint));
+      hints.forEach((picture, i) => {
+        if (hint && HINTS[i] === hint) showHintObstacle(picture, swim, hint);
+        picture.classList.toggle("on", HINTS[i] === hint);
+      });
     }
     puzzle(swim, events);
     for (const event of events) {
-      if (event.type === "hit") replay(hit, "on");
+      if (event.type === "practiceEnd") {
+        sheltered = false;
+        replay(heartsRow, "practice-pop");
+      } else if (sheltered && (event.type === "hit" || (event.type === "bounce" && event.by === "swimmer"))) {
+        replay(heartsRow, "practice-bump");
+      } else if (event.type === "hit") replay(hit, "on");
       else if (event.type === "empty") replay(button, "empty");
       else if (event.type === "bossHurt" || event.type === "bossStage") replay(foe, "hurt");
       else if (event.type === "pop" && event.chain > 1) {
@@ -169,16 +192,17 @@ export function Play({ game, setup, goals, progress, frozen }: { game: Game; set
   useEffect(() => (frozen ? undefined : bindInput(area.current!, game.input)), [game, frozen]);
 
   return (
-    <section ref={root} className={`screen play ${progress.side === "left" ? "lefty" : ""} ${frozen ? "frozen" : ""}`}>
+    <section ref={root} inert={frozen} className={`screen play ${progress.side === "left" ? "lefty" : ""} ${frozen ? "frozen" : ""}`}>
       <div ref={area} className="water" />
+      <SteeringRing input={game.input} frozen={frozen} />
       <div className="hit" data-hud="hit" />
       <div className="hearts" data-hud="hearts" role="img" aria-label="Hearts">
         {[0, 1, 2].map((i) => <span key={i}><Thing name="heart-empty" /><Thing name="heart" className="full" /></span>)}
       </div>
-      <div className="wanted" data-hud="wanted"><i className="glass-light" /><div className="medals" data-hud="medals">{goals.map((goal) => <Medal key={goal.id} goal={goal} done={false} />)}</div></div>
+      <div className="wanted" data-hud="wanted"><i className="glass-light" /><div className="medals" data-hud="medals">{goals.map((goal) => <Medal key={goal.id} goal={goal} done={false} count={goal.id === "clever"} />)}</div></div>
       <div className="middle">
         <div className="way" data-hud="way"><i className="way-done" /><span className="way-foe" /><span className="way-you"><b /></span><Sign name={cityLine(setup.city)} className="way-city" /></div>
-        <div className="foe" data-hud="foe"><b data-hud="foe-name" /><div className="foe-bar"><i />{turns.slice(1).map((_, i) => <u key={i} style={{ left: `${(i + 1) / turns.length * 100}%` }} />)}</div></div>
+        <BossHealth turns={turns.length} />
       </div>
       <strong className="banner" data-hud="banner" />
       <div className="corner"><Coins money={<span data-hud="money">0</span>} /><Round sign="pause" label="Pause" live={false} onClick={() => { game.tap("back"); game.pause(true); }} /></div>

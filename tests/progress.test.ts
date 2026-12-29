@@ -2,10 +2,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { STEP, type CityId, type Progress } from "../src/contract.ts";
-import { afterLoss, afterWin, canOpen, cityPrice, cleanProgress, freshProgress, nextCity, openCity, ROUTE, setupFor, shoreTreasure } from "../src/game/progress.ts";
-import { buy, BUBBLE_LOOK_IDS, ITEMS, LOOK_IDS, owned, priceOf, wear, type Item } from "../src/game/shop.ts";
+import { afterLoss, afterWin, canOpen, cityPrice, cleanProgress, freshProgress, nextCity, openCity, ROUTE, setupFor, shoreTreasure, swimReward } from "../src/game/progress.ts";
+import { buy, BUBBLE_LOOK_IDS, canBuy, ITEMS, LOOK_IDS, owned, priceOf, shopPurse, wear, type Item } from "../src/game/shop.ts";
 import { BUBBLE_LOOKS, FIRST_BUBBLE, FIRST_LOOK, LOOKS } from "../src/scene/creatures/looks.ts";
+import { goalsFor, retryGoalsFor, watchGoals } from "../src/sim/goals.ts";
 import { createSwim, pilot, stepSwim } from "../src/sim/index.ts";
+import { clever, trap } from "../src/sim/pops.ts";
+import type { Critter, Sea } from "../src/sim/state.ts";
 
 const item = (kind: Item["kind"], id: string): Item => ITEMS.find((i) => i.kind === kind && i.id === id)!;
 const rich = (): Progress => ({ ...freshProgress(), money: 5000 });
@@ -24,7 +27,7 @@ test("a city opens after the one before is won and paid", () => {
   assert.equal(nextCity({ ...p, open: [...ROUTE] }), null);
 });
 
-test("an average first win at the beach pays for the next city, and two weak wins always do", () => {
+test("the first beach win pays for the next city with its shore treasure", () => {
   const wins = (skill: "weak" | "average"): number[] => {
     const out: number[] = [];
     for (let seed = 1; seed <= 25; seed++) {
@@ -39,10 +42,11 @@ test("an average first win at the beach pays for the next city, and two weak win
     }
     return out;
   };
-  const average = wins("average"), weak = wins("weak");
-  const price = cityPrice("ice");
-  assert.ok(average.filter((m) => m >= price).length >= average.length * 0.95, average.join(" "));
-  assert.ok(Math.min(...weak) * 2 >= price, weak.join(" "));
+  for (const skill of ["weak", "average"] as const) {
+    const p = freshProgress(), earned = wins(skill);
+    assert.ok(earned.length > 0);
+    for (const money of earned) assert.ok(canOpen(afterWin(p, "beach", money + shoreTreasure(p, "beach", money)), "ice"));
+  }
 });
 
 test("the shop: levels, looks, pets, and never below zero", () => {
@@ -152,17 +156,127 @@ test("saved data that is missing, old or broken is repaired", () => {
   assert.deepEqual(cleanProgress(JSON.parse(JSON.stringify(good))), good);
 });
 
-test("the first win in a city always pays for the next one", () => {
+test("all nine first unlocks leave enough to buy a power upgrade and still open the next city once", () => {
   let p = freshProgress();
   assert.equal(shoreTreasure(p, "beach", 86), 320 - 86);
-  for (const city of ROUTE.slice(0, -1)) {
-    const next = ROUTE[ROUTE.indexOf(city) + 1], coins = shoreTreasure(p, city, 5);
+  for (const [i, city] of ROUTE.slice(0, -1).entries()) {
+    const next = ROUTE[i + 1];
+    // Exercise the guarantee with neither enough cash from earlier wins nor a base-price upgrade every time.
+    p = { ...p, money: 0, upgrades: { flippers: 3, bubbles: (i % 3) as 0 | 1 | 2 } };
+    const bubbles = item("bubbles", "bubbles"), price = priceOf(p, bubbles)!;
+    const coins = shoreTreasure(p, city, 5);
     assert.ok(coins >= 40);
     p = afterWin(p, city, 5 + coins);
+    assert.deepEqual(shopPurse(p), { fare: cityPrice(next), saved: cityPrice(next), spendable: price }, city);
+    p = buy(p, bubbles);
+    assert.equal(p.upgrades.bubbles, i % 3 + 1, city);
     assert.ok(canOpen(p, next), next);
     assert.equal(shoreTreasure(p, city, 5), 0, "only the first win has a treasure");
     p = openCity(p, next);
+    assert.equal(p.money, 0);
+    assert.equal(openCity(p, next), p, "Open charges once");
   }
   assert.equal(shoreTreasure(p, "crazy", 5), 0);
   assert.ok(shoreTreasure({ ...freshProgress(), money: 900 }, "beach", 5) === 40);
+});
+
+test("either upgrade can be bought first, and the second cannot touch the fare", () => {
+  const flippers = item("flippers", "flippers"), bubbles = item("bubbles", "bubbles");
+  for (const [first, second] of [[flippers, bubbles], [bubbles, flippers]]) {
+    const win = afterWin(freshProgress(), "beach", 320);
+    assert.ok(canBuy(win, first));
+    const bought = buy(win, first);
+    assert.equal(bought.money, 200);
+    assert.equal(canBuy(bought, second), false);
+    assert.equal(buy(bought, second), bought);
+    assert.ok(canOpen(bought, "ice"));
+  }
+});
+
+test("cosmetics and pets can spend the surplus but never the fare", () => {
+  const gold = item("bubbleLook", "gold"), turtle = item("pet", "turtle");
+  const tight = afterWin(freshProgress(), "beach", 330);
+  for (const thing of [gold, turtle]) {
+    assert.equal(canBuy(tight, thing), false);
+    assert.equal(buy(tight, thing), tight);
+  }
+  const opened = openCity(tight, "ice");
+  assert.deepEqual(shopPurse(opened), { fare: 0, saved: 0, spendable: 130 });
+  const stocked = afterWin(freshProgress(), "beach", 730);
+  const bought = buy(buy(stocked, gold), turtle);
+  assert.equal(bought.money, 200);
+  assert.equal(bought.bubbleLook, "gold");
+  assert.equal(bought.pet, "turtle");
+});
+
+test("a stranded old save recovers exactly the missing fare after its first swim with a pickup", () => {
+  const old = cleanProgress({ won: ["beach"], open: ["beach"], money: 80, upgrades: { flippers: 1, bubbles: 1 } });
+  assert.deepEqual(shopPurse(old), { fare: 200, saved: 80, spendable: 0 });
+  assert.equal(swimReward(old, "beach", false, 0, 0).earned, 0);
+  const banked = { ...old, money: 85 };
+  const reward = swimReward(banked, "beach", false, 5, 5);
+  assert.deepEqual(reward, { earned: 115, money: 120, treasure: 0 });
+  const recovered = afterLoss(banked, reward.earned, "beach");
+  assert.equal(recovered.money, 200);
+  assert.ok(canOpen(recovered, "ice"));
+  assert.equal(swimReward(recovered, "beach", false, 9, 0).earned, 9);
+  assert.equal(swimReward(old, "beach", false, 130, 0).earned, 130, "normal earnings can close the gap too");
+});
+
+test("zero, one or two route stars survive two boss losses and a win without repeating a payout", () => {
+  for (const count of [0, 1, 2]) {
+    let progress = freshProgress();
+    let setup = setupFor(progress, "beach", 4);
+    let goals = goalsFor(setup).map((g, i) => ({ ...g, done: i > 0 && i <= count }));
+    for (const money of [170, 10]) {
+      progress = afterLoss(progress, money, setup.city, goals);
+      const retry = { ...setupFor(progress, setup.city, setup.seed), atBoss: 1 };
+      goals = retryGoalsFor(retry, setup, goals);
+      assert.deepEqual(goals.map((g) => g.done), [false, count >= 1, count >= 2]);
+      setup = retry;
+    }
+    const swim = createSwim(setup);
+    goals.forEach((g, i) => { if (g.done) Object.assign(swim.goals[i], { have: g.have, done: true }); });
+    while (swim.phase !== "lost" && !swim.events.some((e) => e.type === "arrive") && swim.time < 150) {
+      swim.events.length = 0;
+      stepSwim(swim, pilot(swim, "strong"), STEP);
+    }
+    assert.deepEqual(swim.goals.map((g) => g.done), [true, count >= 1, count >= 2]);
+    const reward = swimReward(progress, setup.city, true, swim.money, 0);
+    progress = afterWin(progress, setup.city, reward.earned + reward.treasure, swim.goals);
+    assert.equal(progress.money, 180 + swim.money + reward.treasure);
+    assert.equal(progress.stars.beach, (1 << (count + 1)) - 1);
+  }
+});
+
+test("a boss checkpoint with full hearts still cannot earn the full-swim hearts star", () => {
+  const setup = setupFor(freshProgress(), "candy", 1);
+  const next = { ...setup, atBoss: 1 };
+  const goals = goalsFor(setup).map((g) => ({ ...g, done: g.id === "hearts" }));
+  assert.equal(retryGoalsFor(next, setup, goals).find((g) => g.id === "hearts")?.done, false);
+  const sea = createSwim(next) as Sea;
+  sea.arrived = true;
+  watchGoals(sea);
+  assert.equal(sea.me.hearts, 3);
+  assert.equal(sea.goals.find((g) => g.id === "hearts")?.done, false);
+});
+
+test("trick goals count each accepted trick once and ignore an ordinary clownfish trap", () => {
+  const setup = setupFor(freshProgress(), "ice", 1);
+  const sea = createSwim(setup) as Sea;
+  const animal = { kind: "fish", x: 0, y: 0, z: 20 } as Critter;
+  const goal = sea.goals.find((g) => g.id === "clever")!;
+  const count = () => (goal as ReturnType<typeof goalsFor>[number]).count;
+  trap(sea, animal);
+  watchGoals(sea);
+  assert.equal(count(), 0);
+  clever(sea, animal, "puff", 0);
+  watchGoals(sea);
+  watchGoals(sea);
+  assert.equal(count(), 1);
+  clever(sea, { ...animal, kind: "shark" }, "bait", 0);
+  watchGoals(sea);
+  assert.equal(count(), goal.need);
+  assert.ok(goal.done);
+  assert.equal(sea.events.filter((e) => e.type === "goal").length, 1);
 });

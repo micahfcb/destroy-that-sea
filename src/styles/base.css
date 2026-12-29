@@ -21,7 +21,8 @@
   --t-body: max(20px, calc(4.8 * var(--u)));
   --t-head: calc(8 * var(--u));
   --t-huge: calc(13 * var(--u));
-  --tap: max(64px, calc(13.5 * var(--u)));
+  --tap: max(64px, 5.85cqw, calc(13.5 * var(--u)));
+  --main-tap: max(var(--tap), min(11.1cqw, 18.2cqh));
   --pad: max(14px, calc(4 * var(--u)));
 
   --top: max(var(--pad), env(safe-area-inset-top));
@@ -53,6 +54,7 @@ h1, h2, p, ol, ul { margin: 0; padding: 0; font-weight: 500; font-size: inherit;
 ol, ul { list-style: none; }
 b, strong, h1, h2 { font-weight: 700; }
 button { font: inherit; color: inherit; border: 0; padding: 0; background: none; cursor: pointer; touch-action: manipulation; }
+button:disabled { cursor: default; }
 :focus { outline: none; }
 :focus-visible { outline: 3px solid var(--foam); outline-offset: 5px; border-radius: 24px; }
 svg, img { display: block; }

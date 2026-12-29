@@ -176,6 +176,7 @@ const thinking: Pattern[] = [
   {
     id: "sharkSweets", group: "shark", length: 90, from: 0.5, choice: "bait it, shoot, or dodge, with jelly in the way",
     place(p) {
+      p.coins(4, 4, 21, (t) => -2 * t, () => -4.8);
       p.shark(44, {});
       for (let i = 0; i < 6; i++) p.hazard("ridge", 27 + i * 11, i % 2 ? 2.8 : -2.8, -5, { hx: 1.2, hz: 1.2, quiet: true });
       for (let i = 0; i < 3; i++) p.hazard("jelly", 32 + i * 22, 0, -5, { quiet: true });

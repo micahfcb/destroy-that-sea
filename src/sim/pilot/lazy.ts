@@ -3,6 +3,7 @@
  * They see the real sea without delay, so a person who plays like this does worse.
  *
  * - masher: holds the button and slides around.
+ * - wiggle: slides the same way and taps.
  * - tapper: stays in the middle and taps.
  * - parker: taps too, but parks at an edge or in a corner. The seed says where.
  * - circler: swims in a circle and taps.
@@ -11,8 +12,8 @@
 import { FLOOR, HALF_WIDTH, STEP, SURFACE, type Swim, type SwimInput } from "../../contract.ts";
 import { clamp } from "../maths.ts";
 
-export type Lazy = "masher" | "tapper" | "parker" | "circler" | "coins";
-const LAZY: ReadonlySet<string> = new Set(["masher", "tapper", "parker", "circler", "coins"]);
+export type Lazy = "masher" | "wiggle" | "tapper" | "parker" | "circler" | "coins";
+const LAZY: ReadonlySet<string> = new Set(["masher", "wiggle", "tapper", "parker", "circler", "coins"]);
 export const isLazy = (skill: string): skill is Lazy => LAZY.has(skill);
 
 const FINGER = 10;
@@ -39,12 +40,12 @@ function goal(swim: Swim, skill: Lazy): readonly [number, number] {
 }
 
 export function drift(swim: Swim, skill: Lazy): SwimInput {
-  if (skill === "masher") {
+  if (skill === "masher" || skill === "wiggle") {
     const t = swim.time + (swim.setup.seed % 97);
     return {
       dx: (Math.sin(t * 1.1) + Math.sin(t * 2.3 + 1)) * 3.2 * STEP,
       dy: (Math.sin(t * 0.9 + 2) + Math.sin(t * 1.9)) * 2 * STEP,
-      shoot: true,
+      shoot: skill === "masher" || swim.time % TAP_EVERY < TAP_DOWN,
     };
   }
   const { me } = swim, [x, y] = goal(swim, skill);

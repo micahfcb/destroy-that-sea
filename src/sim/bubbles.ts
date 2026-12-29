@@ -110,6 +110,19 @@ function bend(sea: Sea, b: Shot, dt: number): void {
     vy = clamp((best.y - b.y) / time + best.vy, -most * AIM.tall, most * AIM.tall);
   } else if (sea.boss) {
     const { boss } = sea;
+    // Blue rockets are targets. A bubble already aimed close can meet one as it crosses the lane.
+    if (boss.id === "roboshark") {
+      for (const rocket of sea.bubbles) {
+        const ahead = rocket.z - b.z;
+        if (rocket.skin !== "rocket" || ahead <= 0) continue;
+        const time = Math.max(0.12, ahead / (b.vz - rocket.vz));
+        const x = rocket.x - b.x + rocket.vx * time, y = rocket.y - b.y + rocket.vy * time;
+        if (Math.hypot(x, y) > 1.5) continue;
+        vx = clamp(x / time, -sea.kit.bend, sea.kit.bend);
+        vy = clamp(y / time, -sea.kit.bend, sea.kit.bend);
+        break;
+      }
+    }
     for (const part of boss.parts) {
       const x = boss.x + part.x - b.x, y = boss.y + part.y - b.y, z = boss.z + part.z - b.z;
       if (part.state !== "open" || z < 0 || Math.abs(x) > part.r + 0.5 || Math.abs(y) > AIM.boss) continue;

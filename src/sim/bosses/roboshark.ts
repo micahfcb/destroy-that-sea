@@ -1,5 +1,5 @@
 /**
- * Robot shark. Bubbles slide off its steel. It fires blue rockets, and a bubble around a rocket turns it back at the shark.
+ * Robot shark. Bubbles slide off its steel. Catch blue rockets to open its core, then shoot the core to hurt it.
  * Enough of them, and its power runs over: the core is open. Red bombs fly between the rockets. A bubble makes them burst.
  *
  * Acts: arrive, idle, lockOn (tell), rocketFire (attack: a row of rockets and bombs, always the same order in a stage),
@@ -11,7 +11,7 @@
  */
 import type { Boss } from "../../contract.ts";
 import { sparksFrom } from "../animals/species.ts";
-import { endAct, interrupt } from "../boss.ts";
+import { endAct, interrupt, strike } from "../boss.ts";
 import { throwAt } from "../bubbles.ts";
 import { clamp, ease } from "../maths.ts";
 import { BODY, BUBBLE, gentle } from "../rules.ts";
@@ -21,23 +21,24 @@ import type { Act, BossRules } from "./types.ts";
 
 const AHEAD = 24;
 const SIZE = 1.6;
+const CORE = 1.9;
 export const GAP = 1.65;
-const BOMB_FLIGHT = 1.95;
-const ROCKET_FLIGHT = 2.4;
-const ROCKET_HELP = 0.55;
-const CORE_LANE = [0, 3, 5];
+const BOMB_FLIGHT = 2.4;
+const ROCKET_FLIGHT = 3.05;
+const ROCKET_HELP = 0.9;
+const CORE_LANE = [2.7, 4.3, 6.3];
 const CORE_SWAY = [0.28, 0.56, 0.76];
-const EVERY = 0.75;
-const NEEDS = [2, 2, 2];
+const EVERY = 0.92;
+const NEEDS = [1, 1, 2];
 const MOST_HITS = 4;
 /** What it fires in each stage. r is a rocket, b a bomb. */
-const ROWS = ["rbr", "rrbr", "brrbr"];
+const ROWS = ["rrb", "rbr", "rrbr"];
 
 const lockOn: Act = { name: "lockOn", long: 1.5, tell: true };
-const fire = (stage: number): Act => ({ name: "rocketFire", long: ROWS[stage].length * EVERY + 1.95, attack: true, chance: true });
-const beams: Act[] = [{ name: "scanUp", long: 2.1, tell: true }, { name: "beams", long: 0.8, attack: true }];
+const fire = (stage: number): Act => ({ name: "rocketFire", long: (ROWS[stage].length - 1) * EVERY + ROCKET_FLIGHT, attack: true, chance: true, helpLong: ROCKET_HELP });
+const beams: Act[] = [{ name: "scanUp", long: 2.8, tell: true, helpLong: 1.4 }, { name: "beams", long: 0.8, attack: true }];
 const idle: Act = { name: "idle", long: 0.4 };
-const open: Act[] = [{ name: "overload", long: 3.4, open: true }, { name: "back", long: 0.8 }];
+const open: Act[] = [{ name: "overload", long: 4.85, open: true, helpLong: 1.15 }, { name: "back", long: 0.8 }];
 
 const stages: Act[][] = [
   [idle, lockOn, fire(0)],
@@ -56,8 +57,9 @@ function launch(boss: Boss, sea: Sea, i: number): void {
   const demo = sea.fight!.mode === "demo", kind = demo ? "r" : ROWS[boss.stage][i];
   const side = (i + boss.data[5]) % 2 ? 1 : -1;
   // A rocket flies past close by, a bomb comes right at the swimmer.
-  const x = demo ? (me.x > 0 ? me.x - 4 : me.x + 4) : kind === "b" ? me.x : clamp(me.x + side * 2, -8, 8);
-  const flight = kind === "b" ? BOMB_FLIGHT : ROCKET_FLIGHT + ROCKET_HELP * gentle(sea.setup);
+  const lane = me.x + (Math.abs(me.x + side * 3.2) < 7.8 ? side : -side) * 3.2;
+  const x = demo ? (me.x > 0 ? me.x - 4 : me.x + 4) : kind === "b" ? me.x : lane;
+  const flight = (kind === "b" ? BOMB_FLIGHT : ROCKET_FLIGHT) + ROCKET_HELP * gentle(sea.setup);
   throwAt(sea, kind === "b" ? "bomb" : "rocket", boss.x + side * 1.8, boss.y + 0.4, boss.z - 1, 0.6, x, me.y, flight);
 }
 
@@ -77,7 +79,7 @@ export const roboshark: BossRules = {
   demo: [{ name: "arrive", long: 2.4 }, lockOn, { name: "rocketFire", long: 3, attack: true }, { name: "overload", long: 1.6 }, { name: "back", long: 0.8 }],
   stages, other,
   again: [{ name: "overload", long: 2.4, open: true }],
-  hits: [3, 4, 5],
+  hits: [3, 3, 4],
   leave: [{ name: "leave", long: 3.4 }],
 
   create: (sea) => ({
@@ -86,10 +88,10 @@ export const roboshark: BossRules = {
     yaw: 0, pitch: 0, stage: 0, left: 1, act: "arrive", actT: 0, actLong: 0, tell: false, hurtT: 99,
     parts: [
       { name: "hull", x: 0, y: 0, z: 0, r: SIZE, state: "shut", left: 1 },
-      { name: "core", x: 0, y: 0, z: -0.6, r: 1.4, state: "shut", left: 1 },
+      { name: "core", x: 0, y: 0, z: -0.6, r: CORE, state: "shut", left: 1 },
     ],
-    // 5 counts the rows, 6 the rockets of this row, 7 the rockets that came back, 8 the hits at the core, 9 the core's side.
-    data: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    // 5 counts rows, 6 launches, 7 returned rockets, 8 core hits, and 9–10 the core's open lane.
+    data: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -4.8],
   }),
 
   enter(boss, sea, act) {
@@ -102,6 +104,7 @@ export const roboshark: BossRules = {
     if (act === "scanUp") data[2] = clamp(me.x + (me.x > 0 ? -1 : 1) * (3 + (sea.fight!.need % 3)), -6, 6);
     if (act === "overload") {
       data[9] = me.x > 0 ? -1 : 1;
+      data[10] = boss.stage === 0 ? -4.8 : me.y > -5 ? -8.4 : -1.5;
       data[8] = 0;
       // Nothing it threw may still hit while the core is open.
       for (const b of sea.bubbles) if (b.foe) b.age = Infinity;
@@ -117,7 +120,7 @@ export const roboshark: BossRules = {
     else if (act === "overload" || act === "dizzy") {
       core = act === "overload" ? 1 : 0.4;
       const x = CORE_LANE[boss.stage] * data[9] + CORE_SWAY[boss.stage] * Math.sin(t * 1.5);
-      hold(boss, sea, x, -4.8 + 0.6 * Math.sin(t * 2.3), AHEAD - 6, 1.8, dt);
+      hold(boss, sea, x, data[10] + 0.6 * Math.sin(t * 2.3), AHEAD - 6, 1.8, dt);
       yaw = 0.5 * Math.sign(Math.sin(t * 11)) * 0.5;
     } else if (act === "leave") {
       // One fin still works, so it leaves in a spiral.
@@ -160,12 +163,13 @@ export const roboshark: BossRules = {
   bubble(boss, sea, shot) {
     const { data, act } = boss;
     const fight = sea.fight!, back = shot.skin === "rocketBack";
-    if (Math.abs(shot.z - boss.z) > SIZE + 0.4 || Math.hypot(shot.x - boss.x, shot.y - boss.y) > SIZE + shot.r * (back ? 1.5 : 0.6)) return "miss";
+    const radius = !back && act === "overload" ? CORE : SIZE;
+    if (Math.abs(shot.z - boss.z) > SIZE + 0.4 || Math.hypot(shot.x - boss.x, shot.y - boss.y) > radius + shot.r * (back ? 1.5 : 0.6)) return "miss";
     if (back) {
-      fight.part = "rocket";
       data[7] += 1;
       if (act !== "overload" && data[7] >= (fight.mode === "demo" ? 1 : NEEDS[boss.stage])) fight.mode === "demo" ? endAct(boss) : interrupt(boss, sea, open);
-      return "hit";
+      strike(boss, sea, "rocket", shot.x, shot.y, shot.z, false);
+      return "eaten";
     }
     if (act !== "overload") return "bounce";
     fight.part = "core";
@@ -175,7 +179,7 @@ export const roboshark: BossRules = {
   },
 
   touches(boss, sea) {
-    return boss.act === "beams" && boss.actT > 0.15 && Math.abs(sea.me.x - boss.data[2]) > GAP + 0.35 - BODY.x * 0.5;
+    return boss.act === "beams" && boss.actT > 0.25 && Math.abs(sea.me.x - boss.data[2]) > GAP + 0.35 - BODY.x * 0.5;
   },
 };
 

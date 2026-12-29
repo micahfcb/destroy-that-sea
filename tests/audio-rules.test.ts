@@ -172,6 +172,35 @@ function notebook() {
   return { desk, played, mixer: desk as unknown as Mixer };
 }
 
+test("the city reveal sounds once when the swimmer rises into the arrival shot", () => {
+  const { director, heard } = stage();
+  const sea = swim({ phase: "arrival", phaseT: 1.2 });
+  director.look(sea);
+  sea.phaseT = 1.4;
+  sea.me.y = -2;
+  director.look(sea);
+  assert.equal(heard("cityReveal"), 0);
+  sea.me.y = -0.4;
+  director.look(sea);
+  director.look(sea);
+  assert.equal(heard("cityReveal"), 1);
+  director.quiet();
+  director.look(sea);
+  assert.equal(heard("cityReveal"), 2);
+});
+
+test("rapid pops vary their body and keep a separate, rising bell", () => {
+  const { desk, director, played } = stage(), sea = swim({});
+  for (const chain of [1, 2, 3]) {
+    director.events([{ type: "pop", id: chain, kind: "fish", x: 0, y: 0, z: 0, chain, money: 0 }], sea);
+    desk.now += 0.1;
+  }
+  assert.deepEqual(played.filter(({ id }) => /^pop[12]?$/.test(id)).map(({ id }) => id), ["pop", "pop1", "pop2"]);
+  const bells = played.filter(({ id }) => id === "popNote").map(({ rate }) => rate);
+  assert.equal(bells.length, 3);
+  assert.ok(bells[0] < bells[1] && bells[1] < bells[2]);
+});
+
 test("shells keep their voices in one song, and a right answer repeats the voice", () => {
   const { desk, played, mixer } = notebook(), tunes = new Tunes(mixer);
   const say = (what: "sing" | "right" | "wrong" | "open", tone: number) => tunes.song({ type: "song", what, tone, x: 0, y: 0, z: 0 }, 0);

@@ -1,6 +1,5 @@
 /* The city itself is the screen. Words stand low and leave the middle open. */
 .map { touch-action: none; background: linear-gradient(rgba(2, 14, 34, .42), transparent 26%, transparent 52%, rgba(2, 14, 34, .46) 72%, rgba(2, 11, 28, .84)); }
-.map.locked { background: linear-gradient(rgba(2, 14, 34, .5), rgba(3, 26, 54, .34) 30%, rgba(3, 26, 54, .4) 52%, rgba(2, 11, 28, .9)); }
 .map .bar .coins { font-size: calc(7 * var(--u)); text-shadow: 0 0 .5em rgba(2, 14, 34, .8); }
 .side { position: absolute; top: 50%; margin-top: calc(var(--tap) * -.62); }
 .side.back { left: var(--left); }
@@ -8,7 +7,7 @@
 .place { position: absolute; left: 0; right: 0; bottom: calc(var(--bottom) + 5 * var(--u)); display: grid; justify-items: center; gap: min(calc(3.4 * var(--u)), 1.6cqh); pointer-events: none; animation: arrive .7s var(--rise) .1s both; }
 .place button { pointer-events: auto; }
 .place .town-name { --name: min(calc(30 * var(--u)), 21cqh); }
-.locked .town-name img { filter: saturate(.45) brightness(.92); }
+.covered-name { font-size: var(--t-head); text-shadow: 0 0 .6em var(--ink); }
 .place-row { display: flex; align-items: center; justify-content: center; gap: calc(6 * var(--u)); min-height: calc(17 * var(--u)); }
 /* On a short screen the water is a thin band: the name stands beside the button there and leaves the town free. */
 @container stage (min-aspect-ratio: 19/10) {
@@ -16,15 +15,15 @@
   .place .town-name { --name: 17cqh; }
   .place-row { gap: calc(5 * var(--u)); }
 }
-.new { font-size: calc(7 * var(--u)); font-weight: 700; color: var(--gold); text-shadow: 0 0 .5em rgba(2, 14, 34, .9); animation: made-it 1s var(--rise) .5s both; }
-.opened .town-name { animation: made-it 1.6s var(--rise) .5s both; }
-.opened::before { content: ""; position: absolute; inset: 0; background: radial-gradient(70% 90% at 50% 45%, rgba(255, 240, 196, .9), rgba(255, 184, 74, .4) 45%, transparent); animation: open-light 2.2s ease-out both; pointer-events: none; }
+.new { font-size: calc(7 * var(--u)); font-weight: 700; color: var(--foam); text-shadow: 0 0 .5em rgba(2, 14, 34, .9); animation: made-it .8s var(--rise) both; }
+.opened .town-name { animation: made-it 1s var(--rise) .3s both; }
+.opened::before { content: ""; position: absolute; inset: 0; background: radial-gradient(70% 90% at 50% 45%, rgba(255, 240, 196, .7), rgba(160, 236, 247, .28) 45%, transparent); animation: open-light 1.4s ease-out both; pointer-events: none; }
 @keyframes open-light { 0% { opacity: 0; transform: scale(.3); } 22% { opacity: 1; } 100% { opacity: 0; transform: scale(1.5); } }
 .soon { display: flex; align-items: center; gap: .4em; font-size: calc(6.4 * var(--u)); font-weight: 700; text-shadow: 0 0 .5em rgba(2, 14, 34, .9); }
-.soon .sign { width: 1.3em; }
-.saving { display: grid; justify-items: center; gap: calc(2 * var(--u)); font-size: calc(6.2 * var(--u)); font-weight: 700; }
+.save-up { display: flex; align-items: center; gap: calc(5 * var(--u)); }
+.saving { display: grid; justify-items: center; gap: calc(2 * var(--u)); font-size: calc(6.2 * var(--u)); font-weight: 700; text-shadow: 0 0 .5em var(--ink); }
 .saving p { display: flex; align-items: center; gap: .4em; }
-.saving > i { position: relative; width: calc(64 * var(--u)); height: calc(1.8 * var(--u)); border-radius: 9em; overflow: hidden; background: rgba(214, 244, 250, .24); }
+.saving > i { position: relative; width: calc(34 * var(--u)); height: calc(1.8 * var(--u)); border-radius: 9em; overflow: hidden; background: rgba(214, 244, 250, .24); }
 .saving > i::before { content: ""; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(90deg, #C77A14, #FFD368 80%, #FFF3CF); transform: translateX(calc((var(--part) - 1) * 100%)); transition: transform 1s var(--rise); }
 /* The way from the first city to the last: small lights in a row. */
 .route { position: absolute; left: 0; right: 0; bottom: calc(var(--bottom) - .5 * var(--u)); display: flex; justify-content: center; gap: calc(2.4 * var(--u)); }
@@ -32,3 +31,4 @@
 .route .won { background: var(--gold); }
 .route .here { transform: scale(1.9); background: #fff; }
 .route .here.won { background: #FFE7A6; }
+.route .covered { outline: 1px solid var(--foam); background: transparent; }

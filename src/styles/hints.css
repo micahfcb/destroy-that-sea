@@ -1,7 +1,7 @@
 /* One small moving picture under the way line, soft at its edges. No box: the sea stays open around it. */
-.hint { position: absolute; isolation: isolate; left: 50%; top: calc(var(--top) + 13 * var(--u)); width: calc(52 * var(--u)); margin-left: calc(-26 * var(--u)); display: grid; justify-items: center; gap: calc(1.2 * var(--u)); opacity: 0; transform: translateY(-6%); transition: opacity .35s, transform .5s var(--rise); }
+.hint { position: absolute; isolation: isolate; left: 50%; top: calc(var(--top) + 13 * var(--u)); width: calc(52 * var(--u)); margin-left: calc(-26 * var(--u)); display: grid; justify-items: center; gap: calc(1.2 * var(--u)); opacity: 0; visibility: hidden; transform: translateY(-6%); transition: opacity .2s, transform .4s var(--rise); }
 .hint::before { content: ""; position: absolute; inset: -14% -12%; z-index: -1; background: radial-gradient(closest-side, rgba(2, 14, 34, .66), rgba(2, 14, 34, .42) 55%, transparent); }
-.hint.on { opacity: 1; transform: none; }
+.hint.on { opacity: 1; visibility: visible; transform: none; }
 .hint b { font-size: calc(6.6 * var(--u)); line-height: 1.05; white-space: nowrap; text-shadow: 0 0 .4em rgba(2, 14, 34, .95); }
 .hint-art { position: relative; width: calc(32 * var(--u)); height: calc(18 * var(--u)); }
 .hint-path { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: rgba(201, 251, 250, .7); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
@@ -32,27 +32,32 @@
 @keyframes tap-ring { 0%, 42% { transform: scale(.25); opacity: 0; } 46% { opacity: .95; } 100% { transform: scale(1.1); opacity: 0; } }
 
 /* "Shoot!" stands on the bubble button itself, while it beats. */
-.hint-now { left: auto; top: auto; margin: 0; right: calc(var(--right) + 1 * var(--u)); bottom: calc(var(--bottom) + .5 * var(--u)); width: calc(31 * var(--u)); min-width: 112px; grid-template-columns: 100%; justify-items: end; }
+.hint-now { left: auto; top: auto; margin: 0; right: calc(var(--right) + 1 * var(--u)); bottom: calc(var(--bottom) + .5 * var(--u)); width: var(--bubble-size); grid-template-columns: 100%; justify-items: end; }
 .lefty .hint-now { right: auto; left: calc(var(--left) + 1 * var(--u)); justify-items: start; }
 .hint-now::before { inset: -8% -14% 58%; }
 /* The word is wider than the button, so it starts at the outer edge and grows toward the middle. */
 .hint-now b { order: -1; font-size: calc(11 * var(--u)); line-height: 1; color: var(--gold); }
-.hint-now .hint-art { width: 100%; height: calc(31 * var(--u)); min-height: 112px; }
+.hint-now .hint-art { width: 100%; height: var(--bubble-size); }
 .hint-now .hint-hand { width: calc(17 * var(--u)); margin: calc(-1 * var(--u)) 0 0 calc(-6 * var(--u)); animation: press .62s ease-in-out infinite; }
 .hint-now .tap-ring { top: 50%; animation-duration: .62s; }
 
 .caught { position: absolute; width: calc(17 * var(--u)); height: calc(17 * var(--u)); top: 3%; }
 .caught .thing { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .caught .thing:first-child { inset: 21%; width: 58%; height: 58%; }
-.caught.one { left: calc(3 * var(--u)); }
-.hint-pop .hint-hand { margin-left: calc(4 * var(--u)); animation: go-in 1.5s ease-in-out infinite; }
-@keyframes go-in { 0%, 100% { transform: translateX(26%); } 50% { transform: translateX(-34%); } }
-.hint-pop .caught { animation: burst 1.5s ease-in-out infinite; }
-@keyframes burst { 0%, 44% { transform: none; opacity: 1; } 54% { transform: scale(1.35); opacity: 0; } 78% { transform: scale(.8); opacity: 0; } 100% { transform: none; opacity: 1; } }
-.caught.first { left: calc(-1.5 * var(--u)); }
-.caught.second { right: calc(-1.5 * var(--u)); }
-.hint-chain .hint-hand { width: calc(9 * var(--u)); margin: calc(1 * var(--u)) 0 0 calc(-15 * var(--u)); }
-.hint-chain .caught, .hint-chain .link { animation: burst 2s ease-in-out infinite; }
+.caught.one { left: 53%; }
+.hint-swimmer { position: absolute; left: -2%; top: 4%; width: 53%; aspect-ratio: 1; animation: swim-into 2s ease-in-out infinite; }
+.hint-swimmer .thing { width: 100%; height: 100%; object-fit: contain; rotate: 65deg; }
+.hint-pop, .hint-chain { top: auto; bottom: max(36cqh, calc(var(--bottom) + var(--bubble-size) + 4 * var(--u))); left: var(--left); width: min(26cqw, 52 * var(--u)); margin-left: 0; }
+.lefty :is(.hint-pop, .hint-chain) { left: auto; right: var(--right); }
+.hint-pop b, .hint-chain b { max-width: 100%; text-align: center; white-space: normal; text-wrap: balance; }
+/* One loop keeps contact at .8s and the second pop .14s behind it. */
+@keyframes swim-into { 0%, 100% { transform: none; opacity: 1; } 40% { transform: translateX(90%); opacity: 1; } 62% { transform: translateX(104%); opacity: 0; } 63%, 85% { transform: none; opacity: 0; } }
+@keyframes burst { 0%, 40% { transform: none; opacity: 1; } 48% { transform: scale(1.35); opacity: 0; } 83% { transform: scale(.8); opacity: 0; } 100% { transform: none; opacity: 1; } }
+.caught.first, .caught.second { width: 41%; height: auto; aspect-ratio: 1; }
+.caught.first { left: 41%; }
+.caught.second { right: -13%; }
+.hint-chain .hint-swimmer { width: 43%; }
+.hint-pop .caught, .hint-chain .caught, .hint-chain .link { animation: burst 2s ease-in-out infinite; }
 .hint-chain .caught.second { animation-delay: .14s; }
 .link { stroke-dasharray: 5 9; stroke: #fff; }
 
@@ -90,13 +95,8 @@
 .hint-warm { stroke: var(--gold); fill: rgba(255, 206, 110, .3); }
 .hint-way { stroke: var(--gold); stroke-width: 5; animation: way-goes 1.4s var(--rise) infinite; }
 @keyframes way-goes { 0% { clip-path: inset(100% 0 0 0); opacity: 1; } 60%, 84% { clip-path: inset(0); opacity: 1; } 100% { clip-path: inset(0); opacity: 0; } }
-.hint-gap .hint-way, .hint-stream .hint-way, .hint-ice .hint-way, .hint-lane .hint-way, .hint-vent .hint-way { animation-name: way-goes-right; }
+.hint-ice .hint-way, .hint-lane .hint-way { animation-name: way-goes-right; }
 @keyframes way-goes-right { 0% { clip-path: inset(0 100% 0 0); opacity: 1; } 60%, 84% { clip-path: inset(0); opacity: 1; } 100% { clip-path: inset(0); opacity: 0; } }
-.hint-blink { animation: blink-off 1.4s steps(1) infinite; }
-@keyframes blink-off { 0% { opacity: 1; } 30%, 90% { opacity: .15; } }
-.hint-turn { transform-origin: 50% 50%; animation: turn-round 3s linear infinite; }
-@keyframes turn-round { to { transform: rotate(360deg); } }
-.hint-dots { stroke: var(--gold); stroke-width: 13; }
 .hint-cold { stroke: #8FE9FF; fill: rgba(60, 180, 255, .5); }
 .hint-symbols { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: calc(1.4 * var(--u)); }
 .hint-symbols .thing { width: calc(9.5 * var(--u)); height: calc(9.5 * var(--u)); }
@@ -112,6 +112,25 @@
 .hint-arm .tap-ring { left: 67%; }
 .hint-arm .hint-hand { animation: press 1.1s ease-in-out infinite; }
 .frozen .hints { display: none; }
+
+/* Both screens use the same square so the arrow meets the same opening. */
+.hint-obstacle .hint-art { width: clamp(108px, calc(28 * var(--u)), 154px); height: auto; aspect-ratio: 1; }
+.hint-obstacle .hint-art > .escape { position: absolute; inset: 0; }
+.escape .obstacle-art, .escape .obstacle-clear, .escape-route { position: absolute; inset: 0; width: 100%; height: 100%; }
+.escape .obstacle-art, .escape .obstacle-clear { object-fit: contain; }
+.escape img:not([src]), .escape:not(.pictured) .escape-route { visibility: hidden; }
+.escape-route { overflow: visible; fill: none; stroke: #ffdb88; stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 1px 3px #6c2809); }
+.escape-route path:first-child { stroke-dasharray: 1; }
+.escape .obstacle-clear { opacity: 0; }
+.escape.pictured { --wait: .32s; --travel: .72s; }
+.escape.pictured[data-escape="wait"] { --wait: .72s; --travel: .55s; }
+.escape.pictured .escape-route path:first-child { animation: escape-trace var(--travel) var(--rise) var(--wait) backwards; }
+.escape.pictured .escape-route path:last-child { animation: escape-tip .22s ease-out calc(var(--wait) + var(--travel) - .16s) backwards; }
+.escape.pictured .obstacle-clear[src] { animation: escape-tip .19s ease-out .43s forwards; }
+.escape.pictured:has(.obstacle-clear[src]) .obstacle-art { animation: escape-fade .19s ease-out .43s forwards; }
+@keyframes escape-trace { from { stroke-dashoffset: 1; } }
+@keyframes escape-tip { from { opacity: 0; } to { opacity: 1; } }
+@keyframes escape-fade { to { opacity: 0; } }
 
 @media (prefers-reduced-motion: reduce) {
   .hint.on .hint-way { animation: none; }
